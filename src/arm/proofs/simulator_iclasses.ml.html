@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/simulator_iclasses.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/simulator_iclasses.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/simulator_iclasses.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (3)</summary><ul class="outline"><li class="k-value"><a href="#L10" title="iclasses">iclasses</a></li>
+<li class="k-value"><a href="#L617" title="match_bitpattern">match_bitpattern</a></li>
+<li class="k-value"><a href="#L631" title="check_insns">check_insns</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (1)</summary><ul><li><a href="simulator.ml.html">arm/proofs/simulator.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="952"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The iclasses to simulate.                                                 *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=0>iclasses</d> =
+ [<c>(*** CCMN immediate ***)</c>
+  <c>(*** CCMN register ***)</c>
+  <g>"x0111010010xxxxxxxxx10xxxxx0xxxx"</g>;
+  <g>"x0111010010xxxxxxxxx00xxxxx0xxxx"</g>;
+
+  <c>(*** CCMP immediate ***)</c>
+  <c>(*** CCMP register ***)</c>
+  <g>"x1111010010xxxxxxxxx10xxxxx0xxxx"</g>;
+  <g>"x1111010010xxxxxxxxx00xxxxx0xxxx"</g>;
+
+  <c>(*** ADC, ADCS, SBC, SBCS with register-register operands ***)</c>
+  <g>"xxx11010000xxxxx000000xxxxxxxxxx"</g>;
+
+  <c>(*** The same with XZR operands, which the template above seldom draws:
+   *** e.g. adc x0, x0, xzr; adc x0, xzr, xzr; ngc x0, x1 ***)</c>
+  <g>"xxx1101000011111000000xxxxxxxxxx"</g>;
+  <g>"xxx110100001111100000011111xxxxx"</g>;
+  <g>"xxx11010000xxxxx00000011111xxxxx"</g>;
+
+  <c>(*** ADD, ADDS, SUB, SUBS with immediate operand ***)</c>
+
+  <c>(*** We want to avoid any use of SP since our crude simulation
+   *** framework doesn't work in such cases. While it misses a
+   *** bit of the state space, we force both registers to have
+   *** zero bits in their encoding.
+   ***)</c>
+  <g>"xx0100010xxxxxxxxxxxxxxxxx0xxxx0"</g>;
+  <g>"xx0100010xxxxxxxxxxxxxxxx0xxxx0x"</g>;
+  <g>"xx0100010xxxxxxxxxxxxxxx0xxxx0xx"</g>;
+  <g>"xx0100010xxxxxxxxxxxxxx0xxxx0xxx"</g>;
+  <g>"xx0100010xxxxxxxxxxxxx0xxxx0xxxx"</g>;
+
+  <c>(*** ADD, SUB immediate: further non-SP register pairs whose encodings do not
+   *** share a zero-bit position with the templates above (e.g. add w19, w13, n).
+   *** Rn bit1 and one Rd bit forced to 0 keep both registers clear of SP.     ***)</c>
+  <g>"xx0100010xxxxxxxxxxxxxxxx0xxx0xx"</g>;
+  <g>"xx0100010xxxxxxxxxxxxxxxx0xx0xxx"</g>;
+  <g>"xx0100010xxxxxxxxxxxxxxxx0xxxxx0"</g>;
+  <g>"xx0100010xxxxxxxxxxxxxxx0xxxxx0x"</g>; <c>(* Rn bit2, Rd bit1: add x28, x19, n *)</c>
+  <g>"10010001000000001000001100110110"</g>; <c>(* unmatched case... *)</c>
+  <g>"1001000100xxxxxxxxxxxx1110100010"</g>; <c>(* another: add x2, x29, #xxx *)</c>
+  <c>(*** Rd of ADDS/SUBS cannot be SP *)</c>
+  <g>"xx1100010xxxxxxxxxxxxxxxxx0xxxxx"</g>;
+  <g>"xx1100010xxxxxxxxxxxxxxxx0xxxxxx"</g>;
+  <g>"xx1100010xxxxxxxxxxxxxxx0xxxxxxx"</g>;
+  <g>"xx1100010xxxxxxxxxxxxxx0xxxxxxxx"</g>;
+  <g>"xx1100010xxxxxxxxxxxxx0xxxxxxxxx"</g>;
+
+  <c>(*** ADD, ADDS, SUB, SUBS, shifted registers ***)</c>
+  <g>"xxx01011xx0xxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** The same unshifted, and with XZR operands, which the template above
+   *** seldom draws: e.g. adds x0, x0, x1; cmp x2, x0; cmn x11, x1;
+   *** neg x0, x0; cmp x0, xzr. Shift type 11 and shifts of 32 or more
+   *** are left out so that these are all defined. One template cannot
+   *** leave out only shift type 11, so each XZR form has one template
+   *** for LSL and LSR (0x) and one for ASR (10). ***)</c>
+  <g>"xxx01011000xxxxx000000xxxxxxxxxx"</g>;
+  <g>"xx1010110x0xxxxx0xxxxxxxxxx11111"</g>;
+  <g>"xx101011100xxxxx0xxxxxxxxxx11111"</g>;
+  <g>"x1x010110x0xxxxx0xxxxx11111xxxxx"</g>;
+  <g>"x1x01011100xxxxx0xxxxx11111xxxxx"</g>;
+  <g>"xxx010110x0111110xxxxxxxxxxxxxxx"</g>;
+  <g>"xxx01011100111110xxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** ADD, extended registers. No SP registers ***)</c>
+  <g>"10001011001xxxxx010000xxxx0xxxx0"</g>; <c>(* uxtw *)</c>
+  <g>"10001011001xxxxx010000xxx0xxxx0x"</g>; <c>(* uxtw *)</c>
+  <g>"10001011001xxxxx010000xx0xxxx0xx"</g>; <c>(* uxtw *)</c>
+  <g>"10001011001xxxxx010000x0xxxx0xxx"</g>; <c>(* uxtw *)</c>
+  <g>"10001011001xxxxx0100000xxxx0xxxx"</g>; <c>(* uxtw *)</c>
+
+  <c>(*** ADD, ADDS, SUB, SUBS, extended registers: both sizes, every extend
+   *** option and the shifts 0-4 (5-7 are unallocated). A zero bit keeps Rn,
+   *** and Rd unless S is set, clear of SP. The last two are CMN and CMP
+   *** (ADDS and SUBS with Rd = XZR), which the others seldom draw. ***)</c>
+  <g>"xx001011001xxxxxxxx0xxxxxx0xxxx0"</g>;
+  <g>"xx001011001xxxxxxxx0xxxxx0xxxx0x"</g>;
+  <g>"xx001011001xxxxxxxx100xxxx0xxxx0"</g>;
+  <g>"xx001011001xxxxxxxx100xxx0xxxx0x"</g>;
+  <g>"xx101011001xxxxxxxx0xxxxxx0xxxxx"</g>;
+  <g>"xx101011001xxxxxxxx0xxxxx0xxxxxx"</g>;
+  <g>"xx101011001xxxxxxxx100xxxx0xxxxx"</g>;
+  <g>"xx101011001xxxxxxxx100xxx0xxxxxx"</g>;
+  <g>"xx101011001xxxxxxxx0xxxxxx011111"</g>;
+  <g>"xx101011001xxxxxxxx100xxxx011111"</g>;
+
+  <c>(*** AND, ANDS, EOR, ORR with immediate operand, no negated forms ***)</c>
+  <c>(*** Again we want to avoid using SP except for in ANDS ***)</c>
+
+  <g>"x00100100xxxxxxxxxxxxxxxxxxxxxx0"</g>;
+  <g>"x00100100xxxxxxxxxxxxxxxxxxxxx0x"</g>;
+  <g>"x00100100xxxxxxxxxxxxxxxxxxxx0xx"</g>;
+  <g>"x00100100xxxxxxxxxxxxxxxxxxx0xxx"</g>;
+  <g>"x00100100xxxxxxxxxxxxxxxxxx0xxxx"</g>;
+
+  <g>"x01100100xxxxxxxxxxxxxxxxxxxxxx0"</g>;
+  <g>"x01100100xxxxxxxxxxxxxxxxxxxxx0x"</g>;
+  <g>"x01100100xxxxxxxxxxxxxxxxxxxx0xx"</g>;
+  <g>"x01100100xxxxxxxxxxxxxxxxxxx0xxx"</g>;
+  <g>"x01100100xxxxxxxxxxxxxxxxxx0xxxx"</g>;
+
+  <g>"x10100100xxxxxxxxxxxxxxxxxx0xxxx"</g>;
+  <g>"x10100100xxxxxxxxxxxxxxxxxxxxxx0"</g>;
+  <g>"x11100100xxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** BFM ***)</c>
+  <g>"x01100110xxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** CSEL, CSINC, CSINV, CSNEG register-register ***)</c>
+  <g>"xx011010100xxxxxxxxx0xxxxxxxxxxx"</g>;
+
+  <c>(*** The same with XZR operands: e.g. cset x0, ne; csetm x1, ne;
+   *** csel x5, x3, xzr, eq; csel x1, xzr, x1, eq ***)</c>
+  <g>"xx01101010011111xxxx0x11111xxxxx"</g>;
+  <g>"xx01101010011111xxxx0xxxxxxxxxxx"</g>;
+  <g>"xx011010100xxxxxxxxx0x11111xxxxx"</g>;
+
+  <c>(*** AND, BIC, ..., ORN, shifted registers ***)</c>
+  <g>"xxx01010xxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** The same unshifted, and with XZR operands, which the template above
+   *** seldom draws: e.g. eor x1, x1, x0; mov x2, x0; mov x0, xzr;
+   *** mvn x0, x0; tst x1, x2. Shifts of 32 or more are left out so that
+   *** these are all defined. ***)</c>
+  <g>"xxx01010000xxxxx000000xxxxxxxxxx"</g>;
+  <g>"x0101010000xxxxx00000011111xxxxx"</g>;
+  <g>"x01010100001111100000011111xxxxx"</g>;
+  <g>"x0101010xx1xxxxx0xxxxx11111xxxxx"</g>;
+  <g>"xxx01010xxx111110xxxxxxxxxxxxxxx"</g>;
+  <g>"xxx01010xxxxxxxx0xxxxxxxxxx11111"</g>;
+
+  <c>(*** MOVN, MOVZ, MOVK ***)</c>
+  <g>"xxx100101xxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** Extr ***)</c>
+  <g>"x00100111x0xxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** LSLV, LSRV ***)</c>
+  <g>"x0011010110xxxxx0010xxxxxxxxxxxx"</g>;
+
+  <c>(*** UBFM, SBFM ***)</c>
+  <g>"xx0100110xxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** CLZ ***)</c>
+  <g>"x101101011000000000100xxxxxxxxxx"</g>;
+
+  <c>(*** MADD, MSUB ***)</c>
+  <g>"x0011011000xxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** The same with Ra = XZR: mul, mneg ***)</c>
+  <g>"x0011011000xxxxxx11111xxxxxxxxxx"</g>;
+
+  <c>(*** UMULH ***)</c>
+  <g>"10011011110xxxxx011111xxxxxxxxxx"</g>;
+
+  <c>(*** SMULH ***)</c>
+  <g>"10011011010xxxxx011111xxxxxxxxxx"</g>;
+
+  <c>(*** UMADDL, UMSUBL ***)</c>
+  <g>"10011011101xxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(****** NEON INSTRUCTIONS *****)</c>
+  <c>(*** ADD ***)</c>
+  <g>"0x001110xx1xxxxx100001xxxxxxxxxx"</g>;
+
+  <c>(*** ABS ***)</c>
+  <g>"0x001110xx100000101110xxxxxxxxxx"</g>;
+
+  <c>(*** AND ***)</c>
+  <g>"0x001110001xxxxx000111xxxxxxxxxx"</g>;
+
+  <c>(*** BIC (vector registers) ***)</c>
+  <g>"0x001110011xxxxx000111xxxxxxxxxx"</g>;
+
+  <c>(*** BIC (vector immediate, 8h) ***)</c>
+  <g>"0x10111100000xxx10x101xxxxxxxxxx"</g>; <c>(* 8h, cmode=10x1 *)</c>
+
+  <c>(*** BIT ***)</c>
+  <g>"0x101110101xxxxx000111xxxxxxxxxx"</g>;
+
+  <c>(*** BIF ***)</c>
+  <g>"0x101110111xxxxx000111xxxxxxxxxx"</g>;
+
+  <c>(*** CMGT, vector, register, signed ***)</c>
+  <g>"0x001110xx1xxxxx001101xxxxxxxxxx"</g>;
+
+  <c>(*** CMHI, vector ***)</c>
+  <g>"0x101110xx1xxxxx001101xxxxxxxxxx"</g>;
+
+  <c>(*** CMGE, vector ***)</c>
+  <g>"0x001110xx1xxxxx001111xxxxxxxxxx"</g>;
+
+  <c>(*** CMLE, vector, zero ***)</c>
+  <g>"0x101110xx100000100110xxxxxxxxxx"</g>;
+
+  <c>(*** CNT, bias to defined size = 0 ***)</c>
+  <g>"0x00111000100000010110xxxxxxxxxx"</g>;
+  <g>"0x001110xx100000010110xxxxxxxxxx"</g>;
+
+  <c>(*** DUP (general, from Xn) ***)</c>
+  <g>"01001110000x1000000011xxxxxxxxxx"</g>; <c>(* original DUP Vd.2d, xn *)</c>
+  <g>"0x001110000xxxxx000011xxxxxxxxxx"</g>; <c>(* other variants too     *)</c>
+
+  <c>(*** DUP (element): broadcast Vn.&lt;T&gt;[index] across Vd ***)</c>
+  <g>"0x001110000xxxxx000001xxxxxxxxxx"</g>;
+
+  <c>(*** DUP (element), scalar form: mov Dd, Vn.&lt;T&gt;[index] ***)</c>
+  <g>"01011110000xxxxx000001xxxxxxxxxx"</g>;
+
+  <c>(*** EOR ***)</c>
+  <g>"0x101110001xxxxx000111xxxxxxxxxx"</g>;
+
+  <c>(*** EXT ***)</c>
+  <g>"01101110000xxxxx0xxxx0xxxxxxxxxx"</g>; <c>(* q=1, 128 bits *)</c>
+  <g>"00101110000xxxxx0xxxx0xxxxxxxxxx"</g>; <c>(* q=0, 64 bits or UNDEFINED *)</c>
+
+  <c>(*** FCSEL, 32 and 64 bits ***)</c>
+  <g>"00011110001xxxxxxxxx11xxxxxxxxxx"</g>;
+  <g>"00011110011xxxxxxxxx11xxxxxxxxxx"</g>;
+
+  <c>(*** FMOV, double precision ***)</c>
+  <g>"100111101010111x000000xxxxxxxxxx"</g>;
+  <g>"100111100110011x000000xxxxxxxxxx"</g>;
+
+  <c>(*** FMOV to general, single ***)</c>
+  <g>"0001111000100110000000xxxxxxxxxx"</g>;
+
+  <c>(*** INS, or MOV (element) ***)</c>
+  <g>"01101110000xxxx10xxxx1xxxxxxxxxx"</g>;
+  <g>"01101110000xxx100xxxx1xxxxxxxxxx"</g>;
+  <g>"01101110000xx1000xxxx1xxxxxxxxxx"</g>;
+  <g>"01101110000x10000xxxx1xxxxxxxxxx"</g>;
+  <g>"01101110000x00000xxxx1xxxxxxxxxx"</g>;
+
+  <c>(*** INS (general, i.e. GPR -&gt; VEC) ***)</c>
+  <g>"01001110000xxxx1000111xxxxxxxxxx"</g>;
+  <g>"01001110000xxx10000111xxxxxxxxxx"</g>;
+  <g>"01001110000xx100000111xxxxxxxxxx"</g>;
+  <g>"01001110000x1000000111xxxxxxxxxx"</g>;
+  <g>"01001110000x0000000111xxxxxxxxxx"</g>;
+
+  <c>(*** MLS (by element; focus on defined sizes) ***)</c>
+  <g>"0x10111101xxxxxx0100x0xxxxxxxxxx"</g>;
+  <g>"0x10111110xxxxxx0100x0xxxxxxxxxx"</g>;
+  <g>"0x101111xxxxxxxx0100x0xxxxxxxxxx"</g>;
+
+  <c>(*** MLS (vector) ***)</c>
+  <g>"0x101110xx1xxxxx100101xxxxxxxxxx"</g>;
+
+  <c>(*** MLA (by element; focus on defined sizes) ***)</c>
+  <g>"0x10111101xxxxxx0000x0xxxxxxxxxx"</g>;
+  <g>"0x10111110xxxxxx0000x0xxxxxxxxxx"</g>;
+  <g>"0x101111xxxxxxxx0000x0xxxxxxxxxx"</g>;
+
+  <c>(*** MLA (vector) ***)</c>
+  <g>"0x001110xx1xxxxx100101xxxxxxxxxx"</g>;
+
+  <c>(*** MOVI ***)</c>
+  <g>"0110111100000xxx111001xxxxxxxxxx"</g>; <c>(* q=1, cmode=1110, 64-bit *)</c>
+  <g>"0x00111100000xxx000001xxxxxxxxxx"</g>; <c>(* 32-bit MOVI, immh=0 *)</c>
+  <g>"0100111100000xxx010001xxxxxxxxxx"</g>; <c>(* q=1, op=0, cmode=0100, LSL #16 *)</c>
+  <g>"0100111100000xxx110101xxxxxxxxxx"</g>; <c>(* q=1, op=0, cmode=1101, MSL #16 *)</c>
+
+  <c>(*** MOVI (op=0, cmode=1110, byte) ***)</c>
+  <g>"0x00111100000xxx111001xxxxxxxxxx"</g>;
+
+  <c>(*** MOVI (op=0, cmode=1000, 16-bit, q=1 only) -- shares opcode with SHRN ***)</c>
+  <g>"0100111100000xxx100001xxxxxxxxxx"</g>;
+
+  <c>(*** MOVI (op=0, cmode=1010, 16-bit shifted, q=1 only) -- shares opcode with SSHLL ***)</c>
+  <g>"0100111100000xxx101001xxxxxxxxxx"</g>;
+
+  <c>(*** ORR (vector, immediate, 32-bit) ***)</c>
+  <g>"0x00111100000xxx000101xxxxxxxxxx"</g>; <c>(* 32-bit ORR imm, immh=0 *)</c>
+
+  <c>(*** MUL (by element; focus on defined sizes) ***)</c>
+  <g>"0x00111101xxxxxx1000x0xxxxxxxxxx"</g>;
+  <g>"0x00111110xxxxxx1000x0xxxxxxxxxx"</g>;
+  <g>"0x001111xxxxxxxx1000x0xxxxxxxxxx"</g>;
+
+  <c>(*** MUL (vector) ***)</c>
+  <g>"0x001110xx1xxxxx100111xxxxxxxxxx"</g>;
+
+  <c>(*** PMUL (vector, size = 00) ***)</c>
+  <g>"0x101110001xxxxx100111xxxxxxxxxx"</g>;
+
+  <c>(*** PMULL (size = 00, i.e. 8-bit) ***)</c>
+  <g>"00001110001xxxxx111000xxxxxxxxxx"</g>;
+
+  <c>(*** PMULL2 (size = 00, i.e. 8-bit) ***)</c>
+  <g>"01001110001xxxxx111000xxxxxxxxxx"</g>;
+
+  <c>(*** PMULL (size = 11, i.e. 64-bit) ***)</c>
+  <g>"00001110111xxxxx111000xxxxxxxxxx"</g>;
+
+  <c>(*** PMULL2 (size = 11, i.e. 64-bit) ***)</c>
+  <g>"01001110111xxxxx111000xxxxxxxxxx"</g>;
+
+  <c>(*** NOP ***)</c>
+  <g>"11010101000000110010000000011111"</g>;
+
+  <c>(*** ORR ***)</c>
+  <g>"0x001110101xxxxx000111xxxxxxxxxx"</g>;
+
+  <c>(*** REV, 32 and 64 bits ***)</c>
+  <g>"0101101011000000000010xxxxxxxxxx"</g>;
+  <g>"1101101011000000000011xxxxxxxxxx"</g>;
+
+  <c>(*** REV64 ***)</c>
+  <g>"01001110xx100000000010xxxxxxxxxx"</g>;
+
+  <c>(*** REV32 ***)</c>
+  <g>"01101110xx100000000010xxxxxxxxxx"</g>;
+
+  <c>(*** SADDW ***)</c>
+  <g>"00001110xx1xxxxx000100xxxxxxxxxx"</g>;
+
+  <c>(*** SADDW2 ***)</c>
+  <g>"01001110xx1xxxxx000100xxxxxxxxxx"</g>;
+
+  <c>(*** SSUBL ***)</c>
+  <g>"00001110xx1xxxxx001000xxxxxxxxxx"</g>;
+
+  <c>(*** SSUBL2 ***)</c>
+  <g>"01001110xx1xxxxx001000xxxxxxxxxx"</g>;
+
+  <c>(*** SSUBW ***)</c>
+  <g>"00001110xx1xxxxx001100xxxxxxxxxx"</g>;
+
+  <c>(*** SSUBW2 ***)</c>
+  <g>"01001110xx1xxxxx001100xxxxxxxxxx"</g>;
+
+  <c>(*** USUBL ***)</c>
+  <g>"00101110xx1xxxxx001000xxxxxxxxxx"</g>;
+
+  <c>(*** USUBL2 ***)</c>
+  <g>"01101110xx1xxxxx001000xxxxxxxxxx"</g>;
+
+  <c>(*** USUBW ***)</c>
+  <g>"00101110xx1xxxxx001100xxxxxxxxxx"</g>;
+
+  <c>(*** USUBW2 ***)</c>
+  <g>"01101110xx1xxxxx001100xxxxxxxxxx"</g>;
+
+  <c>(*** ADDV (across-vector add reduction) ***)</c>
+  <g>"0x001110xx110001101110xxxxxxxxxx"</g>;
+
+  <c>(*** SMAX (signed element-wise maximum) ***)</c>
+  <g>"0x001110xx1xxxxx011001xxxxxxxxxx"</g>;
+
+  <c>(*** SHA256 Intrinsics ***)</c>
+  <c>(*** SHA256H ***)</c>
+  <g>"01011110000xxxxx010000xxxxxxxxxx"</g>;
+
+  <c>(*** SHA256H2 ***)</c>
+  <g>"01011110000xxxxx010100xxxxxxxxxx"</g>;
+
+  <c>(*** SHA256SU0 ***)</c>
+  <g>"0101111000101000001010xxxxxxxxxx"</g>;
+
+  <c>(*** SHA256SU1 ***)</c>
+  <g>"01011110000xxxxx011000xxxxxxxxxx"</g>;
+
+  <c>(*** SHA512H ***)</c>
+  <g>"11001110011xxxxx100000xxxxxxxxxx"</g>;
+
+  <c>(*** SHA512H2 ***)</c>
+  <g>"11001110011xxxxx100001xxxxxxxxxx"</g>;
+
+  <c>(*** SHA512SU0 ***)</c>
+  <g>"1100111011000000100000xxxxxxxxxx"</g>;
+
+  <c>(*** SHA512SU1 ***)</c>
+  <g>"11001110011xxxxx100010xxxxxxxxxx"</g>;
+
+  <c>(*** SHL (make sure immh is nonzero) ***)</c>
+  <g>"0x00111101xxxxxx010101xxxxxxxxxx"</g>;
+  <g>"0x001111001xxxxx010101xxxxxxxxxx"</g>;
+  <g>"0x0011110001xxxx010101xxxxxxxxxx"</g>;
+  <g>"0x00111100001xxx010101xxxxxxxxxx"</g>;
+
+  <c>(*** SHL (scalar): 64-bit form only, immh bit 3 set ***)</c>
+  <g>"0101111101xxxxxx010101xxxxxxxxxx"</g>;
+
+  <c>(*** SHRN ***)</c>
+  <g>"00001111001xxxxx100001xxxxxxxxxx"</g>; <c>(* q=0, immh!=0 *)</c>
+  <g>"000011110001xxxx100001xxxxxxxxxx"</g>; <c>(* q=0, immh!=0 *)</c>
+  <g>"0000111100001xxx100001xxxxxxxxxx"</g>; <c>(* q=0, immh!=0 *)</c>
+
+  <c>(*** SHRN2 (make sure immh is nonzero) ***)</c>
+  <g>"0100111101xxxxxx100001xxxxxxxxxx"</g>; <c>(* immh&lt;3&gt; = 1, UNDEFINED *)</c>
+  <g>"01001111001xxxxx100001xxxxxxxxxx"</g>; <c>(* q=1, immh!=0 *)</c>
+  <g>"010011110001xxxx100001xxxxxxxxxx"</g>; <c>(* q=1, immh!=0 *)</c>
+  <g>"0100111100001xxx100001xxxxxxxxxx"</g>; <c>(* q=1, immh!=0 *)</c>
+
+  <c>(*** SQSHRUN / SQSHRUN2 (make sure immh is nonzero) ***)</c>
+  <g>"0x10111101xxxxxx100001xxxxxxxxxx"</g>;
+  <g>"0x101111001xxxxx100001xxxxxxxxxx"</g>;
+  <g>"0x1011110001xxxx100001xxxxxxxxxx"</g>;
+  <g>"0x10111100001xxx100001xxxxxxxxxx"</g>;
+
+  <c>(*** SQRSHRUN / SQRSHRUN2 ***)</c>
+  <g>"0x1011110xxxxxxx100011xxxxxxxxxx"</g>;
+
+  <c>(*** RSHRN / RSHRN2 ***)</c>
+  <g>"0x0011110xxxxxxx100011xxxxxxxxxx"</g>;
+
+  <c>(*** SMLAL ***)</c>
+  <g>"00001110xx1xxxxx100000xxxxxxxxxx"</g>;
+
+  <c>(*** SMLAL2 ***)</c>
+  <g>"01001110xx1xxxxx100000xxxxxxxxxx"</g>;
+
+  <c>(*** SMLAL / SMLAL2 (by element) ***)</c>
+  <g>"0x001111xxxxxxxx0010x0xxxxxxxxxx"</g>;
+
+  <c>(*** UMULL / UMULL2 (by element) ***)</c>
+  <g>"0x101111xxxxxxxx1010x0xxxxxxxxxx"</g>;
+
+  <c>(*** UMLSL / UMLSL2 (by element) ***)</c>
+  <g>"0x101111xxxxxxxx0110x0xxxxxxxxxx"</g>;
+
+  <c>(*** SMLSL ***)</c>
+  <g>"00001110xx1xxxxx101000xxxxxxxxxx"</g>;
+
+  <c>(*** SMLSL2 ***)</c>
+  <g>"01001110xx1xxxxx101000xxxxxxxxxx"</g>;
+
+  <c>(*** SMULL ***)</c>
+  <g>"00001110xx1xxxxx110000xxxxxxxxxx"</g>;
+
+  <c>(*** SMULL2 ***)</c>
+  <g>"01001110xx1xxxxx110000xxxxxxxxxx"</g>;
+
+  <c>(*** SQDMULH ***)</c>
+  <g>"0x001111xxxxxxxx1100x0xxxxxxxxxx"</g>;
+
+  <c>(*** SQDMULH (vector) ***)</c>
+  <g>"0x001110xx1xxxxx101101xxxxxxxxxx"</g>;
+
+  <c>(*** SQRDMULH (by element) ***)</c>
+  <g>"0x001111xxxxxxxx1101x0xxxxxxxxxx"</g>;
+
+  <c>(*** SQRDMULH (vector) ***)</c>
+  <g>"0x101110xx1xxxxx101101xxxxxxxxxx"</g>;
+
+  <c>(*** SRSHR (make sure immh is nonzero) ***)</c>
+  <g>"0x00111101xxxxxx001001xxxxxxxxxx"</g>;
+  <g>"0x001111001xxxxx001001xxxxxxxxxx"</g>;
+  <g>"0x0011110001xxxx001001xxxxxxxxxx"</g>;
+  <g>"0x00111100001xxx001001xxxxxxxxxx"</g>;
+
+  <c>(*** SSHR (make sure immh is nonzero) ***)</c>
+  <g>"0x00111101xxxxxx000001xxxxxxxxxx"</g>;
+  <g>"0x001111001xxxxx000001xxxxxxxxxx"</g>;
+  <g>"0x0011110001xxxx000001xxxxxxxxxx"</g>;
+  <g>"0x00111100001xxx000001xxxxxxxxxx"</g>;
+
+  <c>(*** SLI (vector) ***)</c>
+  <g>"0x10111101xxxxxx010101xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+  <g>"0x101111001xxxxx010101xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+  <g>"0x1011110001xxxx010101xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+  <g>"0x10111100001xxx010101xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+
+  <c>(*** SRI (vector) ***)</c>
+  <g>"0x10111101xxxxxx010001xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+  <g>"0x101111001xxxxx010001xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+  <g>"0x1011110001xxxx010001xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+  <g>"0x10111100001xxx010001xxxxxxxxxx"</g>; <c>(* immh!=0 *)</c>
+
+  <c>(*** SUB ***)</c>
+  <g>"0x101110xx1xxxxx100001xxxxxxxxxx"</g>;
+
+  <c>(*** TBL ***)</c>
+  <g>"0x001110000xxxxx000000xxxxxxxxxx"</g>;
+
+  <c>(*** TBL2 ***)</c>
+  <g>"0x001110000xxxxx001000xxxxxxxxxx"</g>;
+
+  <c>(*** TBL3 (3-register table, len = 2) ***)</c>
+  <g>"0x001110000xxxxx010000xxxxxxxxxx"</g>;
+
+  <c>(*** TRN1 and TRN2 ***)</c>
+  <g>"0x001110xx0xxxxx0x1010xxxxxxxxxx"</g>;
+
+  <c>(*** UADALP (unsigned pairwise add and accumulate long) ***)</c>
+  <g>"0x101110xx100000011010xxxxxxxxxx"</g>;
+
+  <c>(*** UADDLP ***)</c>
+  <g>"01101110xx100000001010xxxxxxxxxx"</g>;
+
+  <c>(*** UADDLV ***)</c>
+  <g>"0x101110xx110000001110xxxxxxxxxx"</g>;
+
+  <c>(*** UMAX (unsigned element-wise maximum) ***)</c>
+  <g>"0x101110xx1xxxxx011001xxxxxxxxxx"</g>;
+
+  <c>(*** UMAXV ***)</c>
+  <g>"0x101110xx110000101010xxxxxxxxxx"</g>;
+
+  <c>(*** URHADD (unsigned rounding halving add) ***)</c>
+  <g>"0x101110xx1xxxxx000101xxxxxxxxxx"</g>;
+
+  <c>(*** UMIN, vector ***)</c>
+  <g>"0x101110xx1xxxxx011011xxxxxxxxxx"</g>;
+
+  <c>(*** UMOV (.d, .s) ***)</c>
+  <g>"01001110000x1000001111xxxxxxxxxx"</g>;
+  <g>"00001110000xx100001111xxxxxxxxxx"</g>;
+
+  <c>(*** UMADDL, UMSUBL ***)</c>
+  <g>"10011011101xxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** UMLAL ***)</c>
+  <g>"00101110xx1xxxxx100000xxxxxxxxxx"</g>;
+
+  <c>(*** UMLAL2 ***)</c>
+  <g>"01101110xx1xxxxx100000xxxxxxxxxx"</g>;
+
+  <c>(*** UMLSL ***)</c>
+  <g>"00101110xx1xxxxx101000xxxxxxxxxx"</g>;
+
+  <c>(*** UMLSL2 ***)</c>
+  <g>"01101110xx1xxxxx101000xxxxxxxxxx"</g>;
+
+  <c>(*** UMULL ***)</c>
+  <g>"00101110xx1xxxxx110000xxxxxxxxxx"</g>;
+
+  <c>(*** UMULL2 ***)</c>
+  <g>"01101110xx1xxxxx110000xxxxxxxxxx"</g>;
+
+  <c>(*** USHL ***)</c>
+  <g>"0x101110xx1xxxxx010001xxxxxxxxxx"</g>;
+
+  <c>(*** USHLL / USHLL2 (make sure immh is nonzero) ***)</c>
+  <g>"0x10111101xxxxxx101001xxxxxxxxxx"</g>;
+  <g>"0x101111001xxxxx101001xxxxxxxxxx"</g>;
+  <g>"0x1011110001xxxx101001xxxxxxxxxx"</g>;
+  <g>"0x10111100001xxx101001xxxxxxxxxx"</g>;
+
+  <c>(*** SSHLL (make sure immh is nonzero) ***)</c>
+  <g>"0x001111001xxxxx101001xxxxxxxxxx"</g>;
+  <g>"0x0011110001xxxx101001xxxxxxxxxx"</g>;
+  <g>"0x00111100001xxx101001xxxxxxxxxx"</g>;
+
+  <c>(*** USHR (make sure immh is nonzero) ***)</c>
+  <g>"0x10111101xxxxxx000001xxxxxxxxxx"</g>;
+  <g>"0x101111001xxxxx000001xxxxxxxxxx"</g>;
+  <g>"0x1011110001xxxx000001xxxxxxxxxx"</g>;
+  <g>"0x10111100001xxx000001xxxxxxxxxx"</g>;
+
+  <c>(*** USRA ***)</c>
+  <g>"0110111101xxxxxx000101xxxxxxxxxx"</g>; <c>(* q=1 *)</c>
+  <g>"01101111001xxxxx000101xxxxxxxxxx"</g>; <c>(* q=1 *)</c>
+  <g>"011011110001xxxx000101xxxxxxxxxx"</g>; <c>(* q=1 *)</c>
+  <g>"0110111100001xxx000101xxxxxxxxxx"</g>; <c>(* q=1 *)</c>
+  <g>"00101111001xxxxx000101xxxxxxxxxx"</g>; <c>(* q=0 *)</c>
+  <g>"001011110001xxxx000101xxxxxxxxxx"</g>; <c>(* q=0 *)</c>
+  <g>"0010111100001xxx000101xxxxxxxxxx"</g>; <c>(* q=0 *)</c>
+
+  <c>(*** UZP1 ***)</c>
+  <g>"01001110xx0xxxxx000110xxxxxxxxxx"</g>;
+
+  <c>(*** UZP2 ***)</c>
+  <g>"01001110xx0xxxxx010110xxxxxxxxxx"</g>;
+
+  <c>(*** XTN (q=0, low half) ***)</c>
+  <g>"00001110xx100001001010xxxxxxxxxx"</g>;
+
+  <c>(*** XTN2 (q=1, high half) ***)</c>
+  <g>"01001110xx100001001010xxxxxxxxxx"</g>;
+
+  <c>(*** ZIP1 ***)</c>
+  <g>"0x001110xx0xxxxx001110xxxxxxxxxx"</g>;
+
+  <c>(*** ZIP2 ***)</c>
+  <g>"0x001110xx0xxxxx011110xxxxxxxxxx"</g>;
+
+  <c>(*** EOR3 ***)</c>
+  <g>"11001110000xxxxx0xxxxxxxxxxxxxxx"</g>;
+
+
+  <c>(*** BCAX ***)</c>
+  <g>"11001110001xxxxx0xxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** RAX1 ***)</c>
+  <g>"11001110011xxxxx100011xxxxxxxxxx"</g>;
+
+  <c>(*** XAR ***)</c>
+  <g>"11001110100xxxxxxxxxxxxxxxxxxxxx"</g>;
+
+  <c>(*** AESE ***)</c>
+  <g>"0100111000101000010010xxxxxxxxxx"</g>;
+
+  <c>(*** AESMC ***)</c>
+  <g>"0100111000101000011010xxxxxxxxxx"</g>;
+
+  <c>(*** AESD ***)</c>
+  <g>"0100111000101000010110xxxxxxxxxx"</g>;
+
+  <c>(*** AESIMC ***)</c>
+  <g>"0100111000101000011110xxxxxxxxxx"</g>;
+];;
+
+
+<k>let</k> <d s=1>match_bitpattern</d> =
+  <k>let</k> idxs = List.init 32 (<k>fun</k> x-&gt;<a href="#L618">x</a>) <k>in</k>
+  <k>fun</k> (opcode:int) (bitpat:string) -&gt;
+    List.for_all (<k>fun</k> i -&gt;
+        <k>let</k> bitpat = bitpat.[31 - <a href="#L620">i</a>] <k>and</k>
+            bit = (<a href="#L619">opcode</a> <k>lsr</k> <a href="#L620">i</a>) <k>land</k> 1 <k>in</k>
+        <a href="#L621">bitpat</a> = 'x' ||
+        (<a href="#L622">bit</a> = 1 &amp;&amp; <a href="#L621">bitpat</a> = '1') ||
+        (<a href="#L622">bit</a> = 0 &amp;&amp; <a href="#L621">bitpat</a> = '0'))
+      <a href="#L618">idxs</a>;;
+
+<c>(* Check that assembly instructions in s2n-bignum object files appear at
+   iclasses. *)</c>
+
+<k>let</k> <d s=2>check_insns</d> () =
+  <c>(* These are not in iclasses. Memory operations, branches and calls are
+     cosimulated by separate generators in simulator.ml; ADRP is not. *)</c>
+  <k>let</k> skipping_iclasses = [
+    <c>(*** adr ***)</c>
+    <g>"0xx10000xxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** adrp ***)</c>
+    <g>"1xx10000xxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** b ***)</c>
+    <g>"000101xxxxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** bl ***)</c>
+    <g>"100101xxxxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** b.cond ***)</c>
+    <g>"01010100xxxxxxxxxxxxxxxxxxx0xxxx"</g>;
+
+    <c>(*** cbz, cbnz ***)</c>
+    <g>"10110100xxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"10110101xxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** tbz, tbnz ***)</c>
+    <g>"x0110110xxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"x0110111xxxxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** ldp ***)</c>
+    <g>"x010100x1xxxxxxxxxxxxxxxxxxxxxxx"</g>; <c>(* Preimmediate_Offset or Postimmediate_Offset *)</c>
+    <g>"x01010010xxxxxxxxxxxxxxxxxxxxxxx"</g>; <c>(* Immediate_Offset *)</c>
+
+    <c>(*** ldp (SIMD &amp; FP) ***)</c>
+    <g>"xx10110011xxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"xx10110111xxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"xx10110101xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** ldr (immediate ofs) ***)</c>
+    <g>"1x111000010xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"1x111000010xxxxxxxxx11xxxxxxxxxx"</g>;
+    <g>"1x11100101xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** ldr (immediate ofs, SIMD &amp; FP) ***)</c>
+    <g>"xx111100x10xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"xx111100x10xxxxxxxxx11xxxxxxxxxx"</g>;
+    <g>"xx111101x1xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** ldr (register ofs) ***)</c>
+    <g>"1x111000011xxxxxxxxx10xxxxxxxxxx"</g>;
+
+    <c>(*** ldr / str, shifted register, size 128 no extensions ***)</c>
+    <g>"001111001x1xxxxx011x10xxxxxxxxxx"</g>;
+
+    <c>(*** ldrb (immediate ofs) ***)</c>
+    <g>"00111000010xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"00111000010xxxxxxxxx11xxxxxxxxxx"</g>;
+    <g>"0011100101xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** ldrb / strb (shifted register, no shift S = 0) ***)</c>
+    <g>"001110000x1xxxxxxxx010xxxxxxxxxx"</g>;
+
+    <c>(*** ldrb / strb (UXTW/SXTW register offset) ***)</c>
+    <g>"001110000x1xxxxxx10x10xxxxxxxxxx"</g>;
+
+    <c>(*** ldrh / strh (post-indexed and pre-indexed immediate) ***)</c>
+    <g>"011110000x0xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"011110000x0xxxxxxxxx11xxxxxxxxxx"</g>;
+
+    <c>(*** ldrh / strh (unsigned scaled and unscaled immediate) ***)</c>
+    <g>"011110010xxxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"011110000x0xxxxxxxxx00xxxxxxxxxx"</g>;
+
+    <c>(*** ldrh / strh (X-register offset, optionally scaled) ***)</c>
+    <g>"011110000x1xxxxx011x10xxxxxxxxxx"</g>;
+
+    <c>(*** ldrh / strh (UXTW/SXTW register offset, optionally scaled) ***)</c>
+    <g>"011110000x1xxxxxx10x10xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsb (post-indexed and pre-indexed immediate) ***)</c>
+    <g>"001110001x0xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"001110001x0xxxxxxxxx11xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsb (unsigned and unscaled immediate) ***)</c>
+    <g>"001110011xxxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"001110001x0xxxxxxxxx00xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsb (X-register offset; both zero-shift encodings) ***)</c>
+    <g>"001110001x1xxxxx011x10xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsb (UXTW/SXTW register offset) ***)</c>
+    <g>"001110001x1xxxxxx10x10xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsh (post-indexed and pre-indexed immediate) ***)</c>
+    <g>"011110001x0xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"011110001x0xxxxxxxxx11xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsh (unsigned scaled and unscaled immediate) ***)</c>
+    <g>"011110011xxxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"011110001x0xxxxxxxxx00xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsh (X-register offset, optionally scaled) ***)</c>
+    <g>"011110001x1xxxxx011x10xxxxxxxxxx"</g>;
+
+    <c>(*** ldrsh (UXTW/SXTW register offset, optionally scaled) ***)</c>
+    <g>"011110001x1xxxxxx10x10xxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (1 register, Post-immediate offset) ***)</c>
+    <g>"0x001100110111110111xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (1 register, Post-immediate offset) ***)</c>
+    <g>"0x001100100111110111xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (1 register, Post-register offset) ***)</c>
+    <g>"0x001100110xxxxx0111xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (1 register, Post-register offset) ***)</c>
+    <g>"0x001100100xxxxx0111xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (1 register, no Post-immediate offset) ***)</c>
+    <g>"0x001100010000000111xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (1 register, no Post-immediate offset) ***)</c>
+    <g>"0x001100000000000111xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (2 registers, Post-immediate and register offset) 128-bit ***)</c>
+    <g>"01001100110xxxxx1010xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (2 registers, Post-immediate and register offset) 128-bit ***)</c>
+    <g>"01001100100xxxxx1010xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (2 registers, no offset) 128-bit ***)</c>
+    <g>"01001100010000001010xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (2 registers, no offset) 128-bit ***)</c>
+    <g>"01001100000000001010xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (2 registers, no offset) 128-bit ***)</c>
+    <g>"01001100010000001010xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (2 registers, no offset) 128-bit ***)</c>
+    <g>"01001100000000001010xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (4 registers, Post-immediate and register offset) 128-bit ***)</c>
+    <g>"01001100110xxxxx0010xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (4 registers, Post-immediate and register offset) 128-bit ***)</c>
+    <g>"01001100100xxxxx0010xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (4 registers, no offset) 128-bit ***)</c>
+    <g>"01001100010000000010xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (4 registers, no offset) 128-bit ***)</c>
+    <g>"01001100000000000010xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (4 registers, Post-immediate and register offset) 64-bit ***)</c>
+    <g>"00001100110xxxxx0010xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (4 registers, Post-immediate and register offset) 64-bit ***)</c>
+    <g>"00001100100xxxxx0010xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 (4 registers, no offset) 64-bit ***)</c>
+    <g>"00001100010000000010xxxxxxxxxxxx"</g>;
+
+    <c>(*** st1 (4 registers, no offset) 64-bit ***)</c>
+    <g>"00001100000000000010xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld2 (2 register, Post-immediate offset) ***)</c>
+    <g>"0x001100110111111000xxxxxxxxxxxx"</g>;
+
+    <c>(*** st2 (2 register, Post-immediate offset) ***)</c>
+    <g>"0x001100100111111000xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 / st1 (3 registers, no offset) ***)</c>
+    <g>"0x0011000x0000000110xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 / st1 (3 registers, post-immediate and register offset) ***)</c>
+    <g>"0x0011001x0xxxxx0110xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld2 / st2 (2 register, no offset) ***)</c>
+    <g>"0x0011000x0000001000xxxxxxxxxxxx"</g>;
+
+    <c>(*** ld1 / st1 (single lane, .s) no offset ***)</c>
+    <g>"0x0011010x000000100x00xxxxxxxxxx"</g>;
+
+    <c>(*** ld1 / st1 (single lane, .s) post-index ***)</c>
+    <g>"0x0011011x0xxxxx100x00xxxxxxxxxx"</g>;
+
+    <c>(*** ldur / stur (SIMD &amp; FP), unscaled, sizes 64 and 32 ***)</c>
+    <g>"111111000x0xxxxxxxxx00xxxxxxxxxx"</g>;
+    <g>"101111000x0xxxxxxxxx00xxxxxxxxxx"</g>;
+
+    <c>(*** ld1r (post immediate ofs) ***)</c>
+    <g>"0x001101110111111100xxxxxxxxxxxx"</g>;
+
+    <c>(*** ldur / stur, immediate, size 128 only ***)</c>
+    <g>"001111001x0xxxxxxxxx00xxxxxxxxxx"</g>;
+
+    <c>(*** ld3 / st3, multiple structures, 3 reg, post-imm and register ***)</c>
+    <g>"0x0011001x0xxxxx0100xxxxxxxxxxxx"</g>;
+
+    <c>(*** stp ***)</c>
+    <g>"x010100010xxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"x010100110xxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"x010100100xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** stp (SIMD &amp; FP) ***)</c>
+    <g>"xx10110010xxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"xx10110110xxxxxxxxxxxxxxxxxxxxxx"</g>;
+    <g>"xx10110100xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** str (immediate ofs) ***)</c>
+    <g>"1x111000000xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"1x111000000xxxxxxxxx11xxxxxxxxxx"</g>;
+    <g>"1x11100100xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** str (immediate ofs, SIMD &amp; FP) ***)</c>
+    <g>"xx111100x00xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"xx111100x00xxxxxxxxx11xxxxxxxxxx"</g>;
+    <g>"xx111101x0xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** str (register) ***)</c>
+    <g>"1x111000001xxxxxxxxx10xxxxxxxxxx"</g>;
+
+    <c>(*** strb (immediate ofs) ***)</c>
+    <g>"00111000000xxxxxxxxx01xxxxxxxxxx"</g>;
+    <g>"00111000000xxxxxxxxx11xxxxxxxxxx"</g>;
+    <g>"0011100100xxxxxxxxxxxxxxxxxxxxxx"</g>;
+
+    <c>(*** sub/add with sp regs ***)</c>
+    <g>"xx0100010xxxxxxxxxxxxxxxxxx11111"</g>;
+    <g>"xx0100010xxxxxxxxxxxxx11111xxxxx"</g>;
+    <g>"11001011001xxxxxxxxxxx11111xxxxx"</g>;
+
+    <c>(*** ret ***)</c>
+    <g>"1101011001011111000000xxxxx00000"</g>;
+
+    <c>(*** bti c: the BTI landing pad at the head of an indirectly-called   ***)</c>
+    <c>(*** subroutine.  A hint with no register or memory effect, so there  ***)</c>
+    <c>(*** is nothing to simulate; arm_BTI models it as a no-op.            ***)</c>
+    <g>"11010101000000110010010001011111"</g>;
+  ] <k>in</k>
+
+  <c>(* Check that iclasses and skipping_iclasses has no overlapping bitpattern. *)</c>
+  <k>if</k> <k>let</k> char_overlap c1 c2 = <a href="#L873">c1</a> = <a href="#L873">c2</a> || <a href="#L873">c1</a> = 'x' || <a href="#L873">c2</a> = 'x' <k>in</k>
+      List.exists (<k>fun</k> bitpat1 -&gt;
+        List.exists (<k>fun</k> bitpat2 -&gt;
+            <k>let</k> range = List.init 32 (<k>fun</k> x-&gt;<a href="#L876">x</a>) <k>in</k>
+            <k>if</k> List.for_all (<k>fun</k> i -&gt; <a href="#L873">char_overlap</a> bitpat1.[<a href="#L877">i</a>] bitpat2.[<a href="#L877">i</a>]) <a href="#L876">range</a>
+            <k>then</k> <k>begin</k>
+              Printf.eprintf <g>"iclasses and skipping_iclasses overlap!!\n"</g>;
+              Printf.eprintf <g>"- iclass entry: %s\n"</g> <a href="#L874">bitpat1</a>;
+              Printf.eprintf <g>"- skipping_iclasses entry: %s\n%!"</g> <a href="#L875">bitpat2</a>;
+              <k>true</k>
+            <k>end</k> <k>else</k> <k>false</k>)
+          <a href="#L634">skipping_iclasses</a>)
+        <a s=0>iclasses</a>
+  <k>then</k> failwith <g>"check_insns"</g> <k>else</k>
+
+  <k>let</k> <k>rec</k> traverse_objs dirpath (checkfn:string-&gt;unit):unit =
+    <k>let</k> dirs = Sys.readdir <a href="#L888">dirpath</a> <k>in</k>
+    Array.iter (<k>fun</k> p -&gt;
+        <k>let</k> p = (Filename.concat <a href="#L888">dirpath</a> <a href="#L890">p</a>) <k>in</k>
+        <k>if</k> Sys.is_directory <a href="#L891">p</a> <k>then</k>
+          <a href="#L888">traverse_objs</a> <a href="#L891">p</a> <a href="#L888">checkfn</a>
+        <k>else</k> <k>if</k> Filename.extension <a href="#L891">p</a> = <g>".o"</g> &amp;&amp; <a href="#L891">p</a> &lt;&gt; <g>"arm/proofs/simulator.o"</g> <k>then</k>
+          <a href="#L888">checkfn</a> <a href="#L891">p</a>
+        <k>else</k> ()
+      ) <a href="#L889">dirs</a> <k>in</k>
+
+  <c>(* Check whether l (a line of objdump output) is an assembly instruction
+     covered by iclasses. *)</c>
+  <k>let</k> check_asmline (l:string):bool =
+    <k>match</k> String.index_opt <a href="#L901">l</a> ':' <k>with</k>
+    | None -&gt; <k>true</k>
+    | Some idx -&gt;
+      <k>let</k> l = String.sub <a href="#L901">l</a> (<a href="#L904">idx</a>+1) (String.length <a href="#L901">l</a> - <a href="#L904">idx</a> - 1) <k>in</k>
+      <k>let</k> l = String.trim <a href="#L905">l</a> <k>in</k>
+      <k>match</k> String.index_opt <a href="#L906">l</a> ' ' <k>with</k>
+      | None -&gt; <k>true</k> <c>(* defines label *)</c>
+      | Some idx -&gt;
+        <k>let</k> hexcode = <g>"0x"</g> ^ (String.sub <a href="#L906">l</a> 0 <a href="#L909">idx</a>) <k>in</k>
+        <k>let</k> desc = String.trim (String.sub <a href="#L906">l</a> (<a href="#L909">idx</a>+1) (String.length <a href="#L906">l</a> - <a href="#L909">idx</a> - 1)) <k>in</k>
+        <k>if</k> <a s=3>starts_with</a> <g>".word"</g> <a href="#L911">desc</a> <k>then</k> <k>true</k> <c>(* defines a constant *)</c>
+        <k>else</k>
+          <k>try</k>
+            <k>let</k> opcode = int_of_string <a href="#L910">hexcode</a> <k>in</k>
+            <k>if</k> List.exists (<a s=1>match_bitpattern</a> <a href="#L915">opcode</a>) <a href="#L634">skipping_iclasses</a> <k>then</k>
+              <k>true</k> <c>(* Check passes *)</c>
+            <k>else</k>
+              List.exists (<a s=1>match_bitpattern</a> <a href="#L915">opcode</a>) <a s=0>iclasses</a>
+          <k>with</k> Failure _ -&gt; <k>false</k>
+    <k>in</k>
+
+  <k>let</k> tmppath = Filename.temp_file <g>"objdump"</g> <g>".txt"</g> <k>in</k>
+  <k>let</k> checkfn objpath =
+    <k>let</k> cmd = <g>"objdump -d \""</g> ^ <a href="#L924">objpath</a> ^ <g>"\" -j .text &gt;"</g> ^ <a href="#L923">tmppath</a> <k>in</k>
+    <k>let</k> exitcode = Sys.command <a href="#L925">cmd</a> <k>in</k>
+    <k>if</k> <a href="#L926">exitcode</a> &lt;&gt; 0 <k>then</k> <k>begin</k>
+      Printf.eprintf <g>"Cannot objdump %s\n%!"</g> <a href="#L924">objpath</a>;
+      failwith <g>"check_insns"</g>
+    <k>end</k> <k>else</k>
+      <c>(* Read the lines of objdump *)</c>
+      <k>let</k> fin = open_in <a href="#L923">tmppath</a> <k>in</k>
+      <k>try</k>
+        <c>(* Pass first 6 lines *)</c>
+        <k>let</k> count = ref 0 <k>in</k>
+        <k>while</k> <k>true</k>; <k>do</k>
+          <k>let</k> l = input_line <a href="#L932">fin</a> <k>in</k>
+          <a href="#L935">count</a> := !<a href="#L935">count</a> + 1;
+          <k>if</k> !<a href="#L935">count</a> &gt;= 6 <k>then</k>
+            <k>if</k> not (<a href="#L901">check_asmline</a> <a href="#L937">l</a>) <k>then</k> <k>begin</k>
+              Printf.eprintf <g>"Found an assembly that is not covered by iclasses!\n"</g>;
+              Printf.eprintf <g>"  File: %s\n"</g> <a href="#L924">objpath</a>;
+              Printf.eprintf <g>"  objdump line: %s\n%!"</g> <a href="#L937">l</a>;
+              failwith <g>"check_insns"</g>
+            <k>end</k>
+        <k>done</k>;
+      <k>with</k> End_of_file -&gt; <k>begin</k>
+        Printf.printf <g>"Passed: %s\n%!"</g> <a href="#L924">objpath</a>;
+        close_in <a href="#L932">fin</a>
+      <k>end</k> <k>in</k>
+  <c>(* Makefile will run this script from the root dir of s2n-bignum/. *)</c>
+  <a href="#L888">traverse_objs</a> <g>"arm/"</g> <a href="#L924">checkfn</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[478,""],[546,"../../common/for_hollight.ml.html"]];window.HOLDOC_SYMBOLS=[[0,10,0],[0,617,1],[0,631,2],[1,43,7]];window.HOLDOC_SETS=[];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

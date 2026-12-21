@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-scalar-lemmas.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-scalar-lemmas.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-scalar-lemmas.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-value"><a href="#L20" title="SAIL_HL_X86_EVENTS_INWARD_CONV">SAIL_HL_X86_EVENTS_INWARD_CONV</a></li>
+<li class="k-value"><a href="#L36" title="SAIL_HL_X86_SCALAR_NORMALIZE">SAIL_HL_X86_SCALAR_NORMALIZE</a></li>
+<li class="k-value"><a href="#L69" title="SAIL_HL_X86_SCALAR_TAC_WITH">SAIL_HL_X86_SCALAR_TAC_WITH</a></li>
+<li class="k-value"><a href="#L75" title="SAIL_HL_X86_SCALAR_TAC">SAIL_HL_X86_SCALAR_TAC</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="x86-gpr-lemmas.ml.html">tools/sail/proofs/x86-gpr-lemmas.ml</a></li><li><a href="x86-gpr-claims.ml.html">tools/sail/proofs/x86-gpr-claims.ml</a></li></ul></details>
+<details><summary>Loaded by (10)</summary><ul><li><a href="../generated/x86-bit.ml.html">tools/sail/generated/x86-bit.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/x86-memory.ml.html">tools/sail/generated/x86-memory.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/x86-move.ml.html">tools/sail/generated/x86-move.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/x86-stack.ml.html">tools/sail/generated/x86-stack.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="x86-bit.ml.html">tools/sail/proofs/x86-bit.ml</a></li><li><a href="x86-memory.ml.html">tools/sail/proofs/x86-memory.ml</a></li><li><a href="x86-move.ml.html">tools/sail/proofs/x86-move.ml</a></li><li><a href="x86-pext-lemmas.ml.html">tools/sail/proofs/x86-pext-lemmas.ml</a></li><li><a href="x86-select-lemmas.ml.html">tools/sail/proofs/x86-select-lemmas.ml</a></li><li><a href="x86-stack.ml.html">tools/sail/proofs/x86-stack.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="76"></pre><pre class="src"><c>(* Tactic shared by the move, select and bit suites.
+
+   These roots keep the decoder steps of dispatch_2byte_gpr and
+   decode_execute: prefix record, ModR/M field extraction, operand-size
+   selection and partial-register access. The tactic unfolds the generated
+   definitions, evaluates the decoder on the supplied fields, and leaves
+   the instruction's own data flow to be compared with s2n-bignum's
+   definition. It assumes nothing about the operand registers, which may
+   be equal, or about flags and the remaining state.
+
+   A legacy byte field has three bits; 4..7 select AH/CH/DH/BH. For each
+   such field the tactic splits on 4 &lt;= val field before unfolding. *)</c>
+<a s=0>needs</a> <a href="x86-gpr-lemmas.ml.html"><g>"tools/sail/proofs/x86-gpr-lemmas.ml"</g></a>;;
+<a s=1>loadt</a> <a href="x86-gpr-claims.ml.html"><g>"tools/sail/proofs/x86-gpr-claims.ml"</g></a>;;
+
+<c>(* s2n-bignum's POPCNT, PEXT and stack relations record an event before
+   their other writes, and sail_hl_without_events erases events outside
+   them. Move every events write to the innermost position, which the two
+   states share, where the erasure overwrites the recorded event. *)</c>
+<k>let</k> <d s=2>SAIL_HL_X86_EVENTS_INWARD_CONV</d> =
+  <k>let</k> rule = <a s=3>PART_MATCH</a> (<a s=4>lhand</a> <a s=5>o</a> <a s=6>rand</a>) <a s=7>SAIL_HL_X86_WRITE_COMMUTE</a> <k>in</k>
+  <k>fun</k> tm -&gt;
+    <k>match</k> <a s=8>strip_comb</a> <a href="#L22">tm</a> <k>with</k>
+    | Const(<g>"write"</g>,_), [c; _; body] <k>when</k> c = <t>`events`</t> -&gt;
+        (<k>match</k> <a s=8>strip_comb</a> <a href="#L24">body</a> <k>with</k>
+         | Const(<g>"write"</g>,_), [d; _; _] <k>when</k> d &lt;&gt; <a href="#L24">c</a> -&gt;
+             <k>let</k> th = <a href="#L21">rule</a> <a href="#L22">tm</a> <k>in</k>
+             <a s=9>MP</a> <a href="#L27">th</a> (<a s=10>ORTHOGONAL_COMPONENTS_CONV</a> (<a s=4>lhand</a>(<a s=11>concl</a> <a href="#L27">th</a>)))
+         | _ -&gt; failwith <g>"events already innermost"</g>)
+    | _ -&gt; failwith <g>"not an events write"</g>;;
+
+<c>(* NORMALIZE unfolds the generated bodies and normalizes register fields
+   and partial-register accesses. A suite passes `fields_step`, applied after
+   the fields are normalized, and `final_step`, applied last, for facts of its
+   own (the condition-code select, the byte swap). *)</c>
+<k>let</k> <d s=12>SAIL_HL_X86_SCALAR_NORMALIZE</d> fields_step final_step definitions widths
+    legacy_fields extra =
+  <k>let</k> sources = <a s=13>map</a> (<k>fun</k> width -&gt; <a s=14>SAIL_HL_X86_LOW_SUBWORD</a>(<a s=15>mk_finty</a>(<a s=16>num</a> <a href="#L38">width</a>)))
+    (<a s=17>setify</a> <a href="#L36">widths</a>) <k>in</k>
+  <a s=18>REPEAT</a> <a s=19>GEN_TAC</a> <a s=20>THEN</a>
+  (<k>if</k> <a href="#L37">legacy_fields</a> = [] <k>then</k> <a s=21>ALL_TAC</a> <k>else</k>
+   <a s=22>MAP_EVERY</a> (<k>fun</k> name -&gt;
+     <a s=23>MP_TAC</a>(<a s=24>ISPEC</a> (<a s=25>parse_term</a>(<a href="#L42">name</a> ^ <g>":3 word"</g>)) <a s=26>VAL_BOUND</a>))
+     <a href="#L37">legacy_fields</a> <a s=20>THEN</a>
+   <a s=27>CONV_TAC</a>(<a s=28>DEPTH_CONV</a> <a s=29>DIMINDEX_CONV</a>) <a s=20>THEN</a> <a s=27>CONV_TAC</a> <a s=30>NUM_REDUCE_CONV</a> <a s=20>THEN</a>
+   <a s=18>REPEAT</a> <a s=31>DISCH_TAC</a> <a s=20>THEN</a>
+   <a s=22>MAP_EVERY</a> (<k>fun</k> name -&gt;
+     <a s=32>ASM_CASES_TAC</a>(<a s=25>parse_term</a>(<g>"4 &lt;= val("</g> ^ <a href="#L47">name</a> ^ <g>":3 word)"</g>)))
+     <a href="#L37">legacy_fields</a>) <a s=20>THEN</a>
+  <a s=33>SAIL_HL_X86_REWRITE_TAC</a>(<a href="#L36">definitions</a> @ <a href="#L37">extra</a> @
+    [<a s=34>assign</a>; <a s=35>SEQ</a>; <a s=36>ASSIGNS_THM</a>; <a s=37>LET_DEF</a>; <a s=38>LET_END_DEF</a>; <a s=39>FST</a>; <a s=40>SND</a>;
+     <a s=41>UNDEFINED_VALUES</a>; <a s=42>SEQ_ID</a>; <a s=43>ASSIGNS_SEQ</a>;
+     <a s=44>GSYM</a> <a s=45>WORD_IWORD</a>; <a s=46>WORD_VAL</a>; <a s=47>SAIL_HL_X86_JOIN_ZERO</a>;
+     <a s=48>GPR8</a>; <a s=49>GPR16</a>; <a s=50>GPR32_Z</a>; <a s=51>GPR64</a>; <a s=52>READ_SHORT</a>; <a s=53>WRITE_SHORT</a>;
+     <a s=54>READ_ZEROTOP_32</a>; <a s=55>WRITE_ZEROTOP_32</a>; <a s=14>SAIL_HL_X86_LOW_SUBWORD</a> <t>`:8`</t>] @
+    <a href="#L38">sources</a>) <a s=20>THEN</a>
+  <a s=27>CONV_TAC</a> <a s=56>WORD_REDUCE_CONV</a> <a s=20>THEN</a> <a s=57>REWRITE_TAC</a>[<a s=58>COND_CLAUSES</a>] <a s=20>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=28>DEPTH_CONV</a> <a s=59>GEN_BETA_CONV</a>) <a s=20>THEN</a>
+  <a s=60>SAIL_HL_X86_GPR_REGISTER_FIELDS_TAC</a> <a s=20>THEN</a>
+  <a href="#L36">fields_step</a> <a s=20>THEN</a>
+  <a s=57>REWRITE_TAC</a> <a s=61>SAIL_HL_X86_GPR_SHORT_REWRITES</a> <a s=20>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=28>DEPTH_CONV</a> <a s=62>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=20>THEN</a>
+  <a s=57>REWRITE_TAC</a> <a s=63>SAIL_HL_X86_GPR_INSERT_REWRITES</a> <a s=20>THEN</a>
+  <a s=57>REWRITE_TAC</a>[<a s=44>GSYM</a> <a s=64>word_zx</a>; <a s=65>WORD_ZX_TRIVIAL</a>] <a s=20>THEN</a>
+  <a s=60>SAIL_HL_X86_GPR_REGISTER_FIELDS_TAC</a> <a s=20>THEN</a>
+  <a href="#L36">final_step</a> <a s=20>THEN</a>
+  <a s=66>TRY</a>(<a s=57>REWRITE_TAC</a> <a href="#L37">extra</a>);;
+
+<k>let</k> <d s=67>SAIL_HL_X86_SCALAR_TAC_WITH</d> fields_step final_step definitions widths
+    legacy_fields extra =
+  <a s=12>SAIL_HL_X86_SCALAR_NORMALIZE</a> <a href="#L69">fields_step</a> <a href="#L69">final_step</a> <a href="#L69">definitions</a> <a href="#L69">widths</a>
+    <a href="#L70">legacy_fields</a> <a href="#L70">extra</a> <a s=20>THEN</a>
+  (<a s=68>REFL_TAC</a> <a s=69>ORELSE</a> <a s=70>PRINT_GOAL_TAC</a>);;
+
+<k>let</k> <d s=71>SAIL_HL_X86_SCALAR_TAC</d> =
+  <a s=67>SAIL_HL_X86_SCALAR_TAC_WITH</a> <a s=21>ALL_TAC</a> <a s=21>ALL_TAC</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[795,""],[69,"../../../../hol-light/drule.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[772,"x86-arithmetic-lemmas.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[536,"../../../common/components.ml.html"],[59,"../../../../hol-light/bignum_zarith.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[66,"../../../../hol-light/class.ml.html"],[564,"../../../common/relational.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[1192,"../../../x86/proofs/x86.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[784,"x86-gpr-claims.ml.html"],[785,"x86-gpr-lemmas.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[0,113,11],[1,20,0],[2,447,15],[3,22,0],[4,28,7],[5,410,41],[6,53,3],[7,106,12],[8,163,19],[9,2920,279],[5,492,52],[1,36,1],[4,48,12],[6,136,11],[7,453,68],[10,154,47],[4,367,64],[11,183,16],[11,518,65],[11,134,8],[11,177,14],[11,192,19],[11,446,58],[8,286,35],[12,564,24],[13,685,122],[11,350,46],[3,215,32],[14,388,66],[15,1478,40],[11,432,57],[16,165,18],[6,47,1],[17,105,13],[17,108,14],[17,143,22],[18,17,0],[18,20,1],[18,87,18],[18,91,19],[17,692,92],[17,34,2],[17,147,23],[3,373,43],[13,972,170],[13,571,99],[6,252,24],[19,2851,421],[19,2857,422],[19,2866,424],[19,2874,426],[9,1239,131],[9,1259,132],[9,1288,134],[9,1292,135],[13,8260,913],[20,666,55],[16,319,42],[18,220,32],[21,73,4],[22,140,1],[9,3498,300],[22,168,2],[13,3550,497],[13,3578,502],[11,180,15],[1,69,2],[11,366,47],[11,167,11],[11,843,108],[1,75,3]];window.HOLDOC_SETS=[];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

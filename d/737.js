@@ -1,0 +1,1 @@
+HOLDOC.defs(737,[["value","SAIL_HL_ARM_VECTOR_MAX_REDUCE_TAC","","tools/sail/proofs/arm-vector-max-reduce.ml:9"],["value","SAIL_HL_ARM_VECTOR_MAX_REDUCE_CLAIM","","tools/sail/proofs/arm-vector-max-reduce.ml:29"],["value","SAIL_HL_ARM_VECTOR_MAX_REDUCE_CLAIMS","","tools/sail/proofs/arm-vector-max-reduce.ml:42"]]);

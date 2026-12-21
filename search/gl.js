@@ -1,0 +1,1 @@
+HOLDOC.shard("gl",[["global_name","global_name","value","src/tools/sail/backend/sail_plugin_hol_light.ml.html#L1189","tools/sail/backend/sail_plugin_hol_light.ml"],["GLOBALIZE_PRECONDITION_TAC","GLOBALIZE_PRECONDITION_TAC","value","src/common/relational.ml.html#L2399","common/relational.ml"]]);

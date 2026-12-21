@@ -1,0 +1,1 @@
+HOLDOC.shard("qp",[["QP_EQ_QPMULP","QP_EQ_QPMULP","theorem","src/common/ghash_nist_bridge.ml.html#L412","common/ghash_nist_bridge.ml"],["qpartition","Meson.qpartition","value","hol-light/meson.ml.html#L78","HOL Light: meson.ml"]]);

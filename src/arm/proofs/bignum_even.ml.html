@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/bignum_even.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/bignum_even.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/bignum_even.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="bignum_even_mc">bignum_even_mc</a></li>
+<li class="k-value"><a href="#L24" title="BIGNUM_EVEN_EXEC">BIGNUM_EVEN_EXEC</a></li>
+<li class="k-theorem"><a href="#L30" title="BIGNUM_EVEN_CORRECT">BIGNUM_EVEN_CORRECT</a></li>
+<li class="k-theorem"><a href="#L56" title="BIGNUM_EVEN_SUBROUTINE_CORRECT">BIGNUM_EVEN_SUBROUTINE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="base.ml.html">arm/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="67"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Deduce if a bignum is even or odd.                                        *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "arm/generic/bignum_even.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>bignum_even_mc</d> = <a s=2>define_assert_from_elf</a> <g>"bignum_even_mc"</g> <g>"arm/generic/bignum_even.o"</g>
+[
+  0xb4000060;       <c>(* arm_CBZ X0 (word 12) *)</c>
+  0xf9400020;       <c>(* arm_LDR X0 X1 (Immediate_Offset (word 0)) *)</c>
+  0x92400000;       <c>(* arm_AND X0 X0 (rvalue (word 1)) *)</c>
+  0xd2400000;       <c>(* arm_EOR X0 X0 (rvalue (word 1)) *)</c>
+  0xd65f03c0        <c>(* arm_RET X30 *)</c>
+];;
+
+<k>let</k> <d s=3>BIGNUM_EVEN_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=1>bignum_even_mc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness proof.                                                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=5>BIGNUM_EVEN_CORRECT</d> = <a s=6>prove</a>
+ (<t>`<a s=7>!</a><v>k</v> <v>a</v> <v>x</v> <v>pc</v>.
+        <a s=8>ensures</a> <a s=9>arm</a>
+          (\<v>s</v>. <a s=10>aligned_bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc</v>) bignum_even_mc <a s=12>/\</a>
+               <a s=13>read</a> PC <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a>
+               <a s=14>C_ARGUMENTS</a> [<v>k</v>;<v>a</v>] <v>s</v> <a s=12>/\</a>
+               <a s=15>bignum_from_memory</a>(<v>a</v>,<a s=16>val</a> <v>k</v>) <v>s</v> = <v>x</v>)
+          (\<v>s</v>. <a s=13>read</a> PC <v>s</v> = <a s=11>word</a> (<v>pc</v> <m c=0>+</m> 16) <a s=12>/\</a>
+               <a s=19>C_RETURN</a> <v>s</v> = if <a s=20>EVEN</a> <v>x</v> then <a s=11>word</a> 1 else <a s=11>word</a> 0)
+          (<a s=21>MAYCHANGE</a> [PC; <a s=22>X0</a>] ,, <a s=21>MAYCHANGE</a> [events])`</t>,
+  <a s=23>W64_GEN_TAC</a> <t>`k:<a s=24>num</a>`</t> <a s=25>THEN</a>
+  <a s=26>MAP_EVERY</a> <a s=27>X_GEN_TAC</a> [<t>`a1:<a s=28>int64</a>`</t>; <t>`x:<a s=24>num</a>`</t>; <t>`pc:<a s=24>num</a>`</t>] <a s=25>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=30>C_ARGUMENTS</a>; <a s=31>C_RETURN</a>; <a s=32>SOME_FLAGS</a>] <a s=25>THEN</a>
+  <a s=33>ASM_CASES_TAC</a> <t>`k = 0`</t> <a s=34>THENL</a>
+   [<a s=35>ASM_REWRITE_TAC</a>[<a s=36>BIGNUM_FROM_MEMORY_TRIVIAL</a>] <a s=25>THEN</a>
+    <a s=33>ASM_CASES_TAC</a> <t>`x = 0`</t> <a s=25>THEN</a> <a s=35>ASM_REWRITE_TAC</a>[<a s=37>ENSURES_TRIVIAL</a>; <a s=38>EVEN</a>] <a s=25>THEN</a>
+    <a s=39>ARM_SIM_TAC</a> <a s=3>BIGNUM_EVEN_EXEC</a> (1<a s=40>--</a>2);
+    <a s=41>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=25>THEN</a> <a s=42>EXPAND_TAC</a> <g>"x"</g> <a s=25>THEN</a>
+    <a s=43>ONCE_REWRITE_TAC</a>[<a s=44>BIGNUM_FROM_MEMORY_EXPAND</a>] <a s=25>THEN</a>
+    <a s=35>ASM_REWRITE_TAC</a>[<a s=45>EVEN_ADD</a>; <a s=46>EVEN_MULT</a>; <a s=47>EVEN_EXP</a>; <a s=48>ARITH_EVEN</a>; <a s=49>ARITH_EQ</a>] <a s=25>THEN</a>
+    <a s=50>ABBREV_TAC</a> <t>`d = <a s=13>read</a> (memory <a s=51>:&gt;</a> <a s=52>bytes64</a> a1) s0`</t> <a s=25>THEN</a>
+    <a s=53>ARM_STEPS_TAC</a> <a s=3>BIGNUM_EVEN_EXEC</a> (1<a s=40>--</a>4) <a s=25>THEN</a>
+    <a s=54>ENSURES_FINAL_STATE_TAC</a> <a s=25>THEN</a>
+    <a s=35>ASM_REWRITE_TAC</a>[<a s=55>WORD_AND_1</a>; <a s=56>BIT_LSB</a>; <a s=57>GSYM</a> <a s=58>NOT_ODD</a>; <a s=59>COND_SWAP</a>] <a s=25>THEN</a>
+    <a s=60>COND_CASES_TAC</a> <a s=25>THEN</a> <a s=35>ASM_REWRITE_TAC</a>[] <a s=25>THEN</a> <a s=61>CONV_TAC</a> <a s=62>WORD_REDUCE_CONV</a>]);;
+
+<k>let</k> <d s=63>BIGNUM_EVEN_SUBROUTINE_CORRECT</d> = <a s=6>prove</a>
+ (<t>`<a s=7>!</a><v>k</v> <v>a</v> <v>x</v> <v>pc</v> <v>returnaddress</v>.
+        <a s=8>ensures</a> <a s=9>arm</a>
+          (\<v>s</v>. <a s=10>aligned_bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc</v>) bignum_even_mc <a s=12>/\</a>
+               <a s=13>read</a> PC <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a>
+               <a s=13>read</a> <a s=64>X30</a> <v>s</v> = <v>returnaddress</v> <a s=12>/\</a>
+               <a s=14>C_ARGUMENTS</a> [<v>k</v>;<v>a</v>] <v>s</v> <a s=12>/\</a>
+               <a s=15>bignum_from_memory</a>(<v>a</v>,<a s=16>val</a> <v>k</v>) <v>s</v> = <v>x</v>)
+          (\<v>s</v>. <a s=13>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=12>/\</a>
+               <a s=19>C_RETURN</a> <v>s</v> = if <a s=20>EVEN</a> <v>x</v> then <a s=11>word</a> 1 else <a s=11>word</a> 0)
+          (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=65>ARM_ADD_RETURN_NOSTACK_TAC</a> <a s=3>BIGNUM_EVEN_EXEC</a> <a s=5>BIGNUM_EVEN_CORRECT</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[191,""],[370,"decode.ml.html"],[128,"arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"instruction.ml.html"],[534,"../../common/bignum.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[557,"../../common/misc.ml.html"],[97,"../../../hol-light/nums.ml.html"],[109,"../../../hol-light/simp.ml.html"],[66,"../../../hol-light/class.ml.html"],[88,"../../../hol-light/lib.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[536,"../../common/components.ml.html"],[70,"../../../hol-light/equal.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,2162,75],[1,24,1],[3,79,6],[1,30,2],[4,907,115],[5,244,70],[6,1248,209],[3,138,84],[7,91,28],[8,535,956],[5,98,68],[9,76,51],[10,593,749],[11,392,103],[8,526,955],[12,105,570],[13,49,270],[10,625,750],[13,717,279],[6,631,204],[10,95,584],[14,1320,118],[15,62,38],[4,134,8],[4,192,19],[4,472,62],[8,422,1039],[16,666,55],[10,592,196],[10,624,197],[10,579,195],[17,165,18],[4,134,9],[16,675,59],[11,404,53],[6,1252,129],[13,716,112],[3,577,49],[18,188,33],[6,1291,133],[16,766,80],[16,670,57],[11,532,65],[13,741,118],[13,750,119],[13,759,120],[19,101,9],[19,161,15],[16,748,79],[9,121,54],[20,1831,342],[3,539,41],[6,2327,165],[8,4792,637],[8,760,136],[21,373,43],[13,728,115],[17,363,51],[17,405,56],[4,350,46],[8,8260,913],[1,56,3],[10,125,614],[3,946,67]];window.HOLDOC_SETS=[[17,18]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

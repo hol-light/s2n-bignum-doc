@@ -1,0 +1,1 @@
+HOLDOC.defs(728,[["value","SAIL_HL_ARM_VECTOR_DUPLICATE_ELEMENT_SCALAR_CLAIM","","tools/sail/proofs/arm-vector-duplicate-element-scalar.ml:11"],["value","SAIL_HL_ARM_VECTOR_DUPLICATE_ELEMENT_SCALAR_CLAIMS","","tools/sail/proofs/arm-vector-duplicate-element-scalar.ml:45"]]);

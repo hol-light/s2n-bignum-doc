@@ -1,0 +1,1 @@
+HOLDOC.defs(696,[["value","SAIL_HL_ARM_FP_SELECT_NORM","","tools/sail/proofs/arm-fp-select.ml:13"],["value","SAIL_HL_ARM_FP_SELECT_CLAIM","","tools/sail/proofs/arm-fp-select.ml:33"],["value","SAIL_HL_ARM_FP_SELECT_CLAIMS","","tools/sail/proofs/arm-fp-select.ml:51"]]);

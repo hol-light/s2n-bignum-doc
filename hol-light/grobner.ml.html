@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: grobner.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../static/style.css">
+</head>
+<body data-root="..">
+<header>
+<a class="home" href="../index.html">s2n-bignum</a>
+<span class="path">HOL Light: grobner.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/grobner.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (5)</summary><ul class="outline"><li class="k-value"><a href="#L32" title="RING_AND_IDEAL_CONV">RING_AND_IDEAL_CONV</a></li>
+<li class="k-value"><a href="#L599" title="RING">RING</a></li>
+<li class="k-value"><a href="#L601" title="ideal_cofactors">ideal_cofactors</a></li>
+<li class="k-value"><a href="#L613" title="NUM_SIMPLIFY_CONV">NUM_SIMPLIFY_CONV</a></li>
+<li class="k-value"><a href="#L694" title="NUM_RING">NUM_RING</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="727"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* Generic Grobner basis algorithm.                                          *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Whatever the instantiation, it basically solves the universal theory of   *)</c>
+<c>(* the complex numbers, or equivalently something like the theory of all     *)</c>
+<c>(* commutative cancellation semirings with no nilpotent elements and having  *)</c>
+<c>(* characteristic zero. We could do "all rings" by a more elaborate integer  *)</c>
+<c>(* version of Grobner bases, but I don't have any useful applications.       *)</c>
+<c>(*                                                                           *)</c>
+<c>(*              (c) Copyright, John Harrison 1998-2007                       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <g>"normalizer.ml"</g>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Type for recording history, i.e. how a polynomial was obtained. The       *)</c>
+<c>(* polynomials put in a basis are numbered: "Step(n,h)" is number n, with    *)</c>
+<c>(* history h, so that what is worked out from a history can be kept for      *)</c>
+<c>(* each of them and used wherever it occurs.                                 *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>type</k> history =
+   Start <k>of</k> int
+ | Mmul <k>of</k> (<a s=1>num</a> * (int list)) * history
+ | Add <k>of</k> history * history
+ | Step <k>of</k> int * history;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Overall function; everything else is local.                               *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=2>RING_AND_IDEAL_CONV</d> =
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Monomial ordering. A monomial is the list of its total degree and then  *)</c>
+  <c>(* the exponents of the variables, so that this need not add them up.      *)</c>
+  <c>(* The second function gives the monomial with all exponents zero.         *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> morder_lt m1 m2 =
+    <k>let</k> n1 = <a s=3>hd</a> <a href="#L40">m1</a> <k>and</k> n2 = <a s=3>hd</a> <a href="#L40">m2</a> <k>in</k>
+    <a href="#L41">n1</a> &lt; <a href="#L41">n2</a> || <a href="#L41">n1</a> = <a href="#L41">n2</a> &amp;&amp; <a s=4>tl</a> <a href="#L40">m1</a> &gt; <a s=4>tl</a> <a href="#L40">m2</a> <k>in</k>
+
+  <k>let</k> mconst vars = 0::<a s=5>map</a> (<k>fun</k> v -&gt; 0) <a href="#L44">vars</a> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Arithmetic on canonical polynomials.                                    *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> grob_neg = <a s=5>map</a> (<k>fun</k> (c,m) -&gt; (<a s=6>minus_num</a> <a href="#L50">c</a>,<a href="#L50">m</a>)) <k>in</k>
+
+  <k>let</k> <k>rec</k> grob_add l1 l2 =
+    <k>match</k> (<a href="#L52">l1</a>,<a href="#L52">l2</a>) <k>with</k>
+      ([],l2) -&gt; <a href="#L54">l2</a>
+    | (l1,[]) -&gt; <a href="#L55">l1</a>
+    | ((c1,m1)::o1,(c2,m2)::o2) -&gt;
+          <k>if</k> <a href="#L56">m1</a> = <a href="#L56">m2</a> <k>then</k>
+            <k>let</k> c = <a href="#L56">c1</a><a s=7>+/</a><a href="#L56">c2</a> <k>and</k> rest = <a href="#L52">grob_add</a> <a href="#L56">o1</a> <a href="#L56">o2</a> <k>in</k>
+            <k>if</k> <a href="#L58">c</a> <a s=8>=/</a> <a s=9>num_0</a> <k>then</k> <a href="#L58">rest</a> <k>else</k> (<a href="#L58">c</a>,<a href="#L56">m1</a>)::<a href="#L58">rest</a>
+          <k>else</k> <k>if</k> <a href="#L40">morder_lt</a> <a href="#L56">m2</a> <a href="#L56">m1</a> <k>then</k> (<a href="#L56">c1</a>,<a href="#L56">m1</a>)::(<a href="#L52">grob_add</a> <a href="#L56">o1</a> <a href="#L52">l2</a>)
+          <k>else</k> (<a href="#L56">c2</a>,<a href="#L56">m2</a>)::(<a href="#L52">grob_add</a> <a href="#L52">l1</a> <a href="#L56">o2</a>) <k>in</k>
+
+  <k>let</k> grob_sub l1 l2 = <a href="#L52">grob_add</a> <a href="#L63">l1</a> (<a href="#L50">grob_neg</a> <a href="#L63">l2</a>) <k>in</k>
+
+  <k>let</k> grob_mmul (c1,m1) (c2,m2) = (<a href="#L65">c1</a><a s=10>*/</a><a href="#L65">c2</a>,<a s=11>map2</a> (+) <a href="#L65">m1</a> <a href="#L65">m2</a>) <k>in</k>
+
+  <k>let</k> <k>rec</k> grob_cmul cm pol = <a s=5>map</a> (<a href="#L65">grob_mmul</a> <a href="#L67">cm</a>) <a href="#L67">pol</a> <k>in</k>
+
+  <k>let</k> <k>rec</k> grob_mul l1 l2 =
+    <k>match</k> <a href="#L69">l1</a> <k>with</k>
+      [] -&gt; []
+    | (h1::t1) -&gt; <a href="#L52">grob_add</a> (<a href="#L67">grob_cmul</a> <a href="#L72">h1</a> <a href="#L69">l2</a>) (<a href="#L69">grob_mul</a> <a href="#L72">t1</a> <a href="#L69">l2</a>) <k>in</k>
+
+  <k>let</k> grob_inv l =
+    <k>match</k> <a href="#L74">l</a> <k>with</k>
+      [c,vs] <k>when</k> <a s=12>forall</a> (<k>fun</k> x -&gt; x = 0) vs -&gt;
+          <k>if</k> <a href="#L76">c</a> <a s=8>=/</a> <a s=9>num_0</a> <k>then</k> failwith <g>"grob_inv: division by zero"</g>
+          <k>else</k> [<a s=13>num_1</a> <a s=14>//</a> <a href="#L76">c</a>,<a href="#L76">vs</a>]
+    | _ -&gt; failwith <g>"grob_inv: non-constant divisor polynomial"</g> <k>in</k>
+
+  <k>let</k> grob_div l1 l2 =
+    <k>match</k> <a href="#L81">l2</a> <k>with</k>
+      [c,l] <k>when</k> <a s=12>forall</a> (<k>fun</k> x -&gt; x = 0) l -&gt;
+          <k>if</k> <a href="#L83">c</a> <a s=8>=/</a> <a s=9>num_0</a> <k>then</k> failwith <g>"grob_div: division by zero"</g>
+          <k>else</k> <a href="#L67">grob_cmul</a> (<a s=13>num_1</a> <a s=14>//</a> <a href="#L83">c</a>,<a href="#L83">l</a>) <a href="#L81">l1</a>
+    | _ -&gt; failwith <g>"grob_div: non-constant divisor polynomial"</g> <k>in</k>
+
+  <k>let</k> <k>rec</k> grob_pow vars l n =
+    <k>if</k> <a href="#L88">n</a> &lt; 0 <k>then</k> failwith <g>"grob_pow: negative power"</g>
+    <k>else</k> <k>if</k> <a href="#L88">n</a> = 0 <k>then</k> [<a s=13>num_1</a>,<a href="#L44">mconst</a> <a href="#L88">vars</a>]
+    <k>else</k> <a href="#L69">grob_mul</a> <a href="#L88">l</a> (<a href="#L88">grob_pow</a> <a href="#L88">vars</a> <a href="#L88">l</a> (<a href="#L88">n</a> - 1)) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Monomial division operation.                                            *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> mdiv (c1,m1) (c2,m2) =
+    (<a href="#L97">c1</a><a s=14>//</a><a href="#L97">c2</a>,
+     <a s=11>map2</a> (<k>fun</k> n1 n2 -&gt; <k>if</k> <a href="#L99">n1</a> &lt; <a href="#L99">n2</a> <k>then</k> failwith <g>"mdiv"</g> <k>else</k> <a href="#L99">n1</a>-<a href="#L99">n2</a>) <a href="#L97">m1</a> <a href="#L97">m2</a>) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Lowest common multiple of two monomials.                                *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> mlcm (c1,m1) (c2,m2) =
+    <k>let</k> m = <a s=11>map2</a> max (<a s=4>tl</a> <a href="#L105">m1</a>) (<a s=4>tl</a> <a href="#L105">m2</a>) <k>in</k> (<a s=13>num_1</a>,<a s=15>itlist</a> (+) <a href="#L106">m</a> 0::<a href="#L106">m</a>) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Test if one monomial divides another.                                   *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> <k>rec</k> mdivides m1 m2 =
+    <k>match</k> (<a href="#L112">m1</a>,<a href="#L112">m2</a>) <k>with</k>
+      (x1::o1,x2::o2) -&gt; <a href="#L114">x1</a> &lt;= <a href="#L114">x2</a> &amp;&amp; <a href="#L112">mdivides</a> <a href="#L114">o1</a> <a href="#L114">o2</a>
+    | _ -&gt; <k>true</k> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Reduce monomial cm by the first polynomial in a basis whose head        *)</c>
+  <c>(* monomial divides it, returning replacement for cm.                      *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> reduceb cm basis =
+    <k>let</k> pol,hpol =
+      <a s=16>find</a> (<k>fun</k> (p,_) -&gt; <a href="#L124">p</a> &lt;&gt; [] &amp;&amp; <a href="#L112">mdivides</a> (snd(<a s=3>hd</a> <a href="#L124">p</a>)) (snd <a href="#L122">cm</a>)) <a href="#L122">basis</a> <k>in</k>
+    <k>let</k> c,m = <a href="#L97">mdiv</a> <a href="#L122">cm</a> (<a s=3>hd</a> <a href="#L123">pol</a>) <k>in</k>
+    <a href="#L67">grob_cmul</a> (<a s=6>minus_num</a> <a href="#L125">c</a>,<a href="#L106">m</a>) (<a s=4>tl</a> <a href="#L123">pol</a>),Mmul((<a s=6>minus_num</a> <a href="#L125">c</a>,<a href="#L106">m</a>),hpol) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Reduction of a polynomial (always picking largest monomial possible).   *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> <k>rec</k> reduce basis (pol,hist) =
+    <k>match</k> <a href="#L132">pol</a> <k>with</k>
+      [] -&gt; (<a href="#L132">pol</a>,<a href="#L132">hist</a>)
+    | cm::ptl -&gt; <k>try</k> <k>let</k> q,hnew = <a href="#L122">reduceb</a> <a href="#L135">cm</a> <a href="#L132">basis</a> <k>in</k>
+                     <a href="#L132">reduce</a> <a href="#L132">basis</a> (<a href="#L52">grob_add</a> <a href="#L135">q</a> <a href="#L135">ptl</a>,Add(hnew,<a href="#L132">hist</a>))
+                 <k>with</k> Failure _ -&gt;
+                     <k>let</k> q,hist' = <a href="#L132">reduce</a> <a href="#L132">basis</a> (ptl,<a href="#L132">hist</a>) <k>in</k>
+                     cm::<a href="#L138">q</a>,hist' <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Check for orthogonality w.r.t. LCM.                                     *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> orthogonal l p1 p2 =
+    snd <a href="#L145">l</a> = snd(<a href="#L65">grob_mmul</a> (<a s=3>hd</a> <a href="#L145">p1</a>) (<a s=3>hd</a> <a href="#L145">p2</a>)) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Compute S-polynomial of two polynomials.                                *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> spoly cm ph1 ph2 =
+    <k>match</k> (<a href="#L152">ph1</a>,<a href="#L152">ph2</a>) <k>with</k>
+      ([],h),p -&gt; ([],<a href="#L154">h</a>)
+    | p,([],h) -&gt; ([],<a href="#L155">h</a>)
+    | (cm1::ptl1,his1),(cm2::ptl2,his2) -&gt;
+          (<a href="#L63">grob_sub</a> (<a href="#L67">grob_cmul</a> (<a href="#L97">mdiv</a> <a href="#L152">cm</a> <a href="#L156">cm1</a>) <a href="#L156">ptl1</a>)
+                    (<a href="#L67">grob_cmul</a> (<a href="#L97">mdiv</a> <a href="#L152">cm</a> <a href="#L156">cm2</a>) <a href="#L156">ptl2</a>),
+           Add(Mmul(<a href="#L97">mdiv</a> <a href="#L152">cm</a> <a href="#L156">cm1</a>,<a href="#L156">his1</a>),
+               Mmul(<a href="#L97">mdiv</a> (<a s=6>minus_num</a>(fst <a href="#L152">cm</a>),snd <a href="#L152">cm</a>) <a href="#L156">cm2</a>,<a href="#L156">his2</a>))) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Make a polynomial monic.                                                *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> monic (pol,hist) =
+    <k>if</k> <a href="#L166">pol</a> = [] <k>then</k> (<a href="#L166">pol</a>,<a href="#L166">hist</a>) <k>else</k>
+    <k>let</k> c',m' = <a s=3>hd</a> <a href="#L166">pol</a> <k>in</k>
+    (<a s=5>map</a> (<k>fun</k> (c,m) -&gt; (<a href="#L169">c</a><a s=14>//</a><a href="#L168">c'</a>,<a href="#L169">m</a>)) <a href="#L166">pol</a>,
+     Mmul((<a s=13>num_1</a> <a s=14>//</a> <a href="#L168">c'</a>,<a s=5>map</a> (<a s=17>K</a> 0) m'),<a href="#L166">hist</a>)) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* The most popular heuristic is to order critical pairs by LCM monomial.  *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> forder ((c1,m1),_) ((c2,m2),_) = <a href="#L40">morder_lt</a> <a href="#L176">m1</a> <a href="#L176">m2</a> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Test for hitting constant polynomial.                                   *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> constant_poly p =
+    <a s=18>length</a> <a href="#L182">p</a> = 1 &amp;&amp; <a s=12>forall</a> ((=) 0) (snd(<a s=3>hd</a> <a href="#L182">p</a>)) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Add a polynomial to a basis and its critical pairs to the list of the   *)</c>
+  <c>(* others, in the way of Gebauer and Moeller. A new pair is left out if    *)</c>
+  <c>(* the LCM of another new pair divides its LCM (they are taken in order,   *)</c>
+  <c>(* so it is enough to look at those kept so far, and of several with the   *)</c>
+  <c>(* same LCM just one is kept), and then so are those with orthogonal head  *)</c>
+  <c>(* monomials. An old pair is left out if the new head monomial divides its *)</c>
+  <c>(* LCM, unless that is also the LCM of the new polynomial with one of its  *)</c>
+  <c>(* two. The polynomials whose head monomials the new one divides leave the *)</c>
+  <c>(* basis: reduction would never use them again anyway, since it takes the  *)</c>
+  <c>(* first polynomial that will do.                                          *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> update (basis,pairs) (p,_ <k>as</k> ph) =
+    <k>let</k> m = snd(<a s=3>hd</a> <a href="#L198">p</a>) <k>in</k>
+    <k>let</k> orth,rest = <a s=19>partition</a> (<k>fun</k> (l,(q,_)) -&gt; <a href="#L145">orthogonal</a> <a href="#L200">l</a> (fst <a href="#L200">q</a>) <a href="#L198">p</a>)
+     (<a s=5>map</a> (<k>fun</k> q -&gt; <a href="#L105">mlcm</a> (<a s=3>hd</a>(fst <a href="#L201">q</a>)) (<a s=3>hd</a> <a href="#L198">p</a>),(<a href="#L201">q</a>,<a href="#L198">ph</a>)) <a href="#L198">basis</a>) <k>in</k>
+    <k>let</k> cps = <a s=20>rev_itlist</a> (<k>fun</k> (l,_ <k>as</k> cp) cps -&gt;
+      <k>if</k> <a s=21>exists</a> (<k>fun</k> (l',_) -&gt; <a href="#L112">mdivides</a> (snd <a href="#L203">l'</a>) (snd <a href="#L202">l</a>)) <a href="#L202">cps</a> <k>then</k> <a href="#L202">cps</a>
+      <k>else</k> <a href="#L202">cp</a>::<a href="#L202">cps</a>) (<a s=22>mergesort</a> <a href="#L176">forder</a> <a href="#L58">rest</a>) <a href="#L200">orth</a> <k>in</k>
+    <k>let</k> newcps = <a s=23>rev</a>(fst(<a s=24>chop_list</a> (<a s=18>length</a> <a href="#L202">cps</a> - <a s=18>length</a> <a href="#L200">orth</a>) <a href="#L202">cps</a>))
+    <k>and</k> oldcps = <a s=25>filter</a>
+     (<k>fun</k> (l,(q1,q2)) -&gt; not(<a href="#L112">mdivides</a> <a href="#L199">m</a> (snd <a href="#L207">l</a>)) ||
+                         snd(<a href="#L105">mlcm</a> (<a s=3>hd</a>(fst <a href="#L207">q1</a>)) (<a s=3>hd</a> <a href="#L198">p</a>)) = snd <a href="#L207">l</a> ||
+                         snd(<a href="#L105">mlcm</a> (<a s=3>hd</a>(fst <a href="#L207">q2</a>)) (<a s=3>hd</a> <a href="#L198">p</a>)) = snd <a href="#L207">l</a>) <a href="#L198">pairs</a> <k>in</k>
+    <a href="#L198">ph</a>::(<a s=25>filter</a> (<k>fun</k> (q,_) -&gt; not(<a href="#L112">mdivides</a> <a href="#L199">m</a> (snd(<a s=3>hd</a> <a href="#L210">q</a>)))) <a href="#L198">basis</a>),
+    <a s=26>merge</a> <a href="#L176">forder</a> <a href="#L206">oldcps</a> <a href="#L205">newcps</a> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Grobner basis algorithm; n is the number for the next new polynomial.   *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> <k>rec</k> grobner_basis n (basis,pairs) =
+    Format.print_string(string_of_int(<a s=18>length</a> <a href="#L217">basis</a>)^<g>" basis elements and "</g>^
+                        string_of_int(<a s=18>length</a> <a href="#L217">pairs</a>)^<g>" critical pairs"</g>);
+    Format.print_newline();
+    <k>match</k> <a href="#L217">pairs</a> <k>with</k>
+      [] -&gt; <a href="#L217">basis</a>
+    | (l,(p1,p2))::opairs -&gt;
+          <k>let</k> sp,hist = <a href="#L166">monic</a> (<a href="#L132">reduce</a> <a href="#L217">basis</a> (<a href="#L152">spoly</a> <a href="#L223">l</a> <a href="#L223">p1</a> <a href="#L223">p2</a>)) <k>in</k>
+          <k>if</k> <a href="#L224">sp</a> = [] <k>then</k> <a href="#L217">grobner_basis</a> <a href="#L217">n</a> (<a href="#L217">basis</a>,<a href="#L223">opairs</a>) <k>else</k>
+          <k>let</k> sph = <a href="#L224">sp</a>,Step(<a href="#L217">n</a>,hist) <k>in</k>
+          <k>if</k> <a href="#L182">constant_poly</a> <a href="#L224">sp</a> <k>then</k> <a href="#L226">sph</a>::<a href="#L217">basis</a>
+          <k>else</k> <a href="#L217">grobner_basis</a> (<a href="#L217">n</a> + 1) (<a href="#L198">update</a> (<a href="#L217">basis</a>,<a href="#L223">opairs</a>) <a href="#L226">sph</a>) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Interreduce initial polynomials.                                        *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> <k>rec</k> grobner_interreduce rpols ipols =
+    <k>match</k> <a href="#L234">ipols</a> <k>with</k>
+      [] -&gt; <a s=5>map</a> <a href="#L166">monic</a> (<a s=23>rev</a> <a href="#L234">rpols</a>)
+    | p::ps -&gt; <k>let</k> p' = <a href="#L132">reduce</a> (<a href="#L234">rpols</a> @ <a href="#L237">ps</a>) <a href="#L237">p</a> <k>in</k>
+               <k>if</k> fst <a href="#L237">p'</a> = [] <k>then</k> <a href="#L234">grobner_interreduce</a> <a href="#L234">rpols</a> <a href="#L237">ps</a>
+               <k>else</k> <a href="#L234">grobner_interreduce</a> (<a href="#L237">p'</a>::<a href="#L234">rpols</a>) <a href="#L237">ps</a> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Overall function. The initial polynomials keep their order in the basis *)</c>
+  <c>(* (the last one is added to it first).                                    *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> grobner pols =
+    <k>let</k> npols = <a s=11>map2</a> (<k>fun</k> p n -&gt; <a href="#L247">p</a>,Start <a href="#L247">n</a>) <a href="#L246">pols</a> (0<a s=27>--</a>(<a s=18>length</a> <a href="#L246">pols</a> - 1)) <k>in</k>
+    <k>let</k> phists = <a s=25>filter</a> (<k>fun</k> (p,_) -&gt; <a href="#L248">p</a> &lt;&gt; []) <a href="#L247">npols</a> <k>in</k>
+    <k>let</k> bas0 = <a href="#L234">grobner_interreduce</a> [] (<a s=5>map</a> <a href="#L166">monic</a> <a href="#L248">phists</a>) <k>in</k>
+    <k>let</k> bas = <a s=11>map2</a> (<k>fun</k> (p,h) k -&gt; <a href="#L250">p</a>,Step(<a href="#L250">k</a>,<a href="#L250">h</a>)) <a href="#L249">bas0</a> (0<a s=27>--</a>(<a s=18>length</a> <a href="#L249">bas0</a> - 1)) <k>in</k>
+    <a href="#L217">grobner_basis</a> (<a s=18>length</a> <a href="#L250">bas</a>) (<a s=15>itlist</a> (<a s=28>C</a> <a href="#L198">update</a>) <a href="#L250">bas</a> ([],[])) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Get proof of contradiction from Grobner basis.                          *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> grobner_refute pols =
+    <k>let</k> gb = <a href="#L246">grobner</a> <a href="#L257">pols</a> <k>in</k>
+    snd(<a s=16>find</a> (<k>fun</k> (p,h) -&gt; <a s=18>length</a> <a href="#L259">p</a> = 1 &amp;&amp; <a s=12>forall</a> ((=)0) (snd(<a s=3>hd</a> <a href="#L259">p</a>))) <a href="#L258">gb</a>) <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Turn proof into a certificate as sum of multipliers. Those for each     *)</c>
+  <c>(* numbered polynomial are worked out once, however often it is used.      *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> resolve_proof vars prf =
+    <k>let</k> cache = Hashtbl.create 100 <k>in</k>
+    <k>let</k> <k>rec</k> resolve prf =
+      <k>match</k> <a href="#L268">prf</a> <k>with</k>
+        Start(-1) -&gt; []
+      | Start m -&gt; [<a href="#L271">m</a>,[<a s=13>num_1</a>,<a href="#L44">mconst</a> <a href="#L266">vars</a>]]
+      | Step(k,lin) -&gt;
+            (<k>try</k> Hashtbl.find <a href="#L267">cache</a> <a href="#L272">k</a> <k>with</k> Not_found -&gt;
+             <k>let</k> lis = <a href="#L268">resolve</a> <a href="#L272">lin</a> <k>in</k> Hashtbl.add <a href="#L267">cache</a> <a href="#L272">k</a> <a href="#L274">lis</a>; <a href="#L274">lis</a>)
+      | Mmul(pol,lin) -&gt;
+            <k>let</k> lis = <a href="#L268">resolve</a> <a href="#L275">lin</a> <k>in</k>
+            <a s=5>map</a> (<k>fun</k> (n,p) -&gt; <a href="#L277">n</a>,<a href="#L67">grob_cmul</a> <a href="#L275">pol</a> <a href="#L277">p</a>) <a href="#L276">lis</a>
+      | Add(lin1,lin2) -&gt;
+            <k>let</k> lis1 = <a href="#L268">resolve</a> <a href="#L278">lin1</a>
+            <k>and</k> lis2 = <a href="#L268">resolve</a> <a href="#L278">lin2</a> <k>in</k>
+            <k>let</k> dom = <a s=29>setify</a>(<a s=30>union</a> (<a s=5>map</a> fst <a href="#L279">lis1</a>) (<a s=5>map</a> fst <a href="#L280">lis2</a>)) <k>in</k>
+            <a s=5>map</a> (<k>fun</k> n -&gt; <k>let</k> a = <k>try</k> <a s=31>assoc</a> <a href="#L282">n</a> <a href="#L279">lis1</a> <k>with</k> Failure _ -&gt; []
+                          <k>and</k> b = <k>try</k> <a s=31>assoc</a> <a href="#L282">n</a> <a href="#L280">lis2</a> <k>with</k> Failure _ -&gt; [] <k>in</k>
+                          <a href="#L282">n</a>,<a href="#L52">grob_add</a> <a href="#L282">a</a> <a href="#L283">b</a>) <a href="#L281">dom</a> <k>in</k>
+    <a href="#L268">resolve</a> <a href="#L266">prf</a> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Run the procedure and produce Weak Nullstellensatz certificate.         *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> grobner_weak vars pols =
+    <k>let</k> cert = <a href="#L266">resolve_proof</a> <a href="#L291">vars</a> (<a href="#L257">grobner_refute</a> <a href="#L291">pols</a>) <k>in</k>
+    <k>let</k> l =
+      <a s=15>itlist</a> (<a s=15>itlist</a> (<a s=32>lcm_num</a> <a s=33>o</a> <a s=34>denominator</a> <a s=33>o</a> fst) <a s=33>o</a> snd) <a href="#L292">cert</a> (<a s=13>num_1</a>) <k>in</k>
+    <a href="#L293">l</a>,<a s=5>map</a> (<k>fun</k> (i,p) -&gt; <a href="#L295">i</a>,<a s=5>map</a> (<k>fun</k> (d,m) -&gt; (<a href="#L293">l</a><a s=10>*/</a><a href="#L295">d</a>,<a href="#L295">m</a>)) <a href="#L295">p</a>) <a href="#L292">cert</a> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Prove polynomial is in ideal generated by others, using Grobner basis.  *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> grobner_ideal vars pols pol =
+    <k>let</k> pol',h = <a href="#L132">reduce</a> (<a href="#L246">grobner</a> <a href="#L301">pols</a>) (<a href="#L50">grob_neg</a> <a href="#L301">pol</a>,Start(-1)) <k>in</k>
+    <k>if</k> <a href="#L302">pol'</a> &lt;&gt; [] <k>then</k> failwith <g>"grobner_ideal: not in the ideal"</g> <k>else</k>
+    <a href="#L266">resolve_proof</a> <a href="#L301">vars</a> h <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Produce Strong Nullstellensatz certificate for a power of pol.          *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> grobner_strong vars pols pol =
+    <k>if</k> <a href="#L310">pol</a> = [] <k>then</k> 1,<a s=13>num_1</a>,[] <k>else</k>
+    <k>let</k> vars' = (<a s=35>concl</a> <a s=36>TRUTH</a>)::<a href="#L310">vars</a> <k>in</k>
+    <k>let</k> grob_z = [<a s=13>num_1</a>,1::1::(<a s=5>map</a> (<k>fun</k> x -&gt; 0) <a href="#L310">vars</a>)]
+    <k>and</k> grob_1 = [<a s=13>num_1</a>,<a href="#L44">mconst</a> <a href="#L312">vars'</a>]
+    <k>and</k> augment = <a s=5>map</a> (<k>fun</k> (c,m) -&gt; (<a href="#L315">c</a>,<a s=3>hd</a> <a href="#L315">m</a>::0::<a s=4>tl</a> <a href="#L315">m</a>)) <k>in</k>
+    <k>let</k> pols' = <a s=5>map</a> <a href="#L315">augment</a> <a href="#L310">pols</a>
+    <k>and</k> pol' = <a href="#L315">augment</a> <a href="#L310">pol</a> <k>in</k>
+    <k>let</k> allpols = (<a href="#L63">grob_sub</a> (<a href="#L69">grob_mul</a> <a href="#L313">grob_z</a> <a href="#L317">pol'</a>) <a href="#L314">grob_1</a>)::<a href="#L316">pols'</a> <k>in</k>
+    <k>let</k> l,cert = <a href="#L291">grobner_weak</a> <a href="#L312">vars'</a> <a href="#L318">allpols</a> <k>in</k>
+    <k>let</k> d = <a s=15>itlist</a> (<a s=15>itlist</a> (max <a s=33>o</a> <a s=3>hd</a> <a s=33>o</a> <a s=4>tl</a> <a s=33>o</a> snd) <a s=33>o</a> snd) <a href="#L292">cert</a> 0 <k>in</k>
+    <k>let</k> transform_monomial (c,m) =
+      <k>let</k> k = <a s=3>hd</a>(<a s=4>tl</a> <a href="#L321">m</a>) <k>in</k>
+      <a href="#L67">grob_cmul</a> (<a href="#L321">c</a>,(<a s=3>hd</a> <a href="#L321">m</a> - <a href="#L322">k</a>)::<a s=4>tl</a>(<a s=4>tl</a> <a href="#L321">m</a>)) (<a href="#L88">grob_pow</a> <a href="#L310">vars</a> <a href="#L310">pol</a> (<a href="#L320">d</a> - <a href="#L322">k</a>)) <k>in</k>
+    <k>let</k> transform_polynomial q = <a s=15>itlist</a> (<a href="#L52">grob_add</a> <a s=33>o</a> <a href="#L321">transform_monomial</a>) <a href="#L324">q</a> [] <k>in</k>
+    <k>let</k> cert' = <a s=5>map</a> (<k>fun</k> (c,q) -&gt; <a href="#L325">c</a>-1,<a href="#L324">transform_polynomial</a> <a href="#L325">q</a>)
+                    (<a s=25>filter</a> (<k>fun</k> (k,_) -&gt; <a href="#L326">k</a> &lt;&gt; 0) <a href="#L292">cert</a>) <k>in</k>
+    <a href="#L320">d</a>,<a href="#L319">l</a>,<a href="#L325">cert'</a> <k>in</k>
+
+  <c>(* ----------------------------------------------------------------------- *)</c>
+  <c>(* Overall parametrized universal procedure for (semi)rings.               *)</c>
+  <c>(* We return an IDEAL_CONV and the actual ring prover.                     *)</c>
+  <c>(* ----------------------------------------------------------------------- *)</c>
+
+  <k>let</k> pth_step = <a s=37>prove</a>
+   (<t>`<a s=38>!</a>(<v>add</v>:A-&gt;A-&gt;A) (<v>mul</v>:A-&gt;A-&gt;A) (<v>n0</v>:A).
+          (<a s=38>!</a><v>x</v>. <v>mul</v> <v>n0</v> <v>x</v> = <v>n0</v>) <a s=39>/\</a>
+          (<a s=38>!</a><v>x</v> <v>y</v> <v>z</v>. (<v>add</v> <v>x</v> <v>y</v> = <v>add</v> <v>x</v> <v>z</v>) &lt;=&gt; (<v>y</v> = <v>z</v>)) <a s=39>/\</a>
+          (<a s=38>!</a><v>w</v> <v>x</v> <v>y</v> <v>z</v>. (<v>add</v> (<v>mul</v> <v>w</v> <v>y</v>) (<v>mul</v> <v>x</v> <v>z</v>) = <v>add</v> (<v>mul</v> <v>w</v> <v>z</v>) (<v>mul</v> <v>x</v> <v>y</v>)) &lt;=&gt;
+                     (<v>w</v> = <v>x</v>) <a s=40>\/</a> (<v>y</v> = <v>z</v>))
+          <a s=41>==&gt;</a> (<a s=38>!</a><v>a</v> <v>b</v> <v>c</v> <v>d</v>. <a s=42>~</a>(<v>a</v> = <v>b</v>) <a s=39>/\</a> <a s=42>~</a>(<v>c</v> = <v>d</v>) &lt;=&gt;
+                         <a s=42>~</a>(<v>add</v> (<v>mul</v> <v>a</v> <v>c</v>) (<v>mul</v> <v>b</v> <v>d</v>) =
+                           <v>add</v> (<v>mul</v> <v>a</v> <v>d</v>) (<v>mul</v> <v>b</v> <v>c</v>))) <a s=39>/\</a>
+              (<a s=38>!</a><v>n</v> <v>a</v> <v>b</v> <v>c</v> <v>d</v>. <a s=42>~</a>(<v>n</v> = <v>n0</v>)
+                           <a s=41>==&gt;</a> (<v>a</v> = <v>b</v>) <a s=39>/\</a> <a s=42>~</a>(<v>c</v> = <v>d</v>)
+                               <a s=41>==&gt;</a> <a s=42>~</a>(<v>add</v> <v>a</v> (<v>mul</v> <v>n</v> <v>c</v>) = <v>add</v> <v>b</v> (<v>mul</v> <v>n</v> <v>d</v>)))`</t>,
+    <a s=43>REPEAT</a> <a s=44>GEN_TAC</a> <a s=45>THEN</a> <a s=46>STRIP_TAC</a> <a s=45>THEN</a>
+    <a s=47>ASM_REWRITE_TAC</a>[<a s=48>GSYM</a> <a s=49>DE_MORGAN_THM</a>] <a s=45>THEN</a>
+    <a s=43>REPEAT</a> <a s=44>GEN_TAC</a> <a s=45>THEN</a> <a s=50>DISCH_TAC</a> <a s=45>THEN</a> <a s=46>STRIP_TAC</a> <a s=45>THEN</a>
+    <a s=51>FIRST_X_ASSUM</a>(<a s=52>MP_TAC</a> <a s=33>o</a> <a s=53>SPECL</a> [<t>`n0:A`</t>; <t>`n:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>]) <a s=45>THEN</a>
+    <a s=54>ONCE_REWRITE_TAC</a>[<a s=48>GSYM</a> <a s=55>CONTRAPOS_THM</a>] <a s=45>THEN</a> <a s=56>ASM_SIMP_TAC</a>[])
+  <k>and</k> FINAL_RULE = <a s=57>MATCH_MP</a>(<m c=0>TAUT</m> <t>`(p <a s=41>==&gt;</a> <a s=60>F</a>) <a s=41>==&gt;</a> (<a s=42>~</a>q = p) <a s=41>==&gt;</a> q`</t>)
+  <k>and</k> false_tm = <t>`<a s=60>F</a>`</t> <k>in</k>
+  <k>let</k> <k>rec</k> refute_disj rfn tm =
+    <k>match</k> <a href="#L353">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"\\/"</g>,_),l),r) -&gt;
+        <a s=61>DISJ_CASES</a> (<a s=62>ASSUME</a> <a href="#L353">tm</a>) (<a href="#L353">refute_disj</a> <a href="#L353">rfn</a> <a href="#L355">l</a>) (<a href="#L353">refute_disj</a> <a href="#L353">rfn</a> <a href="#L355">r</a>)
+    | _ -&gt; <a href="#L353">rfn</a> <a href="#L353">tm</a> <k>in</k>
+  <k>fun</k> (ring_dest_const,ring_mk_const,RING_EQ_CONV,
+       ring_neg_tm,ring_add_tm,ring_sub_tm,
+       ring_inv_tm,ring_mul_tm,ring_div_tm,ring_pow_tm,
+       RING_INTEGRAL,RABINOWITSCH_THM,RING_NORMALIZE_CONV) -&gt;
+    <k>let</k> INITIAL_CONV =
+      <a s=63>TOP_DEPTH_CONV</a> <a s=64>BETA_CONV</a> <a s=65>THENC</a>
+      <a s=66>PRESIMP_CONV</a> <a s=65>THENC</a>
+      <a s=67>CONDS_ELIM_CONV</a> <a s=65>THENC</a>
+      <a s=68>NNF_CONV</a> <a s=65>THENC</a>
+      (<k>if</k> <a s=69>is_iff</a>(snd(<a s=70>strip_forall</a>(<a s=35>concl</a> <a href="#L361">RABINOWITSCH_THM</a>)))
+       <k>then</k> <a s=71>GEN_REWRITE_CONV</a> <a s=72>ONCE_DEPTH_CONV</a> [<a href="#L361">RABINOWITSCH_THM</a>]
+       <k>else</k> <a s=73>ALL_CONV</a>) <a s=65>THENC</a>
+      <a s=71>GEN_REWRITE_CONV</a> <a s=74>REDEPTH_CONV</a>
+       [<a s=75>AND_FORALL_THM</a>;
+        <a s=76>LEFT_AND_FORALL_THM</a>;
+        <a s=77>RIGHT_AND_FORALL_THM</a>;
+        <a s=78>LEFT_OR_FORALL_THM</a>;
+        <a s=79>RIGHT_OR_FORALL_THM</a>;
+        <a s=80>OR_EXISTS_THM</a>;
+        <a s=81>LEFT_OR_EXISTS_THM</a>;
+        <a s=82>RIGHT_OR_EXISTS_THM</a>;
+        <a s=83>LEFT_AND_EXISTS_THM</a>;
+        <a s=84>RIGHT_AND_EXISTS_THM</a>] <k>in</k>
+    <k>let</k> ring_dest_neg t =
+      <k>let</k> l,r = <a s=85>dest_comb</a> <a href="#L381">t</a> <k>in</k>
+      <k>if</k> <a href="#L382">l</a> = <a href="#L359">ring_neg_tm</a> <k>then</k> <a s=86>r</a> <k>else</k> failwith <g>"ring_dest_neg"</g>
+    <k>and</k> ring_dest_inv t =
+      <k>let</k> l,r = <a s=85>dest_comb</a> <a href="#L384">t</a> <k>in</k>
+      <k>if</k> <a href="#L385">l</a> = <a href="#L360">ring_inv_tm</a> <k>then</k> <a s=86>r</a> <k>else</k> failwith <g>"ring_dest_inv"</g>
+    <k>and</k> ring_dest_add = <a s=87>dest_binop</a> <a href="#L359">ring_add_tm</a>
+    <k>and</k> ring_mk_add = <a s=88>mk_binop</a> <a href="#L359">ring_add_tm</a>
+    <k>and</k> ring_dest_sub = <a s=87>dest_binop</a> <a href="#L359">ring_sub_tm</a>
+    <k>and</k> ring_dest_mul = <a s=87>dest_binop</a> <a href="#L360">ring_mul_tm</a>
+    <k>and</k> ring_mk_mul = <a s=88>mk_binop</a> <a href="#L360">ring_mul_tm</a>
+    <k>and</k> ring_dest_div = <a s=87>dest_binop</a> <a href="#L360">ring_div_tm</a>
+    <k>and</k> ring_dest_pow = <a s=87>dest_binop</a> <a href="#L360">ring_pow_tm</a>
+    <k>and</k> ring_mk_pow = <a s=88>mk_binop</a> <a href="#L360">ring_pow_tm</a> <k>in</k>
+    <k>let</k> <k>rec</k> grobvars tm acc =
+      <k>if</k> <a s=89>can</a> <a href="#L358">ring_dest_const</a> <a href="#L395">tm</a> <k>then</k> <a href="#L395">acc</a>
+      <k>else</k> <k>if</k> <a s=89>can</a> <a href="#L381">ring_dest_neg</a> <a href="#L395">tm</a> <k>then</k> <a href="#L395">grobvars</a> (<a s=90>rand</a> <a href="#L395">tm</a>) <a href="#L395">acc</a>
+      <k>else</k> <k>if</k> <a s=89>can</a> <a href="#L393">ring_dest_pow</a> <a href="#L395">tm</a> &amp;&amp; <a s=91>is_numeral</a> (<a s=90>rand</a> <a href="#L395">tm</a>)
+           <k>then</k> <a href="#L395">grobvars</a> (<a s=92>lhand</a> <a href="#L395">tm</a>) <a href="#L395">acc</a>
+      <k>else</k> <k>if</k> <a s=89>can</a> <a href="#L387">ring_dest_add</a> <a href="#L395">tm</a> || <a s=89>can</a> <a href="#L389">ring_dest_sub</a> <a href="#L395">tm</a>
+           || <a s=89>can</a> <a href="#L390">ring_dest_mul</a> <a href="#L395">tm</a>
+           <k>then</k> <a href="#L395">grobvars</a> (<a s=92>lhand</a> <a href="#L395">tm</a>) (<a href="#L395">grobvars</a> (<a s=90>rand</a> <a href="#L395">tm</a>) <a href="#L395">acc</a>)
+      <k>else</k> <k>if</k> <a s=89>can</a> <a href="#L384">ring_dest_inv</a> <a href="#L395">tm</a> <k>then</k>
+           <k>let</k> gvs = <a href="#L395">grobvars</a> (<a s=90>rand</a> <a href="#L395">tm</a>) [] <k>in</k>
+           <k>if</k> <a href="#L404">gvs</a> = [] <k>then</k> <a href="#L395">acc</a> <k>else</k> <a href="#L395">tm</a>::<a href="#L395">acc</a>
+      <k>else</k> <k>if</k> <a s=89>can</a> <a href="#L392">ring_dest_div</a> <a href="#L395">tm</a> <k>then</k>
+           <k>let</k> lvs = <a href="#L395">grobvars</a> (<a s=92>lhand</a> <a href="#L395">tm</a>) <a href="#L395">acc</a>
+           <k>and</k> gvs = <a href="#L395">grobvars</a> (<a s=90>rand</a> <a href="#L395">tm</a>) [] <k>in</k>
+           <k>if</k> <a href="#L408">gvs</a> = [] <k>then</k> <a href="#L407">lvs</a> <k>else</k> <a href="#L395">tm</a>::<a href="#L395">acc</a>
+      <k>else</k> <a href="#L395">tm</a>::<a href="#L395">acc</a> <k>in</k>
+    <k>let</k> <k>rec</k> grobify_term vars tm =
+      <k>try</k> <k>if</k> not(<a s=93>mem</a> <a href="#L411">tm</a> <a href="#L411">vars</a>) <k>then</k> failwith <g>""</g> <k>else</k>
+          [<a s=13>num_1</a>,1::<a s=5>map</a> (<k>fun</k> i -&gt; <k>if</k> <a href="#L413">i</a> = <a href="#L411">tm</a> <k>then</k> 1 <k>else</k> 0) <a href="#L411">vars</a>]
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <k>let</k> x = <a href="#L358">ring_dest_const</a> <a href="#L411">tm</a> <k>in</k>
+          <k>if</k> <a href="#L415">x</a> <a s=8>=/</a> <a s=9>num_0</a> <k>then</k> [] <k>else</k> [<a href="#L415">x</a>,<a href="#L44">mconst</a> <a href="#L411">vars</a>]
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <a href="#L50">grob_neg</a>(<a href="#L411">grobify_term</a> <a href="#L411">vars</a> (<a href="#L381">ring_dest_neg</a> <a href="#L411">tm</a>))
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <a href="#L74">grob_inv</a>(<a href="#L411">grobify_term</a> <a href="#L411">vars</a> (<a href="#L384">ring_dest_inv</a> <a href="#L411">tm</a>))
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <k>let</k> l,r = <a href="#L387">ring_dest_add</a> <a href="#L411">tm</a> <k>in</k>
+          <a href="#L52">grob_add</a> (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a href="#L422">l</a>) (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a s=86>r</a>)
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <k>let</k> l,r = <a href="#L389">ring_dest_sub</a> <a href="#L411">tm</a> <k>in</k>
+          <a href="#L63">grob_sub</a> (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a href="#L425">l</a>) (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a s=86>r</a>)
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <k>let</k> l,r = <a href="#L390">ring_dest_mul</a> <a href="#L411">tm</a> <k>in</k>
+          <a href="#L69">grob_mul</a> (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a href="#L428">l</a>) (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a s=86>r</a>)
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <k>let</k> l,r = <a href="#L392">ring_dest_div</a> <a href="#L411">tm</a> <k>in</k>
+          <a href="#L81">grob_div</a> (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a href="#L431">l</a>) (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a s=86>r</a>)
+      <k>with</k> Failure _ -&gt; <k>try</k>
+          <k>let</k> l,r = <a href="#L393">ring_dest_pow</a> <a href="#L411">tm</a> <k>in</k>
+          <a href="#L88">grob_pow</a> <a href="#L411">vars</a> (<a href="#L411">grobify_term</a> <a href="#L411">vars</a> <a href="#L434">l</a>) (<a s=94>dest_small_numeral</a> <a s=86>r</a>)
+      <k>with</k> Failure _ -&gt;
+            failwith <g>"grobify_term: unknown or invalid term"</g> <k>in</k>
+    <k>let</k> grobify_equation vars tm =
+      <k>let</k> l,r = <a s=95>dest_eq</a> <a href="#L438">tm</a> <k>in</k>
+      <a href="#L63">grob_sub</a> (<a href="#L411">grobify_term</a> <a href="#L438">vars</a> <a href="#L439">l</a>) (<a href="#L411">grobify_term</a> <a href="#L438">vars</a> <a s=86>r</a>) <k>in</k>
+    <k>let</k> grobify_equations tm =
+      <k>let</k> cjs = <a s=96>conjuncts</a> <a href="#L441">tm</a> <k>in</k>
+      <k>let</k> rawvars =
+        <a s=15>itlist</a> (<k>fun</k> eq a -&gt; <a href="#L395">grobvars</a> (<a s=92>lhand</a> <a href="#L444">eq</a>) (<a href="#L395">grobvars</a> (<a s=90>rand</a> <a href="#L444">eq</a>) <a href="#L444">a</a>))
+               <a href="#L442">cjs</a> [] <k>in</k>
+      <k>let</k> vars = <a s=97>sort</a> (<k>fun</k> x y -&gt; <a href="#L446">x</a> &lt; <a href="#L446">y</a>) (<a s=29>setify</a> <a href="#L443">rawvars</a>) <k>in</k>
+      <a href="#L446">vars</a>,<a s=5>map</a> (<a href="#L438">grobify_equation</a> <a href="#L446">vars</a>) <a href="#L442">cjs</a> <k>in</k>
+    <k>let</k> holify_polynomial =
+      <k>let</k> holify_varpow (v,n) =
+        <k>if</k> <a href="#L449">n</a> = 1 <k>then</k> <a href="#L449">v</a> <k>else</k> <a href="#L394">ring_mk_pow</a> <a href="#L449">v</a> (<a s=98>mk_small_numeral</a> <a href="#L449">n</a>) <k>in</k>
+      <k>let</k> holify_monomial vars (c,m) =
+        <k>let</k> xps = <a s=5>map</a> <a href="#L449">holify_varpow</a>
+          (<a s=25>filter</a> (<k>fun</k> (_,n) -&gt; <a href="#L453">n</a> &lt;&gt; 0) (<a s=99>zip</a> <a href="#L451">vars</a> (<a s=4>tl</a> <a href="#L451">m</a>))) <k>in</k>
+        <a s=100>end_itlist</a> <a href="#L391">ring_mk_mul</a> (<a href="#L358">ring_mk_const</a> <a href="#L451">c</a> :: <a href="#L452">xps</a>) <k>in</k>
+      <k>let</k> holify_polynomial vars p =
+        <k>if</k> <a href="#L455">p</a> = [] <k>then</k> <a href="#L358">ring_mk_const</a> (<a s=9>num_0</a>)
+        <k>else</k> <a s=100>end_itlist</a> <a href="#L388">ring_mk_add</a> (<a s=5>map</a> (<a href="#L451">holify_monomial</a> <a href="#L455">vars</a>) <a href="#L455">p</a>) <k>in</k>
+      <a href="#L455">holify_polynomial</a> <k>in</k>
+    <k>let</k> (pth_idom,pth_ine) = <a s=101>CONJ_PAIR</a>(<a s=57>MATCH_MP</a> <a href="#L334">pth_step</a> <a href="#L361">RING_INTEGRAL</a>) <k>in</k>
+    <k>let</k> IDOM_RULE = <a s=102>CONV_RULE</a>(<a s=103>REWR_CONV</a> <a href="#L459">pth_idom</a>) <k>in</k>
+    <k>let</k> PROVE_NZ n = <a s=104>EQF_ELIM</a>(<a href="#L358">RING_EQ_CONV</a>
+                (<a s=105>mk_eq</a>(<a href="#L358">ring_mk_const</a> <a href="#L461">n</a>,<a href="#L358">ring_mk_const</a>(<a s=9>num_0</a>)))) <k>in</k>
+    <k>let</k> NOT_EQ_01 = <a href="#L461">PROVE_NZ</a> (<a s=13>num_1</a>)
+    <k>and</k> INE_RULE n = <a s=57>MATCH_MP</a>(<a s=57>MATCH_MP</a> <a href="#L459">pth_ine</a> (<a href="#L461">PROVE_NZ</a> <a href="#L464">n</a>))
+    <k>and</k> MK_ADD th1 th2 = MK_COMB(<a s=106>AP_TERM</a> <a href="#L359">ring_add_tm</a> <a href="#L465">th1</a>,<a href="#L465">th2</a>) <k>in</k>
+    <c>(* Sum of equations, as a balanced tree so that normalizing it adds up   *)</c>
+    <c>(* polynomials of similar sizes.                                         *)</c>
+    <k>let</k> <k>rec</k> MK_SUM ths =
+      <k>match</k> <a href="#L468">ths</a> <k>with</k>
+        [] -&gt; <a s=107>REFL</a>(<a href="#L358">ring_mk_const</a> <a s=9>num_0</a>)
+      | [th] -&gt; <a href="#L471">th</a>
+      | _ -&gt; <k>let</k> ths1,ths2 = <a s=24>chop_list</a> (<a s=18>length</a> <a href="#L468">ths</a> / 2) <a href="#L468">ths</a> <k>in</k>
+             <a href="#L465">MK_ADD</a> (<a href="#L468">MK_SUM</a> <a href="#L472">ths1</a>) (<a href="#L468">MK_SUM</a> ths2) <k>in</k>
+    <c>(* HOL proof along a derivation. Each numbered polynomial is proved zero *)</c>
+    <c>(* once, by normalizing the sum of the monomial multiples of earlier     *)</c>
+    <c>(* ones that its history gives. The multipliers are made integers, so    *)</c>
+    <c>(* what is proved zero is the polynomial times the number kept with the  *)</c>
+    <c>(* theorem. An equation is normalized only if the derivation uses it.    *)</c>
+    <k>let</k> execute_proof vars eths prf =
+      <k>let</k> x,th1 = <a s=108>SPEC_VAR</a>(<a s=109>CONJUNCT1</a>(<a s=110>CONJUNCT2</a> <a href="#L361">RING_INTEGRAL</a>)) <k>in</k>
+      <k>let</k> y,th2 = <a s=108>SPEC_VAR</a> th1 <k>in</k>
+      <k>let</k> z,th3 = <a s=108>SPEC_VAR</a> th2 <k>in</k>
+      <k>let</k> SUB_EQ_RULE = <a s=111>GEN_REWRITE_RULE</a> <a s=112>I</a>
+        [<a s=113>SYM</a>(<a s=114>INST</a> [<a s=115>mk_comb</a>(<a href="#L359">ring_neg_tm</a>,<a href="#L482">z</a>),<a href="#L480">x</a>] th3)] <k>in</k>
+      <k>let</k> initpols = <a s=5>map</a> (<k>fun</k> th -&gt; <k>lazy</k>
+        (<a s=102>CONV_RULE</a>(<a s=116>BINOP_CONV</a> <a href="#L361">RING_NORMALIZE_CONV</a>) (<a href="#L483">SUB_EQ_RULE</a> <a href="#L485">th</a>))) <a href="#L479">eths</a> <k>in</k>
+      Format.print_string(<g>"Generating HOL version of proof"</g>);
+      Format.print_newline();
+      <k>let</k> <k>rec</k> linearize cm prf acc =
+        <k>match</k> <a href="#L489">prf</a> <k>with</k>
+          Add(p1,p2) -&gt; <a href="#L489">linearize</a> <a href="#L489">cm</a> <a href="#L491">p2</a> (<a href="#L489">linearize</a> <a href="#L489">cm</a> <a href="#L491">p1</a> <a href="#L489">acc</a>)
+        | Mmul(cm',p) -&gt; <a href="#L489">linearize</a> (<a href="#L65">grob_mmul</a> <a href="#L489">cm</a> <a href="#L492">cm'</a>) <a href="#L492">p</a> <a href="#L489">acc</a>
+        | _ -&gt; (<a href="#L489">cm</a>,<a href="#L489">prf</a>)::<a href="#L489">acc</a> <k>in</k>
+      <k>let</k> cache = Hashtbl.create 100 <k>in</k>
+      <k>let</k> <k>rec</k> run_proof prf =
+        <k>match</k> <a href="#L495">prf</a> <k>with</k>
+          Start m -&gt; <a s=13>num_1</a>,Lazy.force(<a s=117>el</a> <a href="#L497">m</a> <a href="#L485">initpols</a>)
+        | Step(k,p) -&gt;
+            (<k>try</k> Hashtbl.find <a href="#L494">cache</a> <a href="#L498">k</a> <k>with</k> Not_found -&gt;
+             <k>let</k> dth = run_step <a href="#L498">p</a> <k>in</k> Hashtbl.add <a href="#L494">cache</a> <a href="#L498">k</a> <a href="#L500">dth</a>; <a href="#L500">dth</a>)
+        | _ -&gt; run_step <a href="#L495">prf</a>
+      <k>and</k> run_step prf =
+        <k>let</k> lin = <a s=5>map</a>
+         (<k>fun</k> ((c,m),p) -&gt; <k>let</k> d,th = <a href="#L495">run_proof</a> <a href="#L504">p</a> <k>in</k> (<a href="#L504">c</a> <a s=14>//</a> <a href="#L504">d</a>,<a href="#L504">m</a>),<m c=1>th</m>)
+         (<a href="#L489">linearize</a> (<a s=13>num_1</a>,<a href="#L44">mconst</a> <a href="#L479">vars</a>) <a href="#L502">prf</a> []) <k>in</k>
+        <k>let</k> d = <a s=15>itlist</a> (<a s=32>lcm_num</a> <a s=33>o</a> <a s=34>denominator</a> <a s=33>o</a> fst <a s=33>o</a> fst) <a href="#L503">lin</a> <a s=13>num_1</a> <k>in</k>
+        <k>let</k> MUL_RULE ((c,m),th) =
+          <a s=106>AP_TERM</a> (<a s=115>mk_comb</a>(<a href="#L360">ring_mul_tm</a>,<a href="#L448">holify_polynomial</a> <a href="#L479">vars</a> [<a href="#L507">c</a> <a s=10>*/</a> <a href="#L506">d</a>,<a href="#L507">m</a>]))
+                  <a href="#L507">th</a> <k>in</k>
+        <a href="#L506">d</a>,<a s=102>CONV_RULE</a> (<a s=116>BINOP_CONV</a> <a href="#L361">RING_NORMALIZE_CONV</a>)
+                    (<a href="#L468">MK_SUM</a> (<a s=5>map</a> <a href="#L507">MUL_RULE</a> <a href="#L503">lin</a>)) <k>in</k>
+      <a s=102>CONV_RULE</a> <a href="#L358">RING_EQ_CONV</a> (snd(<a href="#L495">run_proof</a> <a href="#L479">prf</a>)) <k>in</k>
+    <k>let</k> REFUTE tm =
+      <k>if</k> <a href="#L513">tm</a> = <a href="#L352">false_tm</a> <k>then</k> <a s=62>ASSUME</a> <a href="#L513">tm</a> <k>else</k>
+      <k>let</k> nths0,eths0 = <a s=19>partition</a> (<a s=120>is_neg</a> <a s=33>o</a> <a s=35>concl</a>) (<a s=121>CONJUNCTS</a>(<a s=62>ASSUME</a> <a href="#L513">tm</a>)) <k>in</k>
+      <k>let</k> nths = <a s=25>filter</a> (<a s=122>is_eq</a> <a s=33>o</a> <a s=90>rand</a> <a s=33>o</a> <a s=35>concl</a>) <a href="#L515">nths0</a>
+      <k>and</k> eths = <a s=25>filter</a> (<a s=122>is_eq</a> <a s=33>o</a> <a s=35>concl</a>) eths0 <k>in</k>
+      <k>if</k> <a href="#L517">eths</a> = [] <k>then</k>
+        <k>let</k> th1 = <a s=100>end_itlist</a> (<k>fun</k> th1 th2 -&gt; <a href="#L460">IDOM_RULE</a>(<a s=123>CONJ</a> <a href="#L519">th1</a> <a href="#L519">th2</a>)) <a href="#L516">nths</a> <k>in</k>
+        <k>let</k> th2 = <a s=102>CONV_RULE</a>(<a s=124>RAND_CONV</a>(<a s=116>BINOP_CONV</a> <a href="#L361">RING_NORMALIZE_CONV</a>)) <a href="#L519">th1</a> <k>in</k>
+        <k>let</k> l,r = <a s=95>dest_eq</a>(<a s=90>rand</a>(<a s=35>concl</a> <a href="#L520">th2</a>)) <k>in</k>
+        <a s=125>EQ_MP</a> (<a s=126>EQF_INTRO</a> <a href="#L520">th2</a>) (<a s=107>REFL</a> <a href="#L521">l</a>)
+      <k>else</k> <k>if</k> <a href="#L516">nths</a> = [] &amp;&amp; not(<a s=127>is_var</a> <a href="#L359">ring_neg_tm</a>) <k>then</k>
+        <k>let</k> vars,pols = <a href="#L441">grobify_equations</a>(<a s=128>list_mk_conj</a>(<a s=5>map</a> <a s=35>concl</a> <a href="#L517">eths</a>)) <k>in</k>
+        <a href="#L479">execute_proof</a> <a href="#L524">vars</a> <a href="#L517">eths</a> (<a href="#L257">grobner_refute</a> pols)
+      <k>else</k>
+      <k>let</k> vars,l,cert,noteqth =
+        <k>if</k> <a href="#L516">nths</a> = [] <k>then</k>
+          <k>let</k> vars,pols = <a href="#L441">grobify_equations</a>(<a s=128>list_mk_conj</a>(<a s=5>map</a> <a s=35>concl</a> <a href="#L517">eths</a>)) <k>in</k>
+          <k>let</k> l,cert = <a href="#L291">grobner_weak</a> <a href="#L529">vars</a> pols <k>in</k>
+          <a href="#L529">vars</a>,<a href="#L530">l</a>,<a href="#L527">cert</a>,<a href="#L463">NOT_EQ_01</a>
+        <k>else</k>
+          <k>let</k> nth = <a s=100>end_itlist</a>
+           (<k>fun</k> th1 th2 -&gt; <a href="#L460">IDOM_RULE</a>(<a s=123>CONJ</a> <a href="#L534">th1</a> <a href="#L534">th2</a>)) <a href="#L516">nths</a> <k>in</k>
+          <k>let</k> vars,pol::pols =
+           <a href="#L441">grobify_equations</a>(<a s=128>list_mk_conj</a>(<a s=90>rand</a>(<a s=35>concl</a> <a href="#L533">nth</a>)::<a s=5>map</a> <a s=35>concl</a> <a href="#L517">eths</a>)) <k>in</k>
+          <k>let</k> deg,l,cert = <a href="#L310">grobner_strong</a> <a href="#L535">vars</a> pols <a href="#L123">pol</a> <k>in</k>
+          <k>let</k> th1 =
+            <a s=102>CONV_RULE</a>(<a s=124>RAND_CONV</a>(<a s=116>BINOP_CONV</a> <a href="#L361">RING_NORMALIZE_CONV</a>)) <a href="#L533">nth</a> <k>in</k>
+          <k>let</k> th2 = <a s=129>funpow</a> <a href="#L537">deg</a> (<a href="#L460">IDOM_RULE</a> <a s=33>o</a> <a s=123>CONJ</a> <a href="#L538">th1</a>) <a href="#L463">NOT_EQ_01</a> <k>in</k>
+          <a href="#L535">vars</a>,<a href="#L530">l</a>,<a href="#L527">cert</a>,<a href="#L540">th2</a> <k>in</k>
+      Format.print_string(<g>"Translating certificate to HOL inferences"</g>);
+      Format.print_newline();
+      <c>(* The monomials of the cofactors are put in the order that the      *)</c>
+      <c>(* normalizers use (by degree and then lexicographically), so that   *)</c>
+      <c>(* these have little to do with them.                                *)</c>
+      <k>let</k> cert = <a s=5>map</a>
+        (<k>fun</k> (i,p) -&gt; <a href="#L548">i</a>,<a s=22>mergesort</a> (<k>fun</k> (_,m1) (_,m2) -&gt; <a href="#L548">m1</a> &gt; <a href="#L548">m2</a>) <a href="#L548">p</a>) <a href="#L292">cert</a> <k>in</k>
+      <k>let</k> cert_pos = <a s=5>map</a>
+        (<k>fun</k> (i,p) -&gt; <a href="#L550">i</a>,<a s=25>filter</a> (<k>fun</k> (c,m) -&gt; <a href="#L550">c</a> <a s=130>&gt;/</a> <a s=9>num_0</a>) <a href="#L550">p</a>) <a href="#L547">cert</a>
+      <k>and</k> cert_neg = <a s=5>map</a>
+        (<k>fun</k> (i,p) -&gt; <a href="#L552">i</a>,<a s=5>map</a> (<k>fun</k> (c,m) -&gt; <a s=6>minus_num</a> <a href="#L552">c</a>,<a href="#L552">m</a>)
+                            (<a s=25>filter</a> (<k>fun</k> (c,m) -&gt; <a href="#L553">c</a> <a s=131>&lt;/</a> <a s=9>num_0</a>) <a href="#L552">p</a>)) <a href="#L547">cert</a> <k>in</k>
+      <k>let</k> herts_pos =
+        <a s=5>map</a> (<k>fun</k> (i,p) -&gt; <a href="#L555">i</a>,<a href="#L448">holify_polynomial</a> <a href="#L527">vars</a> <a href="#L555">p</a>) <a href="#L549">cert_pos</a>
+      <k>and</k> herts_neg =
+        <a s=5>map</a> (<k>fun</k> (i,p) -&gt; <a href="#L557">i</a>,<a href="#L448">holify_polynomial</a> <a href="#L527">vars</a> <a href="#L557">p</a>) <a href="#L551">cert_neg</a> <k>in</k>
+      <k>let</k> thm_fn pols =
+        <a href="#L468">MK_SUM</a>
+        (<a s=5>map</a> (<k>fun</k> (i,p) -&gt; <a s=106>AP_TERM</a>(<a s=115>mk_comb</a>(<a href="#L360">ring_mul_tm</a>,<a href="#L560">p</a>)) (<a s=117>el</a> <a href="#L560">i</a> <a href="#L517">eths</a>))
+             <a href="#L558">pols</a>) <k>in</k>
+      <k>let</k> th1 = <a href="#L558">thm_fn</a> <a href="#L554">herts_pos</a> <k>and</k> th2 = <a href="#L558">thm_fn</a> <a href="#L556">herts_neg</a> <k>in</k>
+      <k>let</k> th3 = <a s=123>CONJ</a>(<a href="#L465">MK_ADD</a> (<a s=113>SYM</a> <a href="#L562">th1</a>) <a href="#L562">th2</a>) noteqth <k>in</k>
+      <k>let</k> th4 = <a s=102>CONV_RULE</a> (<a s=124>RAND_CONV</a>(<a s=116>BINOP_CONV</a> <a href="#L361">RING_NORMALIZE_CONV</a>))
+                          (<a href="#L464">INE_RULE</a> <a href="#L530">l</a> <a href="#L563">th3</a>) <k>in</k>
+      <k>let</k> l,r = <a s=95>dest_eq</a>(<a s=90>rand</a>(<a s=35>concl</a> <a href="#L564">th4</a>)) <k>in</k>
+      <a s=125>EQ_MP</a> (<a s=126>EQF_INTRO</a> <a href="#L564">th4</a>) (<a s=107>REFL</a> <a href="#L566">l</a>) <k>in</k>
+  <k>let</k> RING tm =
+    <k>let</k> th1 = <a href="#L362">INITIAL_CONV</a>(<a s=132>mk_neg</a> <a href="#L568">tm</a>) <k>in</k>
+    <k>let</k> evs,bod = <a s=133>strip_exists</a>(<a s=90>rand</a>(<a s=35>concl</a> <a href="#L569">th1</a>)) <k>in</k>
+    <k>if</k> <a s=134>is_forall</a> bod <k>then</k> failwith <g>"RING: non-universal formula"</g> <k>else</k>
+    <k>let</k> th1a = <a s=135>WEAK_DNF_CONV</a> bod <k>in</k>
+    <k>let</k> boda = <a s=90>rand</a>(<a s=35>concl</a> <a href="#L572">th1a</a>) <k>in</k>
+    <k>let</k> th2a = <a href="#L353">refute_disj</a> <a href="#L513">REFUTE</a> <a href="#L573">boda</a> <k>in</k>
+    <k>let</k> th2b = <a s=136>TRANS</a> <a href="#L572">th1a</a> (<a s=126>EQF_INTRO</a>(<a s=137>NOT_INTRO</a>(<a s=138>DISCH</a> <a href="#L573">boda</a> <a href="#L574">th2a</a>))) <k>in</k>
+    <k>let</k> th2 = <a s=139>UNDISCH</a>(<a s=140>NOT_ELIM</a>(<a s=104>EQF_ELIM</a> <a href="#L575">th2b</a>)) <k>in</k>
+    <k>let</k> finbod,th3 =
+      <k>let</k> <k>rec</k> CHOOSES evs (etm,th) =
+        <k>match</k> <a href="#L578">evs</a> <k>with</k>
+          [] -&gt; (<a href="#L578">etm</a>,<a href="#L578">th</a>)
+        | ev::oevs -&gt;
+              <k>let</k> etm',th' = <a href="#L578">CHOOSES</a> <a href="#L581">oevs</a> (<a href="#L578">etm</a>,<a href="#L578">th</a>) <k>in</k>
+              <a s=141>mk_exists</a>(<a href="#L581">ev</a>,<a href="#L582">etm'</a>),<a s=142>CHOOSE</a> (<a href="#L581">ev</a>,<a s=62>ASSUME</a> (<a s=141>mk_exists</a>(<a href="#L581">ev</a>,<a href="#L582">etm'</a>))) th' <k>in</k>
+      <a href="#L578">CHOOSES</a> <a href="#L570">evs</a> (bod,<a href="#L576">th2</a>) <k>in</k>
+    <a s=57>MATCH_MP</a> (<a href="#L351">FINAL_RULE</a> (<a s=138>DISCH</a> <a href="#L577">finbod</a> <a href="#L563">th3</a>)) <a href="#L569">th1</a>
+  <k>and</k> ideal tms tm =
+    <k>let</k> rawvars = <a s=15>itlist</a> <a href="#L395">grobvars</a> (<a href="#L586">tm</a>::<a href="#L586">tms</a>) [] <k>in</k>
+    <k>let</k> vars = <a s=97>sort</a> (<k>fun</k> x y -&gt; <a href="#L588">x</a> &lt; <a href="#L588">y</a>) (<a s=29>setify</a> <a href="#L587">rawvars</a>) <k>in</k>
+    <k>let</k> pols = <a s=5>map</a> (<a href="#L411">grobify_term</a> <a href="#L588">vars</a>) <a href="#L586">tms</a> <k>and</k> pol = <a href="#L411">grobify_term</a> <a href="#L588">vars</a> <a href="#L586">tm</a> <k>in</k>
+    <k>let</k> cert = <a href="#L301">grobner_ideal</a> <a href="#L588">vars</a> <a href="#L589">pols</a> <a href="#L589">pol</a> <k>in</k>
+    <a s=5>map</a> (<k>fun</k> n -&gt; <k>let</k> p = <a s=143>assocd</a> <a href="#L591">n</a> <a href="#L590">cert</a> [] <k>in</k> <a href="#L448">holify_polynomial</a> <a href="#L588">vars</a> <a href="#L591">p</a>)
+        (0<a s=27>--</a>(<a s=18>length</a> <a href="#L589">pols</a>-1)) <k>in</k>
+  <a href="#L568">RING</a>,<a href="#L586">ideal</a>;;
+
+<c>(* ----------------------------------------------------------------------- *)</c>
+<c>(* Separate out the cases.                                                 *)</c>
+<c>(* ----------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=144>RING</d> parms = fst(<a s=2>RING_AND_IDEAL_CONV</a> <a href="#L599">parms</a>);;
+
+<k>let</k> <d s=145>ideal_cofactors</d> parms = snd(<a s=2>RING_AND_IDEAL_CONV</a> <a href="#L601">parms</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Simplify a natural number assertion to eliminate conditionals, DIV, MOD,  *)</c>
+<c>(* PRE, cutoff subtraction, EVEN and ODD. Try to do it in a way that makes   *)</c>
+<c>(* new quantifiers universal. At the moment we don't split "&lt;=&gt;" which would *)</c>
+<c>(* make this quantifier selection work there too; better to do NNF first if  *)</c>
+<c>(* you care. This also applies to EVEN and ODD. The variables abstracted     *)</c>
+<c>(* over here do not occur in the term, free or bound, so nothing is captured *)</c>
+<c>(* or renamed, and they disappear again in the beta-reductions.              *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=146>NUM_SIMPLIFY_CONV</d> =
+  <k>let</k> pre_tm = <t>`<a s=147>PRE</a>`</t>
+  <k>and</k> div_tm = <t>`(DIV):<a s=148>num</a>-&gt;<a s=148>num</a>-&gt;<a s=148>num</a>`</t>
+  <k>and</k> mod_tm = <t>`(MOD):<a s=148>num</a>-&gt;<a s=148>num</a>-&gt;<a s=148>num</a>`</t>
+  <k>and</k> p_tm = <t>`P:<a s=148>num</a>-&gt;<a s=149>bool</a>`</t> <k>and</k> n_tm = <t>`n:<a s=148>num</a>`</t> <k>and</k> m_tm = <t>`m:<a s=148>num</a>`</t>
+  <k>and</k> q_tm = <t>`P:<a s=148>num</a>-&gt;<a s=148>num</a>-&gt;<a s=149>bool</a>`</t> <k>and</k> a_tm = <t>`a:<a s=148>num</a>`</t> <k>and</k> b_tm = <t>`b:<a s=148>num</a>`</t> <k>in</k>
+  <k>let</k> is_pre tm = <a s=150>is_comb</a> <a href="#L619">tm</a> &amp;&amp; <a s=151>rator</a> <a href="#L619">tm</a> = <a href="#L614">pre_tm</a>
+  <k>and</k> is_sub = <a s=152>is_binop</a> <t>`(<m c=2>-</m>):<a s=148>num</a>-&gt;<a s=148>num</a>-&gt;<a s=148>num</a>`</t>
+  <k>and</k> is_divmod =
+    <k>let</k> is_div = <a s=152>is_binop</a> <a href="#L615">div_tm</a> <k>and</k> is_mod = <a s=152>is_binop</a> <a href="#L616">mod_tm</a> <k>in</k>
+    <k>fun</k> tm -&gt; <a href="#L622">is_div</a> <a href="#L623">tm</a> || <a href="#L622">is_mod</a> <a href="#L623">tm</a>
+  <k>and</k> contains_quantifier =
+    <a s=89>can</a> (<a s=156>find_term</a> (<k>fun</k> t -&gt; <a s=134>is_forall</a> <a href="#L625">t</a> || <a s=157>is_exists</a> <a href="#L625">t</a> || <a s=158>is_uexists</a> <a href="#L625">t</a>))
+  <k>and</k> BETA2_CONV = <a s=159>RATOR_CONV</a> <a s=64>BETA_CONV</a> <a s=65>THENC</a> <a s=64>BETA_CONV</a>
+  <k>and</k> PRE_ELIM_THM'' = <a s=102>CONV_RULE</a> (<a s=124>RAND_CONV</a> <a s=68>NNF_CONV</a>) <a s=160>PRE_ELIM_THM</a>
+  <k>and</k> SUB_ELIM_THM'' = <a s=102>CONV_RULE</a> (<a s=124>RAND_CONV</a> <a s=68>NNF_CONV</a>) <a s=161>SUB_ELIM_THM</a>
+  <k>and</k> DIVMOD_ELIM_THM'' = <a s=102>CONV_RULE</a> (<a s=124>RAND_CONV</a> <a s=68>NNF_CONV</a>) <a s=162>DIVMOD_ELIM_THM</a>
+  <k>and</k> pth_evenodd = <a s=37>prove</a>
+   (<t>`(<a s=163>EVEN</a>(x) &lt;=&gt; (<a s=38>!</a><v>y</v>. <a s=42>~</a>(x = <a s=164>SUC</a>(2 <m c=3>*</m> <v>y</v>)))) <a s=39>/\</a>
+     (<a s=167>ODD</a>(x) &lt;=&gt; (<a s=38>!</a><v>y</v>. <a s=42>~</a>(x = 2 <m c=3>*</m> <v>y</v>))) <a s=39>/\</a>
+     (<a s=42>~</a><a s=163>EVEN</a>(x) &lt;=&gt; (<a s=38>!</a><v>y</v>. <a s=42>~</a>(x = 2 <m c=3>*</m> <v>y</v>))) <a s=39>/\</a>
+     (<a s=42>~</a><a s=167>ODD</a>(x) &lt;=&gt; (<a s=38>!</a><v>y</v>. <a s=42>~</a>(x = <a s=164>SUC</a>(2 <m c=3>*</m> <v>y</v>))))`</t>,
+    <a s=168>REWRITE_TAC</a>[<a s=48>GSYM</a> <a s=169>NOT_EXISTS_THM</a>; <a s=48>GSYM</a> <a s=170>EVEN_EXISTS</a>; <a s=48>GSYM</a> <a s=171>ODD_EXISTS</a>] <a s=45>THEN</a>
+    <a s=168>REWRITE_TAC</a>[<a s=172>NOT_EVEN</a>; <a s=173>NOT_ODD</a>]) <k>in</k>
+  <k>let</k> <k>rec</k> NUM_MULTIPLY_CONV pos tm =
+    <k>if</k> <a s=134>is_forall</a> <a href="#L637">tm</a> || <a s=157>is_exists</a> <a href="#L637">tm</a> || <a s=158>is_uexists</a> <a href="#L637">tm</a> <k>then</k>
+       <a s=174>BINDER_CONV</a> (<a href="#L637">NUM_MULTIPLY_CONV</a> <a href="#L637">pos</a>) <a href="#L637">tm</a>
+    <k>else</k> <k>if</k> <a s=175>is_imp</a> <a href="#L637">tm</a> &amp;&amp; <a href="#L624">contains_quantifier</a> <a href="#L637">tm</a> <k>then</k>
+        <a s=176>COMB2_CONV</a> (<a s=124>RAND_CONV</a>(<a href="#L637">NUM_MULTIPLY_CONV</a>(not <a href="#L637">pos</a>)))
+                   (<a href="#L637">NUM_MULTIPLY_CONV</a> <a href="#L637">pos</a>) <a href="#L637">tm</a>
+    <k>else</k> <k>if</k> (<a s=177>is_conj</a> <a href="#L637">tm</a> || <a s=178>is_disj</a> <a href="#L637">tm</a> || <a s=69>is_iff</a> <a href="#L637">tm</a>) &amp;&amp;
+            <a href="#L624">contains_quantifier</a> <a href="#L637">tm</a>
+         <k>then</k> <a s=116>BINOP_CONV</a> (<a href="#L637">NUM_MULTIPLY_CONV</a> <a href="#L637">pos</a>) <a href="#L637">tm</a>
+    <k>else</k> <k>if</k> <a s=120>is_neg</a> <a href="#L637">tm</a> &amp;&amp; not <a href="#L637">pos</a> &amp;&amp; <a href="#L624">contains_quantifier</a> <a href="#L637">tm</a> <k>then</k>
+       <a s=124>RAND_CONV</a> (<a href="#L637">NUM_MULTIPLY_CONV</a> (not <a href="#L637">pos</a>)) <a href="#L637">tm</a>
+    <k>else</k>
+       <k>try</k> <k>let</k> t = <a s=156>find_term</a> (<k>fun</k> t -&gt; <a href="#L619">is_pre</a> <a href="#L649">t</a> &amp;&amp; <a s=179>free_in</a> <a href="#L649">t</a> <a href="#L637">tm</a>) <a href="#L637">tm</a> <k>in</k>
+           <k>let</k> ty = <a s=180>type_of</a> <a href="#L649">t</a> <k>in</k>
+           <k>let</k> v = <a s=181>mk_genvar</a>(<a s=182>genvar_index</a> [<a href="#L637">tm</a>],<a href="#L650">ty</a>) <k>in</k>
+           <k>let</k> p = <a s=183>mk_abs</a>(<a href="#L651">v</a>,<a s=184>subst</a> [<a href="#L651">v</a>,<a href="#L649">t</a>] <a href="#L637">tm</a>) <k>in</k>
+           <k>let</k> th0 = <k>if</k> <a href="#L637">pos</a> <k>then</k> <a href="#L627">PRE_ELIM_THM''</a> <k>else</k> <a s=185>PRE_ELIM_THM'</a> <k>in</k>
+           <k>let</k> th1 = <a s=114>INST</a> [<a href="#L652">p</a>,<a href="#L617">p_tm</a>; <a s=90>rand</a> <a href="#L649">t</a>,<a href="#L617">n_tm</a>] <a href="#L653">th0</a> <k>in</k>
+           <k>let</k> th2 = <a s=102>CONV_RULE</a>(<a s=176>COMB2_CONV</a> (<a s=124>RAND_CONV</a> <a s=64>BETA_CONV</a>)
+                      (<a s=174>BINDER_CONV</a>(<a s=124>RAND_CONV</a> <a s=64>BETA_CONV</a>))) <a href="#L654">th1</a> <k>in</k>
+           <a s=102>CONV_RULE</a>(<a s=124>RAND_CONV</a> (<a href="#L637">NUM_MULTIPLY_CONV</a> <a href="#L637">pos</a>)) <a href="#L655">th2</a>
+       <k>with</k> Failure _ -&gt; <k>try</k>
+           <k>let</k> t = <a s=156>find_term</a> (<k>fun</k> t -&gt; <a href="#L620">is_sub</a> <a href="#L659">t</a> &amp;&amp; <a s=179>free_in</a> <a href="#L659">t</a> <a href="#L637">tm</a>) <a href="#L637">tm</a> <k>in</k>
+           <k>let</k> ty = <a s=180>type_of</a> <a href="#L659">t</a> <k>in</k>
+           <k>let</k> v = <a s=181>mk_genvar</a>(<a s=182>genvar_index</a> [<a href="#L637">tm</a>],<a href="#L660">ty</a>) <k>in</k>
+           <k>let</k> p = <a s=183>mk_abs</a>(<a href="#L661">v</a>,<a s=184>subst</a> [<a href="#L661">v</a>,<a href="#L659">t</a>] <a href="#L637">tm</a>) <k>in</k>
+           <k>let</k> th0 = <k>if</k> <a href="#L637">pos</a> <k>then</k> <a href="#L628">SUB_ELIM_THM''</a> <k>else</k> <a s=186>SUB_ELIM_THM'</a> <k>in</k>
+           <k>let</k> th1 = <a s=114>INST</a> [<a href="#L662">p</a>,<a href="#L617">p_tm</a>; <a s=92>lhand</a> <a href="#L659">t</a>,<a href="#L618">a_tm</a>; <a s=90>rand</a> <a href="#L659">t</a>,<a href="#L618">b_tm</a>] <a href="#L663">th0</a> <k>in</k>
+           <k>let</k> th2 = <a s=102>CONV_RULE</a>(<a s=176>COMB2_CONV</a> (<a s=124>RAND_CONV</a> <a s=64>BETA_CONV</a>)
+                      (<a s=174>BINDER_CONV</a>(<a s=124>RAND_CONV</a> <a s=64>BETA_CONV</a>))) <a href="#L664">th1</a> <k>in</k>
+           <a s=102>CONV_RULE</a>(<a s=124>RAND_CONV</a> (<a href="#L637">NUM_MULTIPLY_CONV</a> <a href="#L637">pos</a>)) <a href="#L665">th2</a>
+       <k>with</k> Failure _ -&gt; <k>try</k>
+           <k>let</k> t = <a s=156>find_term</a> (<k>fun</k> t -&gt; <a href="#L621">is_divmod</a> <a href="#L669">t</a> &amp;&amp; <a s=179>free_in</a> <a href="#L669">t</a> <a href="#L637">tm</a>) <a href="#L637">tm</a> <k>in</k>
+           <k>let</k> x = <a s=92>lhand</a> <a href="#L669">t</a> <k>and</k> y = <a s=90>rand</a> <a href="#L669">t</a> <k>in</k>
+           <k>let</k> dtm = <a s=115>mk_comb</a>(<a s=115>mk_comb</a>(<a href="#L615">div_tm</a>,<a href="#L670">x</a>),<a href="#L670">y</a>)
+           <k>and</k> mtm = <a s=115>mk_comb</a>(<a s=115>mk_comb</a>(<a href="#L616">mod_tm</a>,<a href="#L670">x</a>),<a href="#L670">y</a>) <k>in</k>
+           <k>let</k> n = <a s=182>genvar_index</a> [<a href="#L637">tm</a>] <k>in</k>
+           <k>let</k> vd = <a s=181>mk_genvar</a>(<a href="#L673">n</a>,<a s=180>type_of</a> <a href="#L671">dtm</a>)
+           <k>and</k> vm = <a s=181>mk_genvar</a>(<a href="#L673">n</a> + 1,<a s=180>type_of</a> <a href="#L672">mtm</a>) <k>in</k>
+           <k>let</k> p = <a s=187>list_mk_abs</a>([<a href="#L674">vd</a>;<a href="#L675">vm</a>],<a s=184>subst</a>[<a href="#L674">vd</a>,<a href="#L671">dtm</a>; <a href="#L675">vm</a>,<a href="#L672">mtm</a>] <a href="#L637">tm</a>) <k>in</k>
+           <k>let</k> th0 = <k>if</k> <a href="#L637">pos</a> <k>then</k> <a href="#L629">DIVMOD_ELIM_THM''</a> <k>else</k> <a s=188>DIVMOD_ELIM_THM'</a> <k>in</k>
+           <k>let</k> th1 = <a s=114>INST</a> [<a href="#L676">p</a>,<a href="#L618">q_tm</a>; <a href="#L670">x</a>,<a href="#L617">m_tm</a>; <a href="#L670">y</a>,<a href="#L617">n_tm</a>] <a href="#L677">th0</a> <k>in</k>
+           <k>let</k> th2 = <a s=102>CONV_RULE</a>(<a s=176>COMB2_CONV</a>(<a s=124>RAND_CONV</a> <a href="#L626">BETA2_CONV</a>)
+                (<a s=129>funpow</a> 2 <a s=174>BINDER_CONV</a>(<a s=124>RAND_CONV</a> <a href="#L626">BETA2_CONV</a>))) <a href="#L678">th1</a> <k>in</k>
+           <a s=102>CONV_RULE</a>(<a s=124>RAND_CONV</a> (<a href="#L637">NUM_MULTIPLY_CONV</a> <a href="#L637">pos</a>)) <a href="#L679">th2</a>
+       <k>with</k> Failure _ -&gt; <a s=107>REFL</a> <a href="#L637">tm</a> <k>in</k>
+  <a s=189>NUM_REDUCE_CONV</a> <a s=65>THENC</a>
+  <a s=190>CONDS_CELIM_CONV</a> <a s=65>THENC</a>
+  <a s=68>NNF_CONV</a> <a s=65>THENC</a>
+  <a href="#L637">NUM_MULTIPLY_CONV</a> <k>true</k> <a s=65>THENC</a>
+  <a s=189>NUM_REDUCE_CONV</a> <a s=65>THENC</a>
+  <a s=71>GEN_REWRITE_CONV</a> <a s=72>ONCE_DEPTH_CONV</a> [<a href="#L630">pth_evenodd</a>];;
+
+<c>(* ----------------------------------------------------------------------- *)</c>
+<c>(* Natural number version of ring procedure with this normalization.       *)</c>
+<c>(* ----------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=191>NUM_RING</d> =
+  <k>let</k> NUM_INTEGRAL_LEMMA = <a s=37>prove</a>
+   (<t>`(w = x <m c=4>+</m> d) <a s=39>/\</a> (y = z <m c=4>+</m> e)
+     <a s=41>==&gt;</a> ((w <m c=3>*</m> y <m c=4>+</m> x <m c=3>*</m> z = w <m c=3>*</m> z <m c=4>+</m> x <m c=3>*</m> y) &lt;=&gt; (w = x) <a s=40>\/</a> (y = z))`</t>,
+    <a s=194>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=168>REWRITE_TAC</a>[<a href="#L698">th</a>]) <a s=45>THEN</a>
+    <a s=168>REWRITE_TAC</a>[<a s=195>LEFT_ADD_DISTRIB</a>; <a s=196>RIGHT_ADD_DISTRIB</a>; <a s=48>GSYM</a> <a s=197>ADD_ASSOC</a>] <a s=45>THEN</a>
+    <a s=54>ONCE_REWRITE_TAC</a>[<a s=198>AC</a> <a s=199>ADD_AC</a>
+     <t>`a <m c=4>+</m> b <m c=4>+</m> c <m c=4>+</m> d <m c=4>+</m> e = a <m c=4>+</m> c <m c=4>+</m> e <m c=4>+</m> b <m c=4>+</m> d`</t>] <a s=45>THEN</a>
+    <a s=168>REWRITE_TAC</a>[<a s=200>EQ_ADD_LCANCEL</a>; <a s=201>EQ_ADD_LCANCEL_0</a>; <a s=202>MULT_EQ_0</a>]) <k>in</k>
+  <k>let</k> NUM_INTEGRAL = <a s=37>prove</a>
+   (<t>`(<a s=38>!</a><v>x</v>. 0 <m c=3>*</m> <v>x</v> = 0) <a s=39>/\</a>
+     (<a s=38>!</a><v>x</v> <v>y</v> <v>z</v>. (<v>x</v> <m c=4>+</m> <v>y</v> = <v>x</v> <m c=4>+</m> <v>z</v>) &lt;=&gt; (<v>y</v> = <v>z</v>)) <a s=39>/\</a>
+     (<a s=38>!</a><v>w</v> <v>x</v> <v>y</v> <v>z</v>. (<v>w</v> <m c=3>*</m> <v>y</v> <m c=4>+</m> <v>x</v> <m c=3>*</m> <v>z</v> = <v>w</v> <m c=3>*</m> <v>z</v> <m c=4>+</m> <v>x</v> <m c=3>*</m> <v>y</v>) &lt;=&gt; (<v>w</v> = <v>x</v>) <a s=40>\/</a> (<v>y</v> = <v>z</v>))`</t>,
+    <a s=168>REWRITE_TAC</a>[<a s=203>MULT_CLAUSES</a>; <a s=200>EQ_ADD_LCANCEL</a>] <a s=45>THEN</a>
+    <a s=43>REPEAT</a> <a s=44>GEN_TAC</a> <a s=45>THEN</a>
+    <a s=204>DISJ_CASES_TAC</a> (<a s=53>SPECL</a> [<t>`w:<a s=148>num</a>`</t>; <t>`x:<a s=148>num</a>`</t>] <a s=205>LE_CASES</a>) <a s=45>THEN</a>
+    <a s=204>DISJ_CASES_TAC</a> (<a s=53>SPECL</a> [<t>`y:<a s=148>num</a>`</t>; <t>`z:<a s=148>num</a>`</t>] <a s=205>LE_CASES</a>) <a s=45>THEN</a>
+    <a s=43>REPEAT</a>(<a s=51>FIRST_X_ASSUM</a>
+     (<a s=206>CHOOSE_THEN</a> <a s=207>SUBST1_TAC</a> <a s=33>o</a> <a s=208>REWRITE_RULE</a>[<a s=209>LE_EXISTS</a>])) <a s=45>THEN</a>
+    <a s=210>ASM_MESON_TAC</a>[<a href="#L695">NUM_INTEGRAL_LEMMA</a>; <a s=211>ADD_SYM</a>; <a s=212>MULT_SYM</a>]) <k>in</k>
+  <c>(* A boolean variable stands for each missing operation: not being a      *)</c>
+  <c>(* function, it never matches the operator of a term.                      *)</c>
+  <k>let</k> nop_tm = <a s=213>mk_var</a>(<g>"nop"</g>,<a s=214>bool_ty</a>) <k>in</k>
+  <k>let</k> rawring =
+    <a s=144>RING</a>(<a s=215>dest_numeral</a>,<a s=216>mk_numeral</a>,<a s=217>NUM_EQ_CONV</a>,
+         <a href="#L716">nop_tm</a>,<t>`(<m c=4>+</m>):<a s=148>num</a>-&gt;<a s=148>num</a>-&gt;<a s=148>num</a>`</t>,<a href="#L716">nop_tm</a>,
+         <a href="#L716">nop_tm</a>,<t>`(<m c=3>*</m>):<a s=148>num</a>-&gt;<a s=148>num</a>-&gt;<a s=148>num</a>`</t>,<a href="#L716">nop_tm</a>,
+         <t>`(<a s=218>EXP</a>):<a s=148>num</a>-&gt;<a s=148>num</a>-&gt;<a s=148>num</a>`</t>,
+         <a href="#L703">NUM_INTEGRAL</a>,<a s=36>TRUTH</a>,<a s=219>NUM_NORMALIZE_CONV</a>) <k>in</k>
+  <k>let</k> initconv = <a s=146>NUM_SIMPLIFY_CONV</a> <a s=65>THENC</a> <a s=71>GEN_REWRITE_CONV</a> <a s=220>DEPTH_CONV</a> [<a s=221>ADD1</a>]
+  <k>and</k> t_tm = <t>`<a s=222>T</a>`</t> <k>in</k>
+  <k>fun</k> tm -&gt; <k>let</k> th = <a href="#L723">initconv</a> <a href="#L725">tm</a> <k>in</k>
+            <k>if</k> <a s=90>rand</a>(<a s=35>concl</a> <a href="#L725">th</a>) = <a href="#L724">t_tm</a> <k>then</k> <a href="#L725">th</a>
+            <k>else</k> <a s=125>EQ_MP</a> (<a s=113>SYM</a> <a href="#L725">th</a>) (<a href="#L717">rawring</a>(<a s=90>rand</a>(<a s=35>concl</a> <a href="#L725">th</a>)));;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"hol_loader.ml.html"],[59,"bignum_zarith.ml.html"],[73,""],[88,"lib.ml.html"],[72,"fusion.ml.html"],[60,"bool.ml.html"],[112,"tactics.ml.html"],[109,"simp.ml.html"],[70,"equal.ml.html"],[66,"class.ml.html"],[69,"drule.ml.html"],[64,"canon.ml.html"],[58,"basics.ml.html"],[114,"theorems.ml.html"],[97,"nums.ml.html"],[87,"iterate.ml.html"],[57,"arith.ml.html"],[85,"int.ml.html"],[105,"realax.ml.html"],[62,"calc_num.ml.html"],[93,"meson.ml.html"],[96,"normalizer.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,154,47],[2,32,0],[3,38,10],[3,43,11],[3,48,12],[1,49,18],[1,126,36],[1,122,34],[3,395,68],[1,132,39],[3,77,17],[3,194,34],[3,396,69],[1,130,38],[3,118,23],[3,235,41],[3,22,4],[3,210,37],[3,222,39],[3,123,24],[3,205,36],[3,514,90],[3,70,16],[3,253,45],[3,215,38],[3,506,89],[3,188,33],[3,24,5],[3,367,64],[3,282,50],[3,298,56],[3,408,76],[3,28,7],[3,404,75],[4,492,52],[5,79,6],[6,907,115],[5,244,70],[5,98,68],[5,373,72],[5,159,69],[5,429,74],[6,183,16],[6,518,65],[6,134,8],[6,688,89],[7,675,59],[8,373,43],[9,185,20],[6,432,57],[6,698,91],[6,446,58],[5,263,32],[7,670,57],[9,193,23],[7,738,76],[10,501,17],[9,171,19],[9,371,52],[5,426,73],[5,402,52],[4,541,57],[8,217,34],[8,46,4],[8,101,14],[11,16,0],[11,606,17],[11,348,6],[5,39,0],[12,332,44],[7,621,39],[8,214,31],[8,95,13],[8,216,33],[13,249,37],[13,253,38],[13,257,39],[9,281,35],[9,285,36],[13,269,41],[13,273,42],[13,277,43],[13,297,47],[13,301,48],[4,285,30],[6,936,120],[12,306,33],[12,311,34],[3,93,19],[4,410,41],[14,242,29],[8,22,0],[3,274,48],[14,240,28],[4,423,43],[12,325,39],[3,345,62],[14,238,27],[3,312,58],[3,128,25],[5,148,15],[8,344,40],[7,22,0],[5,460,60],[4,657,72],[8,57,5],[4,498,53],[5,267,33],[5,124,13],[5,136,14],[7,640,44],[3,20,3],[8,66,7],[4,563,61],[4,269,27],[8,195,29],[3,67,15],[15,1992,204],[15,2849,315],[12,342,51],[5,152,16],[4,652,71],[5,103,12],[8,139,22],[4,545,58],[5,450,59],[4,245,20],[5,101,11],[3,101,21],[1,136,41],[1,134,40],[5,431,56],[12,336,47],[12,330,42],[11,392,10],[4,501,54],[5,443,58],[5,181,20],[5,196,22],[5,436,57],[5,328,41],[5,348,45],[3,482,86],[2,599,1],[2,601,2],[2,613,3],[16,41,269],[14,62,38],[4,114,75],[4,251,23],[4,405,40],[12,301,32],[17,122,571],[18,1764,255],[16,842,281],[12,259,27],[12,334,45],[12,351,53],[8,133,21],[16,1668,245],[16,1677,247],[16,1685,249],[16,717,279],[14,69,36],[17,130,572],[16,146,271],[16,721,280],[7,666,55],[9,233,27],[16,801,127],[16,807,128],[16,724,114],[16,728,115],[8,185,27],[12,327,40],[8,147,24],[12,323,37],[12,338,48],[12,246,26],[4,234,19],[12,37,1],[12,39,2],[4,264,26],[12,160,19],[16,1673,246],[16,1681,248],[12,104,11],[16,1690,250],[19,1478,40],[11,606,18],[2,694,4],[17,105,570],[16,49,270],[6,639,79],[16,170,25],[16,174,26],[16,71,6],[13,41,5],[16,75,7],[16,85,9],[16,93,11],[16,188,29],[16,157,23],[6,556,70],[16,396,68],[6,645,81],[6,404,53],[7,644,46],[16,477,80],[20,979,70],[16,67,5],[16,166,24],[4,257,24],[4,195,13],[12,366,59],[14,211,26],[19,220,27],[16,219,272],[21,548,1],[8,215,32],[16,137,19],[5,77,67]];window.HOLDOC_SETS=[[58,59],[118,119],[153,154,155],[165,166],[192,193]];</script>
+<script src="../static/app.js"></script>
+</body>
+</html>

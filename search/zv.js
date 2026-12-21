@@ -1,0 +1,1 @@
+HOLDOC.shard("zv",[["zVar","Metis_prover.Rule.zVar","value","hol-light/metis.ml.html#L4263","HOL Light: metis.ml"],["zVarName","Metis_prover.Rule.zVarName","value","hol-light/metis.ml.html#L4262","HOL Light: metis.ml"]]);

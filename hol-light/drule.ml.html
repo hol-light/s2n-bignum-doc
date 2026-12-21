@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: drule.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../static/style.css">
+</head>
+<body data-root="..">
+<header>
+<a class="home" href="../index.html">s2n-bignum</a>
+<span class="path">HOL Light: drule.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/drule.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (20)</summary><ul class="outline"><li class="k-value"><a href="#L24" title="mk_thm">mk_thm</a></li>
+<li class="k-value"><a href="#L32" title="MK_CONJ">MK_CONJ</a></li>
+<li class="k-value"><a href="#L36" title="MK_DISJ">MK_DISJ</a></li>
+<li class="k-value"><a href="#L40" title="MK_FORALL">MK_FORALL</a></li>
+<li class="k-value"><a href="#L44" title="MK_EXISTS">MK_EXISTS</a></li>
+<li class="k-value"><a href="#L52" title="MP_CONV">MP_CONV</a></li>
+<li class="k-value"><a href="#L61" title="BETAS_CONV">BETAS_CONV</a></li>
+<li class="k-value"><a href="#L71" title="instantiate">instantiate</a></li>
+<li class="k-value"><a href="#L101" title="INSTANTIATE">INSTANTIATE</a></li>
+<li class="k-value"><a href="#L136" title="INSTANTIATE_ALL">INSTANTIATE_ALL</a></li>
+<li class="k-value"><a href="#L165" title="term_match">term_match</a></li>
+<li class="k-value"><a href="#L294" title="term_unify">term_unify</a></li>
+<li class="k-value"><a href="#L332" title="type_unify">type_unify</a></li>
+<li class="k-value"><a href="#L368" title="term_type_unify">term_type_unify</a></li>
+<li class="k-value"><a href="#L419" title="deep_alpha">deep_alpha</a></li>
+<li class="k-value"><a href="#L447" title="GEN_PART_MATCH">GEN_PART_MATCH</a></li>
+<li class="k-value"><a href="#L447" title="PART_MATCH">PART_MATCH</a></li>
+<li class="k-value"><a href="#L501" title="MATCH_MP">MATCH_MP</a></li>
+<li class="k-value"><a href="#L520" title="HIGHER_REWRITE_CONV">HIGHER_REWRITE_CONV</a></li>
+<li class="k-value"><a href="#L575" title="new_definition">new_definition</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="588"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* More sophisticated derived rules including definitions and rewriting.     *)</c>
+<c>(*                                                                           *)</c>
+<c>(*       John Harrison, University of Cambridge Computer Laboratory          *)</c>
+<c>(*                                                                           *)</c>
+<c>(*            (c) Copyright, University of Cambridge 1998                    *)</c>
+<c>(*              (c) Copyright, John Harrison 1998-2007                       *)</c>
+<c>(*                (c) Copyright, Michael Faerber 2018                        *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <g>"bool.ml"</g>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Type of instantiations, with terms, types and higher-order data.          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>type</k> instantiation =
+  (int * term) list * (term * term) list * (hol_type * hol_type) list;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The last recourse when all else fails!                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=1>mk_thm</d>(asl,c) =
+  <k>let</k> ax = <a s=2>new_axiom</a>(<a s=3>itlist</a> (<a s=4>curry</a> <a s=5>mk_imp</a>) (<a s=6>rev</a> <a href="#L24">asl</a>) <a href="#L24">c</a>) <k>in</k>
+  <a s=7>rev_itlist</a> (<k>fun</k> t th -&gt; <a s=8>MP</a> <a href="#L26">th</a> (<a s=9>ASSUME</a> <a href="#L26">t</a>)) (<a s=6>rev</a> <a href="#L24">asl</a>) <a href="#L25">ax</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Derived congruence rules; very useful things!                             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=10>MK_CONJ</d> =
+  <k>let</k> andtm = <t>`(<a s=11>/\</a>)`</t> <k>in</k>
+  <k>fun</k> eq1 eq2 -&gt; MK_COMB(<a s=12>AP_TERM</a> <a href="#L33">andtm</a> <a href="#L34">eq1</a>,<a href="#L34">eq2</a>);;
+
+<k>let</k> <d s=13>MK_DISJ</d> =
+  <k>let</k> ortm = <t>`(<a s=14>\/</a>)`</t> <k>in</k>
+  <k>fun</k> eq1 eq2 -&gt; MK_COMB(<a s=12>AP_TERM</a> <a href="#L37">ortm</a> <a href="#L38">eq1</a>,<a href="#L38">eq2</a>);;
+
+<k>let</k> <d s=15>MK_FORALL</d> =
+  <k>let</k> atm = <a s=16>mk_const</a>(<g>"!"</g>,[]) <k>in</k>
+  <k>fun</k> v th -&gt; <a s=12>AP_TERM</a> (<a s=17>inst</a> [<a s=18>type_of</a> <a href="#L42">v</a>,<a s=19>aty</a>] <a href="#L41">atm</a>) (<a s=20>ABS</a> <a href="#L42">v</a> <a href="#L42">th</a>);;
+
+<k>let</k> <d s=21>MK_EXISTS</d> =
+  <k>let</k> atm = <a s=16>mk_const</a>(<g>"?"</g>,[]) <k>in</k>
+  <k>fun</k> v th -&gt; <a s=12>AP_TERM</a> (<a s=17>inst</a> [<a s=18>type_of</a> <a href="#L46">v</a>,<a s=19>aty</a>] <a href="#L45">atm</a>) (<a s=20>ABS</a> <a href="#L46">v</a> <a href="#L46">th</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Eliminate the antecedent of a theorem using a conversion/proof rule.      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=22>MP_CONV</d> (cnv:conv) th =
+  <k>let</k> l,r = <a s=23>dest_imp</a>(<a s=24>concl</a> <a href="#L52">th</a>) <k>in</k>
+  <k>let</k> ath = <a href="#L52">cnv</a> <a href="#L53">l</a> <k>in</k>
+  <k>try</k> <a s=8>MP</a> <a href="#L52">th</a> (<a s=25>EQT_ELIM</a> <a href="#L54">ath</a>) <k>with</k> Failure _ -&gt; <a s=8>MP</a> <a href="#L52">th</a> <a href="#L54">ath</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Multiple beta-reduction (we use a slight variant below).                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <k>rec</k> <d s=26>BETAS_CONV</d> tm =
+  <k>match</k> <a href="#L61">tm</a> <k>with</k>
+    Comb(Abs(_,_),_) -&gt; <a s=27>BETA_CONV</a> <a href="#L61">tm</a>
+  | Comb(Comb(_,_),_) -&gt; (<a s=28>RATOR_CONV</a> <a s=26>BETAS_CONV</a> <a s=29>THENC</a> <a s=27>BETA_CONV</a>) <a href="#L61">tm</a>
+  | _ -&gt; failwith <g>"BETAS_CONV"</g>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Instantiators.                                                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> (<d s=30>instantiate</d> :instantiation-&gt;term-&gt;term) =
+  <k>let</k> betas n tm =
+    <k>let</k> args,lam = <a s=31>funpow</a> <a href="#L72">n</a> (<k>fun</k> (l,t) -&gt; (<a s=32>rand</a> <a href="#L73">t</a>)::<a href="#L73">l</a>,<a s=33>rator</a> <a href="#L73">t</a>) ([],<a href="#L72">tm</a>) <k>in</k>
+    <a s=7>rev_itlist</a> (<k>fun</k> a l -&gt; <k>let</k> v,b = <a s=34>dest_abs</a> <a href="#L74">l</a> <k>in</k> <a s=35>vsubst</a>[<a href="#L74">a</a>,<a href="#L74">v</a>] <a s=36>b</a>) <a href="#L73">args</a> lam <k>in</k>
+  <k>let</k> <k>rec</k> ho_betas bcs pat tm =
+    <k>if</k> <a s=37>is_var</a> <a href="#L75">pat</a> || <a s=38>is_const</a> <a href="#L75">pat</a> <k>then</k> <a s=39>fail</a>() <k>else</k>
+    <k>try</k> <k>let</k> bv,bod = <a s=34>dest_abs</a> <a href="#L75">tm</a> <k>in</k>
+        <a s=40>mk_abs</a>(<a href="#L77">bv</a>,<a href="#L75">ho_betas</a> <a href="#L75">bcs</a> (<a s=41>body</a> <a href="#L75">pat</a>) bod)
+    <k>with</k> Failure _ -&gt;
+        <k>let</k> hop,args = <a s=42>strip_comb</a> <a href="#L75">pat</a> <k>in</k>
+        <k>try</k> <k>let</k> n = <a s=43>rev_assoc</a> <a href="#L80">hop</a> <a href="#L75">bcs</a> <k>in</k>
+            <k>if</k> <a s=44>length</a> <a href="#L73">args</a> = <a href="#L81">n</a> <k>then</k> <a href="#L72">betas</a> <a href="#L81">n</a> <a href="#L75">tm</a> <k>else</k> <a s=39>fail</a>()
+        <k>with</k> Failure _ -&gt;
+            <k>let</k> lpat,rpat = <a s=45>dest_comb</a> <a href="#L75">pat</a> <k>in</k>
+            <k>let</k> ltm,rtm = <a s=45>dest_comb</a> <a href="#L75">tm</a> <k>in</k>
+            <k>try</k> <k>let</k> lth = <a href="#L75">ho_betas</a> <a href="#L75">bcs</a> <a href="#L84">lpat</a> <a href="#L85">ltm</a> <k>in</k>
+                <k>try</k> <k>let</k> rth = <a href="#L75">ho_betas</a> <a href="#L75">bcs</a> rpat rtm <k>in</k>
+                    <a s=46>mk_comb</a>(<a href="#L86">lth</a>,<a href="#L87">rth</a>)
+                <k>with</k> Failure _ -&gt;
+                    <a s=46>mk_comb</a>(<a href="#L86">lth</a>,rtm)
+            <k>with</k> Failure _ -&gt;
+                <k>let</k> rth = <a href="#L75">ho_betas</a> <a href="#L75">bcs</a> rpat rtm <k>in</k>
+                <a s=46>mk_comb</a>(<a href="#L85">ltm</a>,<a href="#L92">rth</a>) <k>in</k>
+  <k>fun</k> (bcs,tmin,tyin) tm -&gt;
+    <k>let</k> itm = <k>if</k> <a href="#L94">tyin</a> = [] <k>then</k> <a href="#L94">tm</a> <k>else</k> <a s=17>inst</a> <a href="#L94">tyin</a> <a href="#L94">tm</a> <k>in</k>
+    <k>if</k> <a href="#L94">tmin</a> = [] <k>then</k> <a href="#L95">itm</a> <k>else</k>
+    <k>let</k> ttm = <a s=35>vsubst</a> <a href="#L94">tmin</a> <a href="#L95">itm</a> <k>in</k>
+    <k>if</k> <a href="#L94">bcs</a> = [] <k>then</k> <a href="#L97">ttm</a> <k>else</k>
+    <k>try</k> <a href="#L75">ho_betas</a> <a href="#L94">bcs</a> <a href="#L95">itm</a> <a href="#L97">ttm</a> <k>with</k> Failure _ -&gt; <a href="#L97">ttm</a>;;
+
+<k>let</k> (<d s=47>INSTANTIATE</d> : instantiation-&gt;thm-&gt;thm) =
+  <k>let</k> <k>rec</k> BETAS_CONV n tm =
+    <k>if</k> <a href="#L102">n</a> = 1 <k>then</k> <a s=48>TRY_CONV</a> <a s=27>BETA_CONV</a> <a href="#L102">tm</a> <k>else</k>
+    (<a s=28>RATOR_CONV</a> (<a href="#L102">BETAS_CONV</a> (<a href="#L102">n</a>-1)) <a s=29>THENC</a>
+     <a s=48>TRY_CONV</a> <a s=27>BETA_CONV</a>) <a href="#L102">tm</a> <k>in</k>
+  <k>let</k> <k>rec</k> HO_BETAS bcs pat tm =
+    <k>if</k> <a s=37>is_var</a> <a href="#L106">pat</a> || <a s=38>is_const</a> <a href="#L106">pat</a> <k>then</k> <a s=39>fail</a>() <k>else</k>
+    <k>try</k> <k>let</k> bv,bod = <a s=34>dest_abs</a> <a href="#L106">tm</a> <k>in</k>
+        <a s=20>ABS</a> <a href="#L108">bv</a> (<a href="#L106">HO_BETAS</a> <a href="#L106">bcs</a> (<a s=41>body</a> <a href="#L106">pat</a>) bod)
+    <k>with</k> Failure _ -&gt;
+        <k>let</k> hop,args = <a s=42>strip_comb</a> <a href="#L106">pat</a> <k>in</k>
+        <k>try</k> <k>let</k> n = <a s=43>rev_assoc</a> <a href="#L111">hop</a> <a href="#L106">bcs</a> <k>in</k>
+            <k>if</k> <a s=44>length</a> args = <a href="#L112">n</a> <k>then</k> <a href="#L102">BETAS_CONV</a> <a href="#L112">n</a> <a href="#L106">tm</a> <k>else</k> <a s=39>fail</a>()
+        <k>with</k> Failure _ -&gt;
+            <k>let</k> lpat,rpat = <a s=45>dest_comb</a> <a href="#L106">pat</a> <k>in</k>
+            <k>let</k> ltm,rtm = <a s=45>dest_comb</a> <a href="#L106">tm</a> <k>in</k>
+            <k>try</k> <k>let</k> lth = <a href="#L106">HO_BETAS</a> <a href="#L106">bcs</a> <a href="#L115">lpat</a> <a href="#L116">ltm</a> <k>in</k>
+                <k>try</k> <k>let</k> rth = <a href="#L106">HO_BETAS</a> <a href="#L106">bcs</a> rpat rtm <k>in</k>
+                    MK_COMB(<a href="#L117">lth</a>,<a href="#L118">rth</a>)
+                <k>with</k> Failure _ -&gt;
+                    <a s=49>AP_THM</a> <a href="#L117">lth</a> rtm
+            <k>with</k> Failure _ -&gt;
+                <k>let</k> rth = <a href="#L106">HO_BETAS</a> <a href="#L106">bcs</a> rpat rtm <k>in</k>
+                <a s=12>AP_TERM</a> <a href="#L116">ltm</a> <a href="#L123">rth</a> <k>in</k>
+  <k>fun</k> (bcs,tmin,tyin) th -&gt;
+    <k>let</k> ith = <k>if</k> <a href="#L125">tyin</a> = [] <k>then</k> <a href="#L125">th</a> <k>else</k> <a s=50>INST_TYPE</a> <a href="#L125">tyin</a> <a href="#L125">th</a> <k>in</k>
+    <k>if</k> <a href="#L125">tmin</a> = [] <k>then</k> <a href="#L126">ith</a> <k>else</k>
+    <k>let</k> tth = <a s=51>INST</a> <a href="#L125">tmin</a> <a href="#L126">ith</a> <k>in</k>
+    <k>if</k> compare (<a s=52>hyp</a> <a href="#L128">tth</a>) (<a s=52>hyp</a> <a href="#L125">th</a>) = 0 <k>then</k>
+      <k>if</k> <a href="#L125">bcs</a> = [] <k>then</k> <a href="#L128">tth</a> <k>else</k>
+      <k>try</k> <k>let</k> eth = <a href="#L106">HO_BETAS</a> <a href="#L125">bcs</a> (<a s=24>concl</a> <a href="#L126">ith</a>) (<a s=24>concl</a> <a href="#L128">tth</a>) <k>in</k>
+          <a s=53>EQ_MP</a> <a href="#L131">eth</a> <a href="#L128">tth</a>
+      <k>with</k> Failure _ -&gt; <a href="#L128">tth</a>
+    <k>else</k> failwith <g>"INSTANTIATE: term or type var free in assumptions"</g>;;
+
+<k>let</k> (<d s=54>INSTANTIATE_ALL</d> : instantiation-&gt;thm-&gt;thm) =
+  <k>fun</k> ((_,tmin,tyin) <k>as</k> i) th -&gt;
+    <k>if</k> <a href="#L137">tmin</a> = [] &amp;&amp; <a href="#L137">tyin</a> = [] <k>then</k> <a href="#L137">th</a> <k>else</k>
+    <k>let</k> hyps = <a s=52>hyp</a> <a href="#L137">th</a> <k>in</k>
+    <k>if</k> <a href="#L139">hyps</a> = [] <k>then</k> <a s=47>INSTANTIATE</a> <a href="#L137">i</a> <a href="#L137">th</a> <k>else</k>
+    <k>let</k> tyrel,tyiirel =
+      <k>if</k> <a href="#L137">tyin</a> = [] <k>then</k> [],<a href="#L139">hyps</a> <k>else</k>
+      <k>let</k> tvs = <a s=3>itlist</a> (<a s=55>union</a> <a s=56>o</a> <a s=57>tyvars</a> <a s=56>o</a> snd) <a href="#L137">tyin</a> [] <k>in</k>
+      <a s=58>partition</a> (<k>fun</k> tm -&gt; <k>let</k> tvs' = <a s=59>type_vars_in_term</a> <a href="#L144">tm</a> <k>in</k>
+                           not(<a s=60>intersect</a> <a href="#L143">tvs</a> <a href="#L144">tvs'</a> = [])) <a href="#L139">hyps</a> <k>in</k>
+    <k>let</k> tmrel,tmirrel =
+      <k>if</k> <a href="#L137">tmin</a> = [] <k>then</k> [],tyiirel <k>else</k>
+      <k>let</k> vs = <a s=3>itlist</a> (<a s=55>union</a> <a s=56>o</a> <a s=61>frees</a> <a s=56>o</a> snd) <a href="#L137">tmin</a> [] <k>in</k>
+      <a s=58>partition</a> (<k>fun</k> tm -&gt; <k>let</k> vs' = <a s=61>frees</a> <a href="#L149">tm</a> <k>in</k>
+                           not (<a s=60>intersect</a> <a href="#L148">vs</a> <a href="#L149">vs'</a> = [])) tyiirel <k>in</k>
+    <k>let</k> rhyps = <a s=55>union</a> <a href="#L141">tyrel</a> <a href="#L146">tmrel</a> <k>in</k>
+    <k>let</k> th1 = <a s=7>rev_itlist</a> <a s=62>DISCH</a> <a href="#L151">rhyps</a> <a href="#L137">th</a> <k>in</k>
+    <k>let</k> th2 = <a s=47>INSTANTIATE</a> <a href="#L137">i</a> <a href="#L152">th1</a> <k>in</k>
+    <a s=31>funpow</a> (<a s=44>length</a> <a href="#L151">rhyps</a>) <a s=63>UNDISCH</a> <a href="#L153">th2</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Higher order matching of terms.                                           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Note: in the event of spillover patterns, this may return false results;  *)</c>
+<c>(* but there's usually an implicit check outside that the match worked       *)</c>
+<c>(* anyway. A test could be put in (see if any "env" variables are left in    *)</c>
+<c>(* the term after abstracting out the pattern instances) but it'd be slower. *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> (<d s=64>term_match</d>:term list -&gt; term -&gt; term -&gt; instantiation) =
+  <k>let</k> safe_inserta ((y,x) <k>as</k> n) l =
+    <k>try</k> <k>let</k> z = <a s=43>rev_assoc</a> <a href="#L166">x</a> <a href="#L166">l</a> <k>in</k>
+        <k>if</k> <a s=65>aconv</a> <a href="#L166">y</a> <a href="#L167">z</a> <k>then</k> <a href="#L166">l</a> <k>else</k> failwith <g>"safe_inserta"</g>
+    <k>with</k> Failure <g>"find"</g> -&gt; <a href="#L166">n</a>::<a href="#L166">l</a> <k>in</k>
+
+  <k>let</k> safe_insert ((y,x) <k>as</k> n) l =
+    <k>try</k> <k>let</k> z = <a s=43>rev_assoc</a> <a href="#L171">x</a> <a href="#L171">l</a> <k>in</k>
+        <k>if</k> compare <a href="#L171">y</a> <a href="#L172">z</a> = 0 <k>then</k> <a href="#L171">l</a> <k>else</k> failwith <g>"safe_insert"</g>
+    <k>with</k> Failure <g>"find"</g> -&gt; <a href="#L171">n</a>::<a href="#L171">l</a> <k>in</k>
+
+  <c>(* The pairs of dummy variables record the matchings of types; the empty   *)</c>
+  <c>(* name, which no pattern variable has, keeps them apart from the others.  *)</c>
+  <k>let</k> mk_dummy ty = <a s=66>mk_var</a>(<g>""</g>,<a href="#L178">ty</a>) <k>in</k>
+
+  <k>let</k> <k>rec</k> term_pmatch lconsts env vtm ctm ((insts,homs) <k>as</k> sofar) =
+    <k>match</k> (<a href="#L180">vtm</a>,<a href="#L180">ctm</a>) <k>with</k>
+      Var(_,_),_ -&gt;
+       (<k>try</k> <k>let</k> ctm' = <a s=43>rev_assoc</a> <a href="#L180">vtm</a> <a href="#L180">env</a> <k>in</k>
+            <k>if</k> compare <a href="#L183">ctm'</a> <a href="#L180">ctm</a> = 0 <k>then</k> <a href="#L180">sofar</a>
+            <k>else</k> failwith <g>"term_pmatch"</g>
+        <k>with</k> Failure <g>"find"</g> -&gt;
+            <k>if</k> <a s=67>mem</a> <a href="#L180">vtm</a> <a href="#L180">lconsts</a> <k>then</k>
+              <k>if</k> compare <a href="#L180">ctm</a> <a href="#L180">vtm</a> = 0 <k>then</k> <a href="#L180">sofar</a>
+              <k>else</k> failwith <g>"term_pmatch: can't instantiate local constant"</g>
+            <k>else</k> <a href="#L166">safe_inserta</a> (<a href="#L180">ctm</a>,<a href="#L180">vtm</a>) <a href="#L180">insts</a>,<a href="#L180">homs</a>)
+    | Const(vname,vty),Const(cname,cty) -&gt;
+        <k>if</k> compare <a href="#L191">vname</a> <a href="#L191">cname</a> = 0 <k>then</k>
+          <k>if</k> compare <a href="#L191">vty</a> <a href="#L191">cty</a> = 0 <k>then</k> <a href="#L180">sofar</a>
+          <k>else</k> <a href="#L171">safe_insert</a> (<a href="#L178">mk_dummy</a> <a href="#L191">cty</a>,<a href="#L178">mk_dummy</a> <a href="#L191">vty</a>) <a href="#L180">insts</a>,<a href="#L180">homs</a>
+        <k>else</k> failwith <g>"term_pmatch"</g>
+    | Abs(vv,vbod),Abs(cv,cbod) -&gt;
+        <k>let</k> sofar' = <a href="#L171">safe_insert</a>
+          (<a href="#L178">mk_dummy</a>(snd(<a s=68>dest_var</a> <a href="#L196">cv</a>)),<a href="#L178">mk_dummy</a>(snd(<a s=68>dest_var</a> <a href="#L196">vv</a>))) <a href="#L180">insts</a>,<a href="#L180">homs</a> <k>in</k>
+        <a href="#L180">term_pmatch</a> <a href="#L180">lconsts</a> ((<a href="#L196">cv</a>,<a href="#L196">vv</a>)::<a href="#L180">env</a>) <a href="#L196">vbod</a> <a href="#L196">cbod</a> <a href="#L197">sofar'</a>
+    | _ -&gt;
+      <k>let</k> vhop = <a s=69>repeat</a> <a s=33>rator</a> <a href="#L180">vtm</a> <k>in</k>
+      <k>if</k> <a s=37>is_var</a> <a href="#L201">vhop</a> &amp;&amp; not (<a s=67>mem</a> <a href="#L201">vhop</a> <a href="#L180">lconsts</a>) &amp;&amp;
+                       not (<a s=70>can</a> (<a s=43>rev_assoc</a> <a href="#L201">vhop</a>) <a href="#L180">env</a>) <k>then</k>
+        <k>let</k> vty = <a s=18>type_of</a> <a href="#L180">vtm</a> <k>and</k> cty = <a s=18>type_of</a> <a href="#L180">ctm</a> <k>in</k>
+        <k>let</k> insts' =
+          <k>if</k> compare <a href="#L204">vty</a> <a href="#L204">cty</a> = 0 <k>then</k> <a href="#L180">insts</a>
+          <k>else</k> <a href="#L171">safe_insert</a> (<a href="#L178">mk_dummy</a> <a href="#L204">cty</a>,<a href="#L178">mk_dummy</a> <a href="#L204">vty</a>) <a href="#L180">insts</a> <k>in</k>
+        (<a href="#L205">insts'</a>,(<a href="#L180">env</a>,<a href="#L180">ctm</a>,<a href="#L180">vtm</a>)::<a href="#L180">homs</a>)
+      <k>else</k>
+        <k>let</k> lv,rv = <a s=45>dest_comb</a> <a href="#L180">vtm</a>
+        <k>and</k> lc,rc = <a s=45>dest_comb</a> <a href="#L180">ctm</a> <k>in</k>
+        <k>let</k> sofar' = <a href="#L180">term_pmatch</a> <a href="#L180">lconsts</a> <a href="#L180">env</a> <a href="#L210">lv</a> <a href="#L211">lc</a> <a href="#L180">sofar</a> <k>in</k>
+        <a href="#L180">term_pmatch</a> <a href="#L180">lconsts</a> <a href="#L180">env</a> rv rc <a href="#L212">sofar'</a> <k>in</k>
+
+  <k>let</k> get_type_insts insts =
+    <a s=3>itlist</a> (<k>fun</k> (t,x) -&gt; <a s=71>type_match</a> (snd(<a s=68>dest_var</a> <a href="#L216">x</a>)) (<a s=18>type_of</a> <a href="#L216">t</a>)) <a href="#L215">insts</a> <k>in</k>
+
+  <k>let</k> separate_insts insts =
+      <k>let</k> realinsts,patterns = <a s=58>partition</a> (<a s=37>is_var</a> <a s=56>o</a> snd) <a href="#L218">insts</a> <k>in</k>
+      <k>let</k> betacounts =
+        <k>if</k> patterns = [] <k>then</k> [] <k>else</k>
+        <a s=3>itlist</a>
+          (<k>fun</k> (_,p) sof -&gt;
+            <k>let</k> hop,args = <a s=42>strip_comb</a> <a href="#L223">p</a> <k>in</k>
+            <k>try</k> <a href="#L171">safe_insert</a> (<a s=44>length</a> args,<a href="#L224">hop</a>) <a href="#L223">sof</a> <k>with</k> Failure _ -&gt;
+            (<a s=72>warn</a> <k>true</k> <g>"Inconsistent patterning in higher order match"</g>; <a href="#L223">sof</a>))
+          patterns [] <k>in</k>
+      <k>let</k> tyins = <a href="#L215">get_type_insts</a> <a href="#L219">realinsts</a> [] <k>in</k>
+      <a href="#L220">betacounts</a>,
+      <a s=73>mapfilter</a> (<k>fun</k> (t,x) -&gt;
+        <k>let</k> x' = <k>let</k> xn,xty = <a s=68>dest_var</a> <a href="#L230">x</a> <k>in</k>
+                 <a s=66>mk_var</a>(<a href="#L231">xn</a>,<a s=74>type_subst</a> <a href="#L228">tyins</a> xty) <k>in</k>
+        <k>if</k> compare <a href="#L230">t</a> <a href="#L231">x'</a> = 0 <k>then</k> <a s=39>fail</a>() <k>else</k> (<a href="#L230">t</a>,<a href="#L231">x'</a>)) <a href="#L219">realinsts</a>,
+      <a href="#L228">tyins</a> <k>in</k>
+
+  <k>let</k> <k>rec</k> term_homatch lconsts tyins (insts,homs) =
+    <k>if</k> <a href="#L236">homs</a> = [] <k>then</k> <a href="#L236">insts</a> <k>else</k>
+    <k>let</k> (env,ctm,vtm) = <a s=75>hd</a> <a href="#L236">homs</a> <k>in</k>
+    <k>if</k> <a s=37>is_var</a> <a href="#L238">vtm</a> <k>then</k>
+      <k>if</k> compare <a href="#L238">ctm</a> <a href="#L238">vtm</a> = 0
+       <k>then</k> <a href="#L236">term_homatch</a> <a href="#L236">lconsts</a> <a href="#L236">tyins</a> (<a href="#L236">insts</a>,<a s=76>tl</a> <a href="#L236">homs</a>) <k>else</k>
+      <k>let</k> newtyins = <a href="#L171">safe_insert</a> (<a s=18>type_of</a> <a href="#L238">ctm</a>,snd(<a s=68>dest_var</a> <a href="#L238">vtm</a>)) <a href="#L236">tyins</a>
+      <k>and</k> newinsts = (<a href="#L238">ctm</a>,<a href="#L238">vtm</a>)::<a href="#L236">insts</a> <k>in</k>
+      <a href="#L236">term_homatch</a> <a href="#L236">lconsts</a> <a href="#L242">newtyins</a> (<a href="#L243">newinsts</a>,<a s=76>tl</a> <a href="#L236">homs</a>) <k>else</k>
+    <k>let</k> vhop,vargs = <a s=42>strip_comb</a> <a href="#L238">vtm</a> <k>in</k>
+    <k>let</k> afvs = <a s=77>freesl</a> vargs <k>in</k>
+    <k>let</k> inst_fn = <a s=17>inst</a> <a href="#L236">tyins</a> <k>in</k>
+    <k>try</k> <k>let</k> tmins = <a s=78>map</a>
+          (<k>fun</k> a -&gt; (<k>try</k> <a s=43>rev_assoc</a> <a href="#L249">a</a> <a href="#L238">env</a> <k>with</k> Failure _ -&gt; <k>try</k>
+                         <a s=43>rev_assoc</a> <a href="#L249">a</a> <a href="#L236">insts</a> <k>with</k> Failure _ -&gt;
+                         <k>if</k> <a s=67>mem</a> <a href="#L249">a</a> <a href="#L236">lconsts</a> <k>then</k> <a href="#L249">a</a> <k>else</k> <a s=39>fail</a>()),
+                    <a href="#L247">inst_fn</a> <a href="#L249">a</a>) <a href="#L246">afvs</a> <k>in</k>
+        <k>let</k> pats0 = <a s=78>map</a> <a href="#L247">inst_fn</a> vargs <k>in</k>
+        <k>let</k> pats = <a s=78>map</a> (<a s=35>vsubst</a> <a href="#L248">tmins</a>) <a href="#L253">pats0</a> <k>in</k>
+        <k>let</k> vhop' = <a href="#L247">inst_fn</a> <a href="#L245">vhop</a> <k>in</k>
+        <k>let</k> ni =
+          <k>let</k> chop,cargs = <a s=42>strip_comb</a> <a href="#L238">ctm</a> <k>in</k>
+          <k>if</k> compare cargs <a href="#L254">pats</a> = 0 <k>then</k>
+            <k>if</k> compare <a href="#L257">chop</a> <a href="#L245">vhop</a> = 0
+            <k>then</k> <a href="#L236">insts</a> <k>else</k> <a href="#L166">safe_inserta</a> (<a href="#L257">chop</a>,<a href="#L245">vhop</a>) <a href="#L236">insts</a> <k>else</k>
+          <k>let</k> ginsts =
+            <k>if</k> <a s=79>forall</a> <a s=37>is_var</a> <a href="#L254">pats</a> <k>then</k> <a s=78>map</a> (<k>fun</k> p -&gt; <a href="#L262">p</a>,<a href="#L262">p</a>) <a href="#L254">pats</a> <k>else</k>
+            <k>let</k> <k>rec</k> mk n ps =
+              <k>match</k> <a href="#L263">ps</a> <k>with</k>
+                [] -&gt; []
+              | p::ops -&gt; <k>if</k> <a s=37>is_var</a> <a href="#L266">p</a> <k>then</k> (<a href="#L266">p</a>,<a href="#L266">p</a>)::<a href="#L263">mk</a> <a href="#L263">n</a> <a href="#L266">ops</a>
+                          <k>else</k> (<a s=80>mk_genvar</a>(<a href="#L263">n</a>,<a s=18>type_of</a> <a href="#L266">p</a>),<a href="#L266">p</a>)::<a href="#L263">mk</a> (<a href="#L263">n</a> + 1) <a href="#L266">ops</a> <k>in</k>
+            <a href="#L263">mk</a> (<a s=81>genvar_index</a> (<a href="#L238">ctm</a>::<a href="#L254">pats</a>)) <a href="#L254">pats</a> <k>in</k>
+          <k>let</k> ctm' = <a s=82>subst</a> <a href="#L261">ginsts</a> <a href="#L238">ctm</a>
+          <k>and</k> gvs = <a s=78>map</a> fst <a href="#L261">ginsts</a> <k>in</k>
+          <k>let</k> abstm = <a s=83>list_mk_abs</a>(<a href="#L270">gvs</a>,<a href="#L269">ctm'</a>) <k>in</k>
+          <k>let</k> vinsts = <a href="#L166">safe_inserta</a> (<a href="#L271">abstm</a>,<a href="#L245">vhop</a>) <a href="#L236">insts</a> <k>in</k>
+          <k>let</k> icpair = <a href="#L269">ctm'</a>,<a s=84>list_mk_comb</a>(<a href="#L255">vhop'</a>,<a href="#L270">gvs</a>) <k>in</k>
+          <a href="#L273">icpair</a>::<a href="#L272">vinsts</a> <k>in</k>
+        <a href="#L236">term_homatch</a> <a href="#L236">lconsts</a> <a href="#L236">tyins</a> (<a href="#L256">ni</a>,<a s=76>tl</a> <a href="#L236">homs</a>)
+    <k>with</k> Failure _ -&gt;
+        <k>let</k> lc,rc = <a s=45>dest_comb</a> <a href="#L238">ctm</a>
+        <k>and</k> lv,rv = <a s=45>dest_comb</a> <a href="#L238">vtm</a> <k>in</k>
+        <k>let</k> pinsts_homs' =
+          <a href="#L180">term_pmatch</a> <a href="#L236">lconsts</a> <a href="#L238">env</a> rv rc (<a href="#L236">insts</a>,(<a href="#L238">env</a>,<a href="#L277">lc</a>,<a href="#L278">lv</a>)::(<a s=76>tl</a> <a href="#L236">homs</a>)) <k>in</k>
+        <k>let</k> tyins' = <a href="#L215">get_type_insts</a> (fst <a href="#L279">pinsts_homs'</a>) [] <k>in</k>
+        <a href="#L236">term_homatch</a> <a href="#L236">lconsts</a> <a href="#L281">tyins'</a> <a href="#L279">pinsts_homs'</a> <k>in</k>
+
+  <k>fun</k> lconsts vtm ctm -&gt;
+    <k>let</k> pinsts_homs = <a href="#L180">term_pmatch</a> <a href="#L284">lconsts</a> [] <a href="#L284">vtm</a> <a href="#L284">ctm</a> ([],[]) <k>in</k>
+    <k>let</k> tyins = <a href="#L215">get_type_insts</a> (fst <a href="#L285">pinsts_homs</a>) [] <k>in</k>
+    <k>let</k> insts = <a href="#L236">term_homatch</a> <a href="#L284">lconsts</a> <a href="#L286">tyins</a> <a href="#L285">pinsts_homs</a> <k>in</k>
+    <a href="#L218">separate_insts</a> <a href="#L287">insts</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* First order unification of terms of the same type.                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> (<d s=85>term_unify</d>:term list -&gt; term -&gt; term -&gt; instantiation) =
+  <k>let</k> augment1 sofar (s,x) =
+    <k>let</k> s' = <a s=82>subst</a> <a href="#L295">sofar</a> <a href="#L295">s</a> <k>in</k>
+    <k>if</k> <a s=86>vfree_in</a> <a href="#L295">x</a> <a href="#L296">s'</a> &amp;&amp; not (<a href="#L295">s</a> = <a href="#L295">x</a>) <k>then</k> failwith <g>"term_unify: augment1"</g>
+    <k>else</k> (<a href="#L296">s'</a>,<a href="#L295">x</a>) <k>in</k>
+  <k>let</k> raw_augment_insts p insts =
+    <a href="#L299">p</a>::(<a s=78>map</a> (<a href="#L295">augment1</a> [<a href="#L299">p</a>]) <a href="#L299">insts</a>) <k>in</k>
+  <k>let</k> augment_insts(t,v) insts =
+    <k>let</k> t' = <a s=35>vsubst</a> <a href="#L301">insts</a> <a href="#L301">t</a> <k>in</k>
+    <k>if</k> <a href="#L302">t'</a> = <a href="#L301">v</a> <k>then</k> <a href="#L301">insts</a>
+    <k>else</k> <k>if</k> <a s=86>vfree_in</a> <a href="#L301">v</a> <a href="#L302">t'</a> <k>then</k> failwith <g>"augment_insts"</g>
+    <k>else</k> <a href="#L299">raw_augment_insts</a> (<a href="#L302">t'</a>,<a href="#L301">v</a>) <a href="#L301">insts</a> <k>in</k>
+  <k>let</k> <k>rec</k> unify vars tm1 tm2 sofar =
+    <k>if</k> <a href="#L306">tm1</a> = <a href="#L306">tm2</a> <k>then</k> <a href="#L306">sofar</a>
+    <k>else</k> <k>if</k> <a s=37>is_var</a> <a href="#L306">tm1</a> &amp;&amp; <a s=67>mem</a> <a href="#L306">tm1</a> <a href="#L306">vars</a> <k>then</k>
+      <k>try</k> <k>let</k> tm1' = <a s=43>rev_assoc</a> <a href="#L306">tm1</a> <a href="#L306">sofar</a> <k>in</k>
+          <a href="#L306">unify</a> <a href="#L306">vars</a> <a href="#L309">tm1'</a> <a href="#L306">tm2</a> <a href="#L306">sofar</a>
+      <k>with</k> Failure <g>"find"</g> -&gt;
+          <a href="#L301">augment_insts</a> (<a href="#L306">tm2</a>,<a href="#L306">tm1</a>) <a href="#L306">sofar</a>
+    <k>else</k> <k>if</k> <a s=37>is_var</a> <a href="#L306">tm2</a> &amp;&amp; <a s=67>mem</a> <a href="#L306">tm2</a> <a href="#L306">vars</a> <k>then</k>
+       <k>try</k> <k>let</k> tm2' = <a s=43>rev_assoc</a> <a href="#L306">tm2</a> <a href="#L306">sofar</a> <k>in</k>
+          <a href="#L306">unify</a> <a href="#L306">vars</a> <a href="#L306">tm1</a> <a href="#L314">tm2'</a> <a href="#L306">sofar</a>
+      <k>with</k> Failure <g>"find"</g> -&gt;
+          <a href="#L301">augment_insts</a> (<a href="#L306">tm1</a>,<a href="#L306">tm2</a>) <a href="#L306">sofar</a>
+    <k>else</k> <k>if</k> <a s=87>is_abs</a> <a href="#L306">tm1</a> <k>then</k>
+      <k>let</k> tm1' = <a s=41>body</a> <a href="#L306">tm1</a>
+      <k>and</k> tm2' = <a s=82>subst</a> [<a s=88>bndvar</a> <a href="#L306">tm1</a>,<a s=88>bndvar</a> <a href="#L306">tm2</a>] (<a s=41>body</a> <a href="#L306">tm2</a>) <k>in</k>
+      <a href="#L306">unify</a> <a href="#L306">vars</a> <a href="#L319">tm1'</a> <a href="#L320">tm2'</a> <a href="#L306">sofar</a>
+    <k>else</k>
+      <k>let</k> l1,r1 = <a s=45>dest_comb</a> <a href="#L306">tm1</a>
+      <k>and</k> l2,r2 = <a s=45>dest_comb</a> <a href="#L306">tm2</a> <k>in</k>
+      <a href="#L306">unify</a> <a href="#L306">vars</a> <a href="#L323">l1</a> <a href="#L324">l2</a> (<a href="#L306">unify</a> <a href="#L306">vars</a> r1 r2 <a href="#L306">sofar</a>) <k>in</k>
+  <k>fun</k> vars tm1 tm2 -&gt; [],<a href="#L306">unify</a> <a href="#L326">vars</a> <a href="#L326">tm1</a> <a href="#L326">tm2</a> [],[];;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Unification of types.                                                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=89>type_unify</d> : hol_type -&gt; hol_type -&gt; (hol_type * hol_type) list
+                 -&gt; (hol_type * hol_type) list =
+  <k>let</k> augment1 sofar (s,x) =
+    <k>let</k> s' = <a s=74>type_subst</a> <a href="#L334">sofar</a> <a href="#L334">s</a> <k>in</k>
+    <k>if</k> <a s=90>occurs_in</a> <a href="#L334">x</a> <a href="#L335">s'</a> &amp;&amp; not (<a href="#L334">s</a> = <a href="#L334">x</a>) <k>then</k> failwith <g>"type_unify: augment1"</g>
+    <k>else</k> (<a href="#L335">s'</a>,<a href="#L334">x</a>) <k>in</k>
+  <k>let</k> raw_augment_insts p insts =
+    <a href="#L338">p</a>::(<a s=78>map</a> (<a href="#L334">augment1</a> [<a href="#L338">p</a>]) <a href="#L338">insts</a>) <k>in</k>
+  <k>let</k> augment_insts(ty,v) insts =
+    <k>let</k> ty' = <a s=74>type_subst</a> <a href="#L340">insts</a> <a href="#L340">ty</a> <k>in</k>
+    <k>if</k> <a href="#L341">ty'</a> = <a href="#L340">v</a> <k>then</k> <a href="#L340">insts</a>
+    <k>else</k> <k>if</k> <a s=90>occurs_in</a> <a href="#L340">v</a> <a href="#L341">ty'</a> <k>then</k> failwith <g>"type_unify: augment_insts"</g>
+    <k>else</k> <a href="#L338">raw_augment_insts</a> (<a href="#L341">ty'</a>,<a href="#L340">v</a>) <a href="#L340">insts</a> <k>in</k>
+  <k>let</k> <k>rec</k> unify ty1 ty2 sofar =
+    <k>if</k> <a href="#L345">ty1</a> = <a href="#L345">ty2</a> <k>then</k> <a href="#L345">sofar</a>
+    <k>else</k> <k>if</k> <a s=91>is_vartype</a> <a href="#L345">ty1</a> <k>then</k>
+      <k>try</k> <k>let</k> ty1' = <a s=43>rev_assoc</a> <a href="#L345">ty1</a> <a href="#L345">sofar</a> <k>in</k>
+          <a href="#L345">unify</a> <a href="#L348">ty1'</a> <a href="#L345">ty2</a> <a href="#L345">sofar</a>
+      <k>with</k> Failure <g>"find"</g> -&gt;
+          <a href="#L340">augment_insts</a> (<a href="#L345">ty2</a>,<a href="#L345">ty1</a>) <a href="#L345">sofar</a>
+    <k>else</k> <k>if</k> <a s=91>is_vartype</a> <a href="#L345">ty2</a> <k>then</k>
+       <k>try</k> <k>let</k> ty2' = <a s=43>rev_assoc</a> <a href="#L345">ty2</a> <a href="#L345">sofar</a> <k>in</k>
+          <a href="#L345">unify</a> <a href="#L345">ty1</a> <a href="#L353">ty2'</a> <a href="#L345">sofar</a>
+      <k>with</k> Failure <g>"find"</g> -&gt;
+          <a href="#L340">augment_insts</a> (<a href="#L345">ty1</a>,<a href="#L345">ty2</a>) <a href="#L345">sofar</a>
+    <k>else</k>
+      <k>let</k> l1,r1 = <a s=92>dest_type</a> <a href="#L345">ty1</a>
+      <k>and</k> l2,r2 = <a s=92>dest_type</a> <a href="#L345">ty2</a> <k>in</k>
+      <k>if</k> <a href="#L358">l1</a> = <a href="#L359">l2</a> <k>then</k> <a s=93>itlist2</a> <a href="#L345">unify</a> r1 r2 <a href="#L345">sofar</a>
+      <k>else</k> failwith <g>"unify_type"</g> <k>in</k>
+  <a href="#L345">unify</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Unification of terms and their types together.                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=94>term_type_unify</d> : term -&gt; term -&gt; instantiation -&gt; instantiation =
+  <k>let</k> augment_tyinsts (s, t) tyinsts =
+    <k>let</k> sty = <a s=18>type_of</a> (<a s=17>inst</a> <a href="#L369">tyinsts</a> <a href="#L369">s</a>)
+    <k>and</k> tty = <a s=18>type_of</a> (<a s=17>inst</a> <a href="#L369">tyinsts</a> <a href="#L369">t</a>) <k>in</k>
+    <k>let</k> tyinsts' = <a s=89>type_unify</a> <a href="#L370">sty</a> <a href="#L371">tty</a> [] <k>in</k>
+    <a href="#L372">tyinsts'</a> @ <a s=78>map</a> (<k>fun</k> (ty, v) -&gt; <a s=74>type_subst</a> <a href="#L372">tyinsts'</a> <a href="#L373">ty</a>, <a href="#L373">v</a>) <a href="#L369">tyinsts</a> <k>in</k>
+  <k>let</k> augment1 sofar (s,x) =
+    <k>let</k> s' = <a s=82>subst</a> <a href="#L374">sofar</a> <a href="#L374">s</a> <k>in</k>
+    <k>if</k> <a s=86>vfree_in</a> <a href="#L374">x</a> <a href="#L375">s'</a> &amp;&amp; not (<a href="#L374">s</a> = <a href="#L374">x</a>) <k>then</k> failwith <g>"term_unify: augment1"</g>
+    <k>else</k> (<a href="#L375">s'</a>,<a href="#L374">x</a>) <k>in</k>
+  <k>let</k> raw_augment_insts p (tminsts, tyinsts) =
+    <a href="#L378">p</a>::(<a s=78>map</a> (<a href="#L374">augment1</a> [<a href="#L378">p</a>]) <a href="#L378">tminsts</a>), <a href="#L378">tyinsts</a> <k>in</k>
+  <k>let</k> augment_insts(t,v) (tminsts, tyinsts) =
+    <k>let</k> tminsts' = <a s=78>map</a> (<k>fun</k> (t, v) -&gt; <a s=17>inst</a> <a href="#L380">tyinsts</a> <a href="#L381">t</a>, <a s=17>inst</a> <a href="#L380">tyinsts</a> <a href="#L381">v</a>) <a href="#L380">tminsts</a> <k>in</k>
+    <k>let</k> t' = <a s=17>inst</a> <a href="#L380">tyinsts</a> (<a s=35>vsubst</a> <a href="#L381">tminsts'</a> <a href="#L380">t</a>) <k>in</k>
+    <k>let</k> v' = <a s=17>inst</a> <a href="#L380">tyinsts</a> <a href="#L380">v</a> <k>in</k>
+    <k>let</k> sofar' = (<a href="#L381">tminsts'</a>, <a href="#L380">tyinsts</a>) <k>in</k>
+    <k>if</k> <a href="#L382">t'</a> = <a href="#L383">v'</a> <k>then</k> <a href="#L384">sofar'</a>
+    <k>else</k> <k>if</k> <a s=86>vfree_in</a> <a href="#L383">v'</a> <a href="#L382">t'</a> <k>then</k> failwith <g>"term_unify: augment_insts"</g>
+    <k>else</k> <a href="#L378">raw_augment_insts</a> (<a href="#L382">t'</a>,<a href="#L383">v'</a>) <a href="#L384">sofar'</a> <k>in</k>
+  <k>let</k> <k>rec</k> unify tm1 tm2 (tminsts, tyinsts <k>as</k> sofar) =
+    <k>if</k> <a href="#L388">tm1</a> = <a href="#L388">tm2</a> <k>then</k> <a href="#L388">sofar</a>
+    <k>else</k> <k>if</k> <a s=37>is_var</a> <a href="#L388">tm1</a> <k>then</k>
+      <k>try</k> <k>let</k> tm1' = <a s=43>rev_assoc</a> <a href="#L388">tm1</a> <a href="#L388">tminsts</a> <k>in</k>
+          <a href="#L388">unify</a> <a href="#L391">tm1'</a> <a href="#L388">tm2</a> <a href="#L388">sofar</a>
+      <k>with</k> Failure <g>"find"</g> -&gt;
+          <a href="#L380">augment_insts</a> (<a href="#L388">tm2</a>,<a href="#L388">tm1</a>) (<a href="#L388">tminsts</a>, <a href="#L369">augment_tyinsts</a> (<a href="#L388">tm1</a>, <a href="#L388">tm2</a>) <a href="#L388">tyinsts</a>)
+    <k>else</k> <k>if</k> <a s=37>is_var</a> <a href="#L388">tm2</a> <k>then</k>
+       <k>try</k> <k>let</k> tm2' = <a s=43>rev_assoc</a> <a href="#L388">tm2</a> <a href="#L388">tminsts</a> <k>in</k>
+          <a href="#L388">unify</a> <a href="#L388">tm1</a> <a href="#L396">tm2'</a> <a href="#L388">sofar</a>
+      <k>with</k> Failure <g>"find"</g> -&gt;
+          <a href="#L380">augment_insts</a> (<a href="#L388">tm1</a>,<a href="#L388">tm2</a>) (<a href="#L388">tminsts</a>, <a href="#L369">augment_tyinsts</a> (<a href="#L388">tm1</a>, <a href="#L388">tm2</a>) <a href="#L388">tyinsts</a>)
+    <k>else</k> <k>if</k> <a s=87>is_abs</a> <a href="#L388">tm1</a> <k>then</k>
+      <k>let</k> tm1' = <a s=41>body</a> <a href="#L388">tm1</a>
+      <k>and</k> tm2' = <a s=82>subst</a> [<a s=88>bndvar</a> <a href="#L388">tm1</a>,<a s=88>bndvar</a> <a href="#L388">tm2</a>] (<a s=41>body</a> <a href="#L388">tm2</a>) <k>in</k>
+      <a href="#L388">unify</a> <a href="#L401">tm1'</a> <a href="#L402">tm2'</a> <a href="#L388">sofar</a>
+    <k>else</k> <k>if</k> <a s=38>is_const</a> <a href="#L388">tm1</a> <k>then</k>
+      <k>if</k> <a s=95>name_of</a> <a href="#L388">tm1</a> &lt;&gt; <a s=95>name_of</a> <a href="#L388">tm2</a> <k>then</k> failwith <g>"term_unify"</g>
+      <k>else</k> <a href="#L388">tminsts</a>, <a href="#L369">augment_tyinsts</a> (<a href="#L388">tm1</a>, <a href="#L388">tm2</a>) <a href="#L388">tyinsts</a>
+    <k>else</k>
+      <k>let</k> l1,r1 = <a s=45>dest_comb</a> <a href="#L388">tm1</a>
+      <k>and</k> l2,r2 = <a s=45>dest_comb</a> <a href="#L388">tm2</a> <k>in</k>
+      <a href="#L388">unify</a> <a href="#L408">l1</a> <a href="#L409">l2</a> (<a href="#L388">unify</a> r1 r2 <a href="#L388">sofar</a>) <k>in</k>
+  <k>fun</k> tm1 tm2 (it, tminsts, tyinsts) -&gt;
+    <k>let</k> tminsts', tyinsts' = <a href="#L388">unify</a> <a href="#L411">tm1</a> <a href="#L411">tm2</a> (<a href="#L411">tminsts</a>, <a href="#L411">tyinsts</a>) <k>in</k>
+    <a href="#L411">it</a>,<a href="#L412">tminsts'</a>,<a href="#L372">tyinsts'</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Modify bound variable names at depth. (Not very efficient...)             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=96>deep_alpha</d> =
+  <k>let</k> tryalpha v tm =
+    <k>try</k> <a s=97>alpha</a> <a href="#L420">v</a> <a href="#L420">tm</a>
+    <k>with</k> Failure _ -&gt; <k>try</k>
+        <k>let</k> v' = <a s=98>variant</a> (<a s=61>frees</a> <a href="#L420">tm</a>) <a href="#L420">v</a> <k>in</k>
+        <a s=97>alpha</a> <a href="#L423">v'</a> <a href="#L420">tm</a>
+    <k>with</k> Failure _ -&gt; <a href="#L420">tm</a> <k>in</k>
+  <k>let</k> <k>rec</k> deep_alpha env tm =
+    <k>if</k> <a href="#L426">env</a> = [] <k>then</k> <a href="#L426">tm</a> <k>else</k>
+    <k>try</k> <k>let</k> v,bod = <a s=34>dest_abs</a> <a href="#L426">tm</a> <k>in</k>
+        <k>let</k> vn,vty = <a s=68>dest_var</a> <a href="#L428">v</a> <k>in</k>
+        <k>try</k> <k>let</k> (vn',_),newenv = <a s=99>remove</a> (<k>fun</k> (_,x) -&gt; <a href="#L430">x</a> = <a href="#L429">vn</a>) <a href="#L426">env</a> <k>in</k>
+            <k>let</k> v' = <a s=66>mk_var</a>(<a href="#L430">vn'</a>,vty) <k>in</k>
+            <k>let</k> tm' = <a href="#L420">tryalpha</a> <a href="#L431">v'</a> <a href="#L426">tm</a> <k>in</k>
+            <k>let</k> iv,ib = <a s=34>dest_abs</a> <a href="#L432">tm'</a> <k>in</k>
+            <a s=40>mk_abs</a>(<a href="#L433">iv</a>,<a href="#L426">deep_alpha</a> <a href="#L430">newenv</a> ib)
+        <k>with</k> Failure _ -&gt; <a s=40>mk_abs</a>(<a href="#L428">v</a>,<a href="#L426">deep_alpha</a> <a href="#L426">env</a> bod)
+    <k>with</k> Failure _ -&gt; <k>try</k>
+        <k>let</k> l,r = <a s=45>dest_comb</a> <a href="#L426">tm</a> <k>in</k>
+        <a s=46>mk_comb</a>(<a href="#L426">deep_alpha</a> <a href="#L426">env</a> <a href="#L437">l</a>,<a href="#L426">deep_alpha</a> <a href="#L426">env</a> <a s=100>r</a>)
+    <k>with</k> Failure _ -&gt; <a href="#L426">tm</a> <k>in</k>
+  <a href="#L426">deep_alpha</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Instantiate theorem by matching part of it to a term.                     *)</c>
+<c>(* The GEN_PART_MATCH version renames free vars to avoid clashes.            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=101>PART_MATCH</d>,<d s=102>GEN_PART_MATCH</d> =
+  <k>let</k> <k>rec</k> match_bvs t1 t2 acc =
+    <k>try</k> <k>let</k> v1,b1 = <a s=34>dest_abs</a> <a href="#L448">t1</a>
+        <k>and</k> v2,b2 = <a s=34>dest_abs</a> <a href="#L448">t2</a> <k>in</k>
+        <k>let</k> n1 = fst(<a s=68>dest_var</a> <a href="#L449">v1</a>) <k>and</k> n2 = fst(<a s=68>dest_var</a> <a href="#L450">v2</a>) <k>in</k>
+        <k>let</k> newacc = <k>if</k> <a href="#L451">n1</a> = <a href="#L451">n2</a> <k>then</k> <a href="#L448">acc</a> <k>else</k> <a s=103>insert</a> (<a href="#L451">n1</a>,<a href="#L451">n2</a>) <a href="#L448">acc</a> <k>in</k>
+        <a href="#L448">match_bvs</a> b1 b2 <a href="#L452">newacc</a>
+    <k>with</k> Failure _ -&gt; <k>try</k>
+        <k>let</k> l1,r1 = <a s=45>dest_comb</a> <a href="#L448">t1</a>
+        <k>and</k> l2,r2 = <a s=45>dest_comb</a> <a href="#L448">t2</a> <k>in</k>
+        <a href="#L448">match_bvs</a> <a href="#L455">l1</a> <a href="#L456">l2</a> (<a href="#L448">match_bvs</a> r1 r2 <a href="#L448">acc</a>)
+    <k>with</k> Failure _ -&gt; <a href="#L448">acc</a> <k>in</k>
+  <k>let</k> PART_MATCH partfn th =
+    <k>let</k> sth = <a s=104>SPEC_ALL</a> <a href="#L459">th</a> <k>in</k>
+    <k>let</k> bod = <a s=24>concl</a> <a href="#L460">sth</a> <k>in</k>
+    <k>let</k> pbod = <a href="#L459">partfn</a> <a href="#L461">bod</a> <k>in</k>
+    <k>let</k> lconsts = <k>if</k> <a s=52>hyp</a> <a href="#L459">th</a> = [] <k>then</k> []
+                  <k>else</k> <a s=60>intersect</a> (<a s=61>frees</a> (<a s=24>concl</a> <a href="#L459">th</a>)) (<a s=77>freesl</a>(<a s=52>hyp</a> <a href="#L459">th</a>)) <k>in</k>
+    <k>fun</k> tm -&gt;
+      <k>let</k> bvms = <a href="#L448">match_bvs</a> <a href="#L465">tm</a> <a href="#L462">pbod</a> [] <k>in</k>
+      <k>let</k> abod = <a s=96>deep_alpha</a> <a href="#L466">bvms</a> <a href="#L461">bod</a> <k>in</k>
+      <k>let</k> ath = <k>if</k> <a href="#L466">bvms</a> = [] <k>then</k> <a href="#L460">sth</a> <k>else</k> <a s=53>EQ_MP</a> (<a s=105>ALPHA</a> <a href="#L461">bod</a> <a href="#L467">abod</a>) <a href="#L460">sth</a> <k>in</k>
+      <k>let</k> insts = <a s=64>term_match</a> <a href="#L463">lconsts</a> (<a href="#L459">partfn</a> <a href="#L467">abod</a>) <a href="#L465">tm</a> <k>in</k>
+      <k>let</k> fth = <a s=47>INSTANTIATE</a> <a href="#L469">insts</a> <a href="#L468">ath</a> <k>in</k>
+      <k>if</k> <a s=52>hyp</a> <a href="#L470">fth</a> &lt;&gt; <a s=52>hyp</a> <a href="#L468">ath</a> <k>then</k> failwith <g>"PART_MATCH: instantiated hyps"</g> <k>else</k>
+      <k>let</k> tm' = <a href="#L459">partfn</a> (<a s=24>concl</a> <a href="#L470">fth</a>) <k>in</k>
+      <k>if</k> compare <a href="#L472">tm'</a> <a href="#L465">tm</a> = 0 <k>then</k> <a href="#L470">fth</a> <k>else</k>
+      <k>try</k> <a s=106>SUBS</a>[<a s=105>ALPHA</a> <a href="#L472">tm'</a> <a href="#L465">tm</a>] <a href="#L470">fth</a>
+      <k>with</k> Failure _ -&gt; failwith <g>"PART_MATCH: Sanity check failure"</g>
+  <k>and</k> GEN_PART_MATCH partfn th =
+    <k>let</k> sth = <a s=104>SPEC_ALL</a> <a href="#L476">th</a> <k>in</k>
+    <k>let</k> bod = <a s=24>concl</a> <a href="#L477">sth</a> <k>in</k>
+    <k>let</k> pbod = <a href="#L476">partfn</a> <a href="#L478">bod</a> <k>in</k>
+    <k>let</k> lconsts = <k>if</k> <a s=52>hyp</a> <a href="#L476">th</a> = [] <k>then</k> []
+                  <k>else</k> <a s=60>intersect</a> (<a s=61>frees</a> (<a s=24>concl</a> <a href="#L476">th</a>)) (<a s=77>freesl</a>(<a s=52>hyp</a> <a href="#L476">th</a>)) <k>in</k>
+    <k>let</k> fvs = <a s=107>subtract</a> (<a s=107>subtract</a> (<a s=61>frees</a> <a href="#L478">bod</a>) (<a s=61>frees</a> <a href="#L479">pbod</a>)) <a href="#L480">lconsts</a> <k>in</k>
+    <k>fun</k> tm -&gt;
+      <k>let</k> bvms = <a href="#L448">match_bvs</a> <a href="#L483">tm</a> <a href="#L479">pbod</a> [] <k>in</k>
+      <k>let</k> abod = <a s=96>deep_alpha</a> <a href="#L484">bvms</a> <a href="#L478">bod</a> <k>in</k>
+      <k>let</k> ath = <k>if</k> <a href="#L484">bvms</a> = [] <k>then</k> <a href="#L477">sth</a> <k>else</k> <a s=53>EQ_MP</a> (<a s=105>ALPHA</a> <a href="#L478">bod</a> <a href="#L485">abod</a>) <a href="#L477">sth</a> <k>in</k>
+      <k>let</k> insts = <a s=64>term_match</a> <a href="#L480">lconsts</a> (<a href="#L476">partfn</a> <a href="#L485">abod</a>) <a href="#L483">tm</a> <k>in</k>
+      <k>let</k> eth = <a s=47>INSTANTIATE</a> <a href="#L487">insts</a> (<a s=108>GENL</a> <a href="#L482">fvs</a> <a href="#L486">ath</a>) <k>in</k>
+      <k>let</k> fth = <a s=3>itlist</a> (<k>fun</k> v th -&gt; snd(<a s=109>SPEC_VAR</a> <a href="#L489">th</a>)) <a href="#L482">fvs</a> <a href="#L488">eth</a> <k>in</k>
+      <k>if</k> <a s=52>hyp</a> <a href="#L489">fth</a> &lt;&gt; <a s=52>hyp</a> <a href="#L486">ath</a> <k>then</k> failwith <g>"PART_MATCH: instantiated hyps"</g> <k>else</k>
+      <k>let</k> tm' = <a href="#L476">partfn</a> (<a s=24>concl</a> <a href="#L489">fth</a>) <k>in</k>
+      <k>if</k> compare <a href="#L491">tm'</a> <a href="#L483">tm</a> = 0 <k>then</k> <a href="#L489">fth</a> <k>else</k>
+      <k>try</k> <a s=106>SUBS</a>[<a s=105>ALPHA</a> <a href="#L491">tm'</a> <a href="#L483">tm</a>] <a href="#L489">fth</a>
+      <k>with</k> Failure _ -&gt; failwith <g>"PART_MATCH: Sanity check failure"</g> <k>in</k>
+  <a href="#L459">PART_MATCH</a>,<a href="#L476">GEN_PART_MATCH</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Matching modus ponens.                                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=110>MATCH_MP</d> ith =
+  <k>let</k> sth =
+    <k>try</k> <k>let</k> tm = <a s=24>concl</a> <a href="#L501">ith</a> <k>in</k>
+        <k>let</k> avs,bod = <a s=111>strip_forall</a> <a href="#L503">tm</a> <k>in</k>
+        <k>let</k> ant,con = <a s=23>dest_imp</a> bod <k>in</k>
+        <k>let</k> svs,pvs = <a s=58>partition</a> (<a s=112>C</a> <a s=86>vfree_in</a> <a href="#L505">ant</a>) <a href="#L504">avs</a> <k>in</k>
+        <k>if</k> pvs = [] <k>then</k> <a href="#L501">ith</a> <k>else</k>
+        <k>let</k> th1 = <a s=113>SPECL</a> <a href="#L504">avs</a> (<a s=9>ASSUME</a> <a href="#L503">tm</a>) <k>in</k>
+        <k>let</k> th2 = <a s=108>GENL</a> <a href="#L506">svs</a> (<a s=62>DISCH</a> <a href="#L505">ant</a> (<a s=108>GENL</a> pvs (<a s=63>UNDISCH</a> <a href="#L508">th1</a>))) <k>in</k>
+        <a s=8>MP</a> (<a s=62>DISCH</a> <a href="#L503">tm</a> <a href="#L509">th2</a>) <a href="#L501">ith</a>
+    <k>with</k> Failure _ -&gt; failwith <g>"MATCH_MP: Not an implication"</g> <k>in</k>
+  <k>let</k> match_fun = <a s=101>PART_MATCH</a> (fst <a s=56>o</a> <a s=23>dest_imp</a>) <a href="#L502">sth</a> <k>in</k>
+  <k>fun</k> th -&gt; <k>try</k> <a s=8>MP</a> (<a href="#L512">match_fun</a> (<a s=24>concl</a> <a href="#L513">th</a>)) <a href="#L513">th</a>
+            <k>with</k> Failure _ -&gt; failwith <g>"MATCH_MP: No match"</g>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Useful instance of more general higher order matching.                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=114>HIGHER_REWRITE_CONV</d> =
+  <k>let</k> BETA_VAR =
+    <k>let</k> <k>rec</k> BETA_CONVS n =
+      <k>if</k> <a href="#L522">n</a> = 1 <k>then</k> <a s=48>TRY_CONV</a> <a s=27>BETA_CONV</a> <k>else</k>
+      <a s=28>RATOR_CONV</a> (<a href="#L522">BETA_CONVS</a> (<a href="#L522">n</a> - 1)) <a s=29>THENC</a> <a s=48>TRY_CONV</a> <a s=27>BETA_CONV</a> <k>in</k>
+    <k>let</k> <k>rec</k> free_beta v tm =
+      <k>if</k> <a s=87>is_abs</a> <a href="#L525">tm</a> <k>then</k>
+        <k>let</k> bv,bod = <a s=34>dest_abs</a> <a href="#L525">tm</a> <k>in</k>
+        <k>if</k> <a href="#L525">v</a> = <a href="#L527">bv</a> <k>then</k> failwith <g>"unchanged"</g> <k>else</k>
+        <a s=115>ABS_CONV</a>(<a href="#L525">free_beta</a> <a href="#L525">v</a> bod) <k>else</k>
+      <k>let</k> op,args = <a s=42>strip_comb</a> <a href="#L525">tm</a> <k>in</k>
+      <k>if</k> args = [] <k>then</k> failwith <g>"unchanged"</g> <k>else</k>
+      <k>if</k> <a href="#L530">op</a> = <a href="#L525">v</a> <k>then</k> <a href="#L522">BETA_CONVS</a> (<a s=44>length</a> args) <k>else</k>
+      <k>let</k> l,r = <a s=45>dest_comb</a> <a href="#L525">tm</a> <k>in</k>
+      <k>try</k> <k>let</k> lconv = <a href="#L525">free_beta</a> <a href="#L525">v</a> <a href="#L533">l</a> <k>in</k>
+          (<k>try</k> <k>let</k> rconv = <a href="#L525">free_beta</a> <a href="#L525">v</a> <a s=100>r</a> <k>in</k>
+               <a s=116>COMB2_CONV</a> <a href="#L534">lconv</a> <a href="#L535">rconv</a>
+           <k>with</k> Failure _ -&gt; <a s=28>RATOR_CONV</a> <a href="#L534">lconv</a>)
+      <k>with</k> Failure _ -&gt; <a s=117>RAND_CONV</a> (<a href="#L525">free_beta</a> <a href="#L525">v</a> <a s=100>r</a>) <k>in</k>
+    <a href="#L525">free_beta</a> <k>in</k>
+  <c>(* The free variables of each theorem are renamed to variables _vn that    *)</c>
+  <c>(* are numbered apart from its other variables. As a term may still have   *)</c>
+  <c>(* variables with those names, the predicate and the pattern variables     *)</c>
+  <c>(* are then instantiated simultaneously, by a single INST.                 *)</c>
+  <k>let</k> GINST th =
+    <k>let</k> fvs = <a s=107>subtract</a> (<a s=61>frees</a>(<a s=24>concl</a> <a href="#L544">th</a>)) (<a s=77>freesl</a> (<a s=52>hyp</a> <a href="#L544">th</a>)) <k>in</k>
+    <k>let</k> gvs = <a s=118>genvars</a> (<a s=24>concl</a> <a href="#L544">th</a>::<a s=52>hyp</a> <a href="#L544">th</a>) (<a s=78>map</a> <a s=18>type_of</a> <a href="#L545">fvs</a>) <k>in</k>
+    <a s=51>INST</a> (<a s=119>zip</a> <a href="#L546">gvs</a> <a href="#L545">fvs</a>) <a href="#L544">th</a> <k>in</k>
+  <k>fun</k> ths -&gt;
+    <k>let</k> thl = <a s=78>map</a> (<a href="#L544">GINST</a> <a s=56>o</a> <a s=104>SPEC_ALL</a>) <a href="#L548">ths</a> <k>in</k>
+    <k>let</k> concs = <a s=78>map</a> <a s=24>concl</a> <a href="#L549">thl</a> <k>in</k>
+    <k>let</k> lefts = <a s=78>map</a> <a s=120>lhs</a> <a href="#L550">concs</a> <k>in</k>
+    <k>let</k> preds,pats = <a s=121>unzip</a>(<a s=78>map</a> <a s=45>dest_comb</a> <a href="#L551">lefts</a>) <k>in</k>
+    <k>let</k> beta_fns = <a s=122>map2</a> <a href="#L521">BETA_VAR</a> <a href="#L552">preds</a> <a href="#L550">concs</a> <k>in</k>
+    <k>let</k> ass_list = <a s=119>zip</a> pats (<a s=119>zip</a> <a href="#L552">preds</a> (<a s=119>zip</a> <a href="#L549">thl</a> <a href="#L553">beta_fns</a>)) <k>in</k>
+    <k>let</k> mnet = <a s=3>itlist</a> (<k>fun</k> p n -&gt; <a s=123>enter</a> [] (<a href="#L555">p</a>,<a href="#L555">p</a>) <a href="#L555">n</a>) pats <a s=124>empty_net</a> <k>in</k>
+    <k>let</k> look_fn t =
+      <a s=73>mapfilter</a> (<k>fun</k> p -&gt; <k>if</k> <a s=70>can</a> (<a s=64>term_match</a> [] <a href="#L557">p</a>) <a href="#L556">t</a> <k>then</k> <a href="#L557">p</a> <k>else</k> <a s=39>fail</a>())
+                (<a s=125>lookup</a> <a href="#L556">t</a> <a href="#L555">mnet</a>) <k>in</k>
+    <k>fun</k> top tm -&gt;
+      <k>let</k> pred t = not (<a href="#L556">look_fn</a> <a href="#L560">t</a> = []) &amp;&amp; <a s=126>free_in</a> <a href="#L560">t</a> <a href="#L559">tm</a> <k>in</k>
+      <k>let</k> stm = <k>if</k> <a href="#L559">top</a> <k>then</k> <a s=127>find_term</a> <a href="#L560">pred</a> <a href="#L559">tm</a>
+                <k>else</k> <a s=75>hd</a>(<a s=128>sort</a> <a s=126>free_in</a> (<a s=129>find_terms</a> <a href="#L560">pred</a> <a href="#L559">tm</a>)) <k>in</k>
+      <k>let</k> pat = <a s=75>hd</a>(<a href="#L556">look_fn</a> <a href="#L561">stm</a>) <k>in</k>
+      <k>let</k> _,tmin,tyin = <a s=64>term_match</a> [] <a href="#L563">pat</a> <a href="#L561">stm</a> <k>in</k>
+      <k>let</k> pred,(th,beta_fn) = <a s=130>assoc</a> <a href="#L563">pat</a> <a href="#L554">ass_list</a> <k>in</k>
+      <k>let</k> gv = <a s=80>mk_genvar</a>(<a s=81>genvar_index</a> [<a href="#L559">tm</a>],<a s=18>type_of</a> <a href="#L561">stm</a>) <k>in</k>
+      <k>let</k> abs = <a s=40>mk_abs</a>(<a href="#L566">gv</a>,<a s=82>subst</a>[<a href="#L566">gv</a>,<a href="#L561">stm</a>] <a href="#L559">tm</a>) <k>in</k>
+      <k>let</k> _,tmin0,tyin0 = <a s=64>term_match</a> [] <a href="#L565">pred</a> <a href="#L567">abs</a> <k>in</k>
+      <a s=131>CONV_RULE</a> beta_fn (<a s=51>INST</a> (tmin0 @ tmin) (<a s=50>INST_TYPE</a> tyin0 <m c=0>th</m>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Derived principle of definition justifying |- c x1 .. xn = t[x1,..,xn]    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=134>new_definition</d> tm =
+  <k>let</k> avs,bod = <a s=111>strip_forall</a> <a href="#L575">tm</a> <k>in</k>
+  <k>let</k> l,r = <k>try</k> <a s=135>dest_eq</a> bod
+    <k>with</k> Failure _ -&gt; failwith <g>"new_definition: Not an equation"</g> <k>in</k>
+  <k>let</k> lv,largs = <a s=42>strip_comb</a> <a href="#L577">l</a> <k>in</k>
+  <k>let</k> rtm = <k>try</k> <a s=83>list_mk_abs</a>(largs,<a s=100>r</a>)
+    <k>with</k> Failure _ -&gt; failwith <g>"new_definition: Non-variable in LHS pattern"</g> <k>in</k>
+  <k>let</k> def = <a s=136>mk_eq</a>(<a href="#L579">lv</a>,<a href="#L580">rtm</a>) <k>in</k>
+  <k>let</k> th1 = <a s=137>new_basic_definition</a> <a href="#L582">def</a> <k>in</k>
+  <k>let</k> th2 = <a s=7>rev_itlist</a>
+    (<k>fun</k> tm th -&gt; <k>let</k> ith = <a s=49>AP_THM</a> <a href="#L585">th</a> <a href="#L585">tm</a> <k>in</k>
+                  <a s=138>TRANS</a> <a href="#L585">ith</a> (<a s=27>BETA_CONV</a>(<a s=32>rand</a>(<a s=24>concl</a> <a href="#L585">ith</a>)))) largs <a href="#L583">th1</a> <k>in</k>
+  <k>let</k> rvs = <a s=139>filter</a> (not <a s=56>o</a> <a s=112>C</a> <a s=67>mem</a> <a href="#L576">avs</a>) largs <k>in</k>
+  <a s=3>itlist</a> <a s=140>GEN</a> <a href="#L587">rvs</a> (<a s=3>itlist</a> <a s=140>GEN</a> <a href="#L576">avs</a> <a href="#L584">th2</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"hol_loader.ml.html"],[69,""],[72,"fusion.ml.html"],[88,"lib.ml.html"],[60,"bool.ml.html"],[70,"equal.ml.html"],[58,"basics.ml.html"],[112,"tactics.ml.html"],[101,"printer.ml.html"],[95,"nets.ml.html"],[87,"iterate.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,24,0],[2,575,64],[3,118,23],[3,16,1],[4,161,18],[3,70,16],[3,123,24],[4,163,19],[2,541,57],[1,32,1],[4,98,68],[5,57,5],[1,36,2],[4,373,72],[1,40,3],[2,259,25],[2,377,39],[2,234,19],[2,197,14],[2,521,55],[1,44,4],[1,52,5],[6,328,41],[2,492,52],[4,81,7],[1,61,6],[5,46,4],[5,133,21],[5,101,14],[1,71,7],[3,101,21],[2,410,41],[2,405,40],[2,288,31],[2,350,38],[7,982,124],[2,245,20],[2,247,21],[3,10,0],[2,264,26],[6,98,9],[6,106,12],[3,303,57],[3,210,37],[2,285,30],[2,269,27],[1,101,8],[5,127,20],[5,62,6],[2,559,60],[2,563,61],[2,490,51],[2,545,58],[1,136,9],[3,282,50],[3,28,7],[2,176,11],[3,222,39],[2,329,36],[3,286,52],[2,295,32],[4,181,20],[4,196,22],[1,165,10],[2,669,73],[2,257,24],[3,274,48],[2,279,28],[3,104,22],[3,93,19],[6,196,21],[3,443,81],[3,229,40],[2,188,12],[3,38,10],[3,43,11],[2,302,33],[3,48,12],[3,194,34],[6,37,1],[6,39,2],[6,160,19],[6,104,11],[6,102,10],[1,294,11],[2,319,35],[2,249,22],[6,94,8],[1,332,12],[6,80,6],[2,170,10],[2,154,7],[3,134,26],[1,368,13],[8,160,32],[1,419,14],[6,184,20],[2,340,37],[3,247,44],[7,936,120],[1,447,15],[1,447,16],[3,279,49],[4,277,34],[5,72,8],[5,375,44],[3,288,53],[4,314,38],[4,267,33],[1,501,17],[6,332,44],[3,24,5],[4,263,32],[1,520,18],[5,165,26],[5,147,24],[5,139,22],[6,60,3],[3,312,58],[5,24,1],[3,318,59],[3,77,17],[9,72,5],[9,61,4],[9,125,6],[6,246,26],[6,259,27],[3,345,62],[6,267,28],[3,298,56],[5,344,40],[10,1992,204],[10,2849,315],[1,575,19],[2,423,43],[2,657,72],[2,589,67],[2,501,54],[3,215,38],[4,302,37]];window.HOLDOC_SETS=[[132,133]];</script>
+<script src="../static/app.js"></script>
+</body>
+</html>

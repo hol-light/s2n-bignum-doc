@@ -1,0 +1,1 @@
+HOLDOC.defs(1057,[["value","mk_safety_spec","mk_safety_spec : ? -> bool -> ? -> thm -> ? -> term * (term list)","x86/proofs/consttime.ml:18"],["value","EXPAND_MAYCHANGE_YMM_REGS_TAC","EXPAND_MAYCHANGE_YMM_REGS_TAC : tactic","x86/proofs/consttime.ml:41"],["value","PROVE_SAFETY_SPEC_TAC","PROVE_SAFETY_SPEC_TAC : term list option -> ? -> tactic","x86/proofs/consttime.ml:85"]]);

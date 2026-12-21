@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/proofs/equiv.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/proofs/equiv.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/proofs/equiv.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (29)</summary><ul class="outline"><li class="k-definition"><a href="#L19" title="eventually_n_at_pc">eventually_n_at_pc</a></li>
+<li class="k-constant"><a href="#L21" title="eventually_n_at_pc">eventually_n_at_pc</a></li>
+<li class="k-theorem"><a href="#L29" title="ENSURES_AND_EVENTUALLY_N_AT_PC_PROVES_ENSURES_N">ENSURES_AND_EVENTUALLY_N_AT_PC_PROVES_ENSURES_N</a></li>
+<li class="k-constant"><a href="#L69" title="barrier_inst_bytes">barrier_inst_bytes</a></li>
+<li class="k-definition"><a href="#L69" title="barrier_inst_bytes">barrier_inst_bytes</a></li>
+<li class="k-value"><a href="#L71" title="DECODE_TO_NONE_CONV">DECODE_TO_NONE_CONV</a></li>
+<li class="k-theorem"><a href="#L83" title="BARRIER_INST_DECODE_NONE">BARRIER_INST_DECODE_NONE</a></li>
+<li class="k-theorem"><a href="#L88" title="BARRIER_INST_BYTES_LENGTH">BARRIER_INST_BYTES_LENGTH</a></li>
+<li class="k-theorem"><a href="#L94" title="BYTES_LOADED_BARRIER_X86_STUCK">BYTES_LOADED_BARRIER_X86_STUCK</a></li>
+<li class="k-value"><a href="#L162" title="X86_N_STEP_TAC">X86_N_STEP_TAC</a></li>
+<li class="k-value"><a href="#L193" title="X86_N_STEPS_TAC">X86_N_STEPS_TAC</a></li>
+<li class="k-definition"><a href="#L207" title="mk_equiv_regs">mk_equiv_regs</a></li>
+<li class="k-constant"><a href="#L208" title="mk_equiv_regs">mk_equiv_regs</a></li>
+<li class="k-definition"><a href="#L214" title="mk_equiv_regs2">mk_equiv_regs2</a></li>
+<li class="k-constant"><a href="#L215" title="mk_equiv_regs2">mk_equiv_regs2</a></li>
+<li class="k-definition"><a href="#L223" title="mk_equiv_bool_regs">mk_equiv_bool_regs</a></li>
+<li class="k-constant"><a href="#L224" title="mk_equiv_bool_regs">mk_equiv_bool_regs</a></li>
+<li class="k-value"><a href="#L245" title="X86_LOCKSTEP_TAC">X86_LOCKSTEP_TAC</a></li>
+<li class="k-value"><a href="#L318" title="EQUIV_INITIATE_TAC">EQUIV_INITIATE_TAC</a></li>
+<li class="k-value"><a href="#L327" title="X86_N_STUTTER_LEFT_TAC">X86_N_STUTTER_LEFT_TAC</a></li>
+<li class="k-value"><a href="#L338" title="X86_N_STUTTER_RIGHT_TAC">X86_N_STUTTER_RIGHT_TAC</a></li>
+<li class="k-value"><a href="#L366" title="EQUIV_STEP_TAC">EQUIV_STEP_TAC</a></li>
+<li class="k-value"><a href="#L415" title="EQUIV_STEPS_TAC">EQUIV_STEPS_TAC</a></li>
+<li class="k-value"><a href="#L434" title="is_store_inst">is_store_inst</a></li>
+<li class="k-value"><a href="#L444" title="X86_N_STEP_AND_ABBREV_TAC">X86_N_STEP_AND_ABBREV_TAC</a></li>
+<li class="k-value"><a href="#L486" title="X86_N_STEPS_AND_ABBREV_TAC">X86_N_STEPS_AND_ABBREV_TAC</a></li>
+<li class="k-value"><a href="#L524" title="X86_N_STEPS_AND_REWRITE_TAC">X86_N_STEPS_AND_REWRITE_TAC</a></li>
+<li class="k-value"><a href="#L673" title="mk_equiv_statement">mk_equiv_statement</a></li>
+<li class="k-value"><a href="#L686" title="mk_equiv_statement_simple">mk_equiv_statement_simple</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="base.ml.html">x86/proofs/base.ml</a></li><li><a href="../../common/equiv.ml.html">common/equiv.ml</a></li></ul></details>
+<details><summary>Loaded by (3)</summary><ul><li><a href="../tutorial/rel_equivtac.ml.html">x86/tutorial/rel_equivtac.ml</a></li><li><a href="../tutorial/rel_reordertac.ml.html">x86/tutorial/rel_reordertac.ml</a></li><li><a href="../tutorial/rel_simp.ml.html">x86/tutorial/rel_simp.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="701"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Reasoning program equivalence for X86 programs.                           *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../common/equiv.ml.html"><g>"common/equiv.ml"</g></a>;;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* eventually_n_at_pc states that if pre/postconditions at pc/pc2 are        *)</c>
+<c>(* satisfied at nth step, you can 'promote' eventually to eventually_n.      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=1>eventually_n_at_pc</d> = <m c=0>new_definition</m>
+  <t>`<a s=4>!</a><v>pc_mc</v> <v>pc</v> <v>pc2</v> (<v>nth</v>:<a s=5>num</a>) (<v>mc</v>:((8)<a s=6>word</a>)<a s=7>list</a>) (<v>s0_pred</v>:x86state-&gt;<a s=8>bool</a>).
+    <d s=9>eventually_n_at_pc</d> <v>pc_mc</v> <v>mc</v> <v>pc</v> <v>pc2</v> <v>nth</v> <v>s0_pred</v>
+      &lt;=&gt;
+    (<a s=4>!</a><v>s</v> (<v>P</v>:x86state-&gt;x86state-&gt;<a s=8>bool</a>).
+      <a s=10>bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc_mc</v>) <v>mc</v> <a s=12>/\</a> <a s=13>read</a> RIP <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a>
+      <v>s0_pred</v> <v>s</v> <a s=14>==&gt;</a>
+      <a s=15>eventually</a> <a s=16>x86</a> (\<v>s'</v>. <a s=13>read</a> RIP <v>s'</v> = <a s=11>word</a> <v>pc2</v> <a s=12>/\</a> <v>P</v> <v>s</v> <v>s'</v>) <v>s</v> <a s=14>==&gt;</a>
+      <a s=17>eventually_n</a> <a s=16>x86</a> <v>nth</v> (\<v>s'</v>. <a s=13>read</a> RIP <v>s'</v> = <a s=11>word</a> <v>pc2</v> <a s=12>/\</a> <v>P</v> <v>s</v> <v>s'</v>) <v>s</v>)`</t>;;
+
+<k>let</k> <d s=18>ENSURES_AND_EVENTUALLY_N_AT_PC_PROVES_ENSURES_N</d> = <a s=19>prove</a>(
+  <t>`forall <v>Pre</v> <v>pc_mc</v> <v>mc</v> <v>pc</v> <v>n</v>.
+    <a s=9>eventually_n_at_pc</a> <v>pc_mc</v> <v>mc</v> <v>pc</v> pc2 <v>n</v> <v>Pre</v>
+    <a s=14>==&gt;</a> forall <v>Post</v> <v>R</v>.
+      <a s=20>ensures</a> <a s=16>x86</a>
+        (\<v>s</v>. <a s=10>bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc_mc</v>) <v>mc</v> <a s=12>/\</a> <a s=13>read</a> RIP <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a>
+             <v>Pre</v> <v>s</v>)
+        (\<v>s</v>. <a s=13>read</a> RIP <v>s</v> = <a s=11>word</a> pc2 <a s=12>/\</a> <v>Post</v> <v>s</v>)
+        <v>R</v>
+      <a s=14>==&gt;</a> <a s=21>ensures_n</a> <a s=16>x86</a>
+        (\<v>s</v>. <a s=10>bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc_mc</v>) <v>mc</v> <a s=12>/\</a> <a s=13>read</a> RIP <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a>
+             <v>Pre</v> <v>s</v>)
+        (\<v>s</v>. <a s=13>read</a> RIP <v>s</v> = <a s=11>word</a> pc2 <a s=12>/\</a> <v>Post</v> <v>s</v>)
+        <v>R</v> (\<v>s</v>. <v>n</v>)`</t>,
+
+  <a s=22>REPEAT</a> <a s=23>GEN_TAC</a> <a s=24>THEN</a>
+  <a s=25>REWRITE_TAC</a>[<a s=1>eventually_n_at_pc</a>;<a s=26>ensures</a>;<a s=27>ensures_n</a>] <a s=24>THEN</a>
+  <a s=28>INTRO_TAC</a> <g>"H2"</g> <a s=24>THEN</a>
+  <a s=25>REWRITE_TAC</a>[<a s=29>GSYM</a> <a s=30>CONJ_ASSOC</a>] <a s=24>THEN</a>
+  <a s=22>REPEAT</a> <a s=23>GEN_TAC</a> <a s=24>THEN</a> <a s=28>INTRO_TAC</a> <g>"H1"</g> <a s=24>THEN</a>
+  <a s=23>GEN_TAC</a> <a s=24>THEN</a> <a s=28>INTRO_TAC</a> <g>"HA HB HC"</g> <a s=24>THEN</a>
+  <a s=31>REMOVE_THEN</a> <g>"H1"</g> (<k>fun</k> th -&gt; <a s=32>MP_TAC</a> (<a s=33>SPECL</a> [<t>`s:x86state`</t>] <a href="#L50">th</a>)) <a s=24>THEN</a>
+  <a s=34>ASM_REWRITE_TAC</a>[] <a s=24>THEN</a>
+  <a s=35>DISCH_THEN</a> (<a s=36>LABEL_TAC</a> <g>"H1"</g>) <a s=24>THEN</a>
+  <a s=31>REMOVE_THEN</a> <g>"H2"</g> (<k>fun</k> th -&gt; <a s=32>MP_TAC</a> (<a s=33>SPECL</a>
+    [<t>`s:x86state`</t>;<t>`(\(<v>s</v>:x86state) (<v>s2</v>:x86state). Post <v>s2</v> <a s=12>/\</a> R <v>s</v> <v>s2</v>)`</t>] <a href="#L53">th</a>)) <a s=24>THEN</a>
+  <a s=34>ASM_REWRITE_TAC</a>[]);;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* A "barrier" instruction that makes x86 program stop.                      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* A "barrier" instruction that cannot be decoded in x86.
+   It is UD2 (Undefined instruction). https://www.felixcloutier.com/x86/ud
+   ADD1's hoare triple must hold on a program that ends with this
+   barrier_inst, and this is due to an interesting property of
+   the underlying theory of hoare logic for machine codes.
+   https://www.cl.cam.ac.uk/~mom22/mc-hoare-logic.pdf
+*)</c>
+<k>let</k> <d s=37>barrier_inst_bytes</d> = <m c=0>new_definition</m>(<t>`<d s=38>barrier_inst_bytes</d> = [<a s=11>word</a> 0x0F; <a s=11>word</a> 0x0B]:((8)<a s=6>word</a>)<a s=7>list</a>`</t>);;
+
+<k>let</k> <d s=39>DECODE_TO_NONE_CONV</d>:conv =
+  <a s=40>REWRITE_CONV</a>[<a s=41>decode</a>;<a s=37>barrier_inst_bytes</a>;<a s=42>APPEND</a>] <a s=43>THENC</a>
+  <a s=44>ONCE_REWRITE_CONV</a>[<a s=45>read_prefixes</a>] <a s=43>THENC</a>
+  <a s=46>ONCE_DEPTH_CONV</a> <a s=47>BITMATCH_SEQ_CONV</a> <a s=43>THENC</a>
+  <a s=40>REWRITE_CONV</a>[<a s=48>obind</a>;<a s=49>read_REX_prefix</a>] <a s=43>THENC</a>
+  <a s=46>ONCE_DEPTH_CONV</a> <a s=47>BITMATCH_SEQ_CONV</a> <a s=43>THENC</a>
+  <a s=46>ONCE_DEPTH_CONV</a> <a s=50>let_CONV</a> <a s=43>THENC</a>
+  <a s=40>REWRITE_CONV</a>[<a s=51>decode_aux</a>;<a s=52>read_byte_val</a>;<a s=48>obind</a>] <a s=43>THENC</a>
+  <a s=46>ONCE_DEPTH_CONV</a> <a s=47>BITMATCH_SEQ_CONV</a> <a s=43>THENC</a>
+  <a s=40>REWRITE_CONV</a>[<a s=52>read_byte_val</a>;<a s=48>obind</a>] <a s=43>THENC</a>
+  <a s=46>ONCE_DEPTH_CONV</a> <a s=47>BITMATCH_SEQ_CONV</a>;;
+
+<k>let</k> <d s=53>BARRIER_INST_DECODE_NONE</d> = <a s=19>prove</a>(<t>`<a s=4>!</a><v>l</v>. <a s=54>decode</a> (<a s=55>APPEND</a> <a s=38>barrier_inst_bytes</a> <v>l</v>) = NONE`</t>,
+  <a s=23>GEN_TAC</a> <a s=24>THEN</a>
+  <a s=56>CONV_TAC</a> (<a s=57>LAND_CONV</a> <a s=39>DECODE_TO_NONE_CONV</a>) <a s=24>THEN</a>
+  <a s=58>REFL_TAC</a>);;
+
+<k>let</k> <d s=59>BARRIER_INST_BYTES_LENGTH</d> = <a s=19>prove</a>(<t>`<a s=60>LENGTH</a> <a s=38>barrier_inst_bytes</a> = 2`</t>,
+    <a s=25>REWRITE_TAC</a>[<a s=37>barrier_inst_bytes</a>;<a s=61>LENGTH</a>] <a s=24>THEN</a> <a s=62>ARITH_TAC</a>);;
+
+<a s=63>prove_conj_of_eq_reads_unfold_rules</a> :=
+  <a s=59>BARRIER_INST_BYTES_LENGTH</a>::!<a s=63>prove_conj_of_eq_reads_unfold_rules</a>;;
+
+<k>let</k> <d s=64>BYTES_LOADED_BARRIER_X86_STUCK</d> = <a s=19>prove</a>(
+  <t>`<a s=4>!</a><v>s</v> <v>s'</v> <v>pc</v>. <a s=10>bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc</v>) <a s=38>barrier_inst_bytes</a> <a s=12>/\</a>
+          <a s=13>read</a> RIP <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a> <a s=16>x86</a> <v>s</v> <v>s'</v> <a s=14>==&gt;</a> <a s=65>F</a>`</t>,
+    <a s=25>REWRITE_TAC</a>[<a s=66>x86</a>;<a s=67>x86_decode</a>;<a s=37>barrier_inst_bytes</a>] <a s=24>THEN</a>
+    <a s=22>REPEAT</a> <a s=68>STRIP_TAC</a> <a s=24>THEN</a>
+    <a s=69>UNDISCH_THEN</a> <t>`<a s=13>read</a> RIP s = <a s=11>word</a> pc`</t> <a s=70>SUBST_ALL_TAC</a> <a s=24>THEN</a>
+    <c>(* There are three cases for l: [], [15], APPEND([15;11], l') *)</c>
+    <a s=71>DISJ_CASES_TAC</a> (<a s=72>ISPEC</a> <t>`l:((8)<a s=6>word</a>)<a s=7>list</a>`</t> <a s=73>list_CASES</a>) <a s=74>THENL</a>
+    <c>(** empty list **)</c>
+    [<a s=75>FIRST_X_ASSUM</a> <a s=70>SUBST_ALL_TAC</a> <a s=24>THEN</a>
+     <a s=76>UNDISCH_TAC</a> <t>`<a s=54>decode</a> [] = SOME (instr,[])`</t> <a s=24>THEN</a>
+     <a s=56>CONV_TAC</a> (<a s=57>LAND_CONV</a> <a s=39>DECODE_TO_NONE_CONV</a>) <a s=24>THEN</a>
+     <a s=25>REWRITE_TAC</a>[<a s=77>OPTION_DISTINCT</a>]; <a s=78>ALL_TAC</a>] <a s=24>THEN</a>
+    <c>(** list with &gt;=1 elem **)</c>
+    <a s=79>REPEAT_N</a> 2 (<a s=75>FIRST_X_ASSUM</a> <a s=80>CHOOSE_TAC</a>) <a s=24>THEN</a>
+    <a s=75>FIRST_X_ASSUM</a> <a s=70>SUBST_ALL_TAC</a> <a s=24>THEN</a>
+    <a s=71>DISJ_CASES_TAC</a> (<a s=72>ISPEC</a> <t>`t:((8)<a s=6>word</a>)<a s=7>list</a>`</t> <a s=73>list_CASES</a>) <a s=74>THENL</a>
+    <c>(** list with 1 elem **)</c>
+    [ <a s=75>FIRST_X_ASSUM</a> <a s=70>SUBST_ALL_TAC</a> <a s=24>THEN</a>
+      <a s=81>SUBGOAL_THEN</a> <t>`[<a s=11>word</a> 15;<a s=11>word</a> 11]:((8)<a s=6>word</a>)<a s=7>list</a> = <a s=55>APPEND</a> [<a s=11>word</a> 15] [<a s=11>word</a> 11]`</t> <a s=70>SUBST_ALL_TAC</a> <a s=74>THENL</a>
+      [<a s=25>REWRITE_TAC</a>[<a s=42>APPEND</a>] <a s=24>THEN</a> <a s=82>FAIL_TAC</a> <g>"unfinished"</g>; <a s=78>ALL_TAC</a>] <a s=24>THEN</a>
+      <c>(* show that h is 15 *)</c>
+      <a s=83>RULE_ASSUM_TAC</a> (<a s=84>REWRITE_RULE</a> [<a s=85>bytes_loaded_append</a>]) <a s=24>THEN</a>
+      <a s=86>SPLIT_FIRST_CONJ_ASSUM_TAC</a> <a s=24>THEN</a>
+      <a s=81>SUBGOAL_THEN</a> <t>`[h]:((8)<a s=6>word</a>)<a s=7>list</a> = [<a s=11>word</a> 15]`</t> <a s=70>SUBST_ALL_TAC</a> <a s=74>THENL</a>
+      [ <a s=81>SUBGOAL_THEN</a> <t>`<a s=60>LENGTH</a> ([<a s=11>word</a> 15]:((8)<a s=6>word</a>)<a s=7>list</a>) = <a s=60>LENGTH</a> ([h]:((8)<a s=6>word</a>)<a s=7>list</a>)`</t> <a s=87>ASSUME_TAC</a> <a s=74>THENL</a>
+        [<a s=25>REWRITE_TAC</a>[<a s=61>LENGTH</a>] <a s=24>THEN</a> <a s=62>ARITH_TAC</a>;<a s=78>ALL_TAC</a>] <a s=24>THEN</a>
+        <a s=88>ASM_MESON_TAC</a>[<a s=89>bytes_loaded_unique</a>];
+        <a s=78>ALL_TAC</a>] <a s=24>THEN</a>
+      <c>(* now unfold decode [15] *)</c>
+      <a s=76>UNDISCH_TAC</a> <t>`<a s=54>decode</a> ([<a s=11>word</a> 15]:((8)<a s=6>word</a>)<a s=7>list</a>) = SOME (instr,[])`</t> <a s=24>THEN</a>
+      <a s=56>CONV_TAC</a> (<a s=57>LAND_CONV</a> <a s=39>DECODE_TO_NONE_CONV</a>) <a s=24>THEN</a>
+      <a s=25>REWRITE_TAC</a>[<a s=77>OPTION_DISTINCT</a>] <a s=24>THEN</a> <a s=82>FAIL_TAC</a> <g>"unfinished"</g>;
+
+      <a s=78>ALL_TAC</a>
+    ] <a s=24>THEN</a>
+    <c>(** list with &gt;=2 elems **)</c>
+    <a s=79>REPEAT_N</a> 2 (<a s=75>FIRST_X_ASSUM</a> <a s=80>CHOOSE_TAC</a>) <a s=24>THEN</a>
+    <a s=75>FIRST_X_ASSUM</a> <a s=70>SUBST_ALL_TAC</a> <a s=24>THEN</a>
+    <a s=81>SUBGOAL_THEN</a> <t>`(CONS h (CONS h' t')):((8)<a s=6>word</a>)<a s=7>list</a> = <a s=55>APPEND</a> [h;h'] t'`</t> <a s=70>SUBST_ALL_TAC</a> <a s=74>THENL</a>
+    [ <a s=25>REWRITE_TAC</a>[<a s=42>APPEND</a>] <a s=24>THEN</a> <a s=82>FAIL_TAC</a> <g>"unfinished"</g>; <a s=78>ALL_TAC</a> ] <a s=24>THEN</a>
+    <a s=83>RULE_ASSUM_TAC</a> (<a s=84>REWRITE_RULE</a> [<a s=85>bytes_loaded_append</a>]) <a s=24>THEN</a>
+    <a s=86>SPLIT_FIRST_CONJ_ASSUM_TAC</a> <a s=24>THEN</a>
+    <a s=81>SUBGOAL_THEN</a> <t>`[h;h']:((8)<a s=6>word</a>)<a s=7>list</a> = [<a s=11>word</a> 15; <a s=11>word</a> 11]`</t> <a s=70>SUBST_ALL_TAC</a> <a s=74>THENL</a>
+    [ <a s=81>SUBGOAL_THEN</a> <t>`<a s=60>LENGTH</a> ([<a s=11>word</a> 15;<a s=11>word</a> 11]:((8)<a s=6>word</a>)<a s=7>list</a>) = <a s=60>LENGTH</a> ([h;h']:((8)<a s=6>word</a>)<a s=7>list</a>)`</t> <a s=87>ASSUME_TAC</a> <a s=74>THENL</a>
+      [<a s=25>REWRITE_TAC</a>[<a s=61>LENGTH</a>] <a s=24>THEN</a> <a s=62>ARITH_TAC</a>;<a s=78>ALL_TAC</a>] <a s=24>THEN</a>
+      <a s=88>ASM_MESON_TAC</a>[<a s=89>bytes_loaded_unique</a>];
+      <a s=78>ALL_TAC</a>
+    ] <a s=24>THEN</a>
+    <a s=76>UNDISCH_TAC</a> <t>`<a s=54>decode</a> (<a s=55>APPEND</a> ([<a s=11>word</a> 15;<a s=11>word</a> 11]:((8)<a s=6>word</a>)<a s=7>list</a>) t') = SOME (instr,[])`</t> <a s=24>THEN</a>
+    <a s=56>CONV_TAC</a> (<a s=57>LAND_CONV</a> <a s=39>DECODE_TO_NONE_CONV</a>) <a s=24>THEN</a>
+    <a s=25>REWRITE_TAC</a>[<a s=77>OPTION_DISTINCT</a>]
+  );;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Tactics for simulating a program whose postcondition is eventually_n.     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* A variant of X86_STEP_TAC for equivalence checking.
+
+   If 'store_update_to' is Some ref, a list of
+   (`read .. = expr`) will be stored instead of added as assumptions.
+   It will store a pair of lists, where the first list is the output of
+   the instruction in `read .. = expr` form, and the second list is
+   auxiliary `read (memory :&gt; reads...) = ..` equalities that were constructed
+   in order to formulate the main output, not to formulate the instruction
+   outputs. *)</c>
+<k>let</k> <d s=90>X86_N_STEP_TAC</d> (mc_length_th,decode_ths) subths sname
+                  (store_update_to:(thm list * thm list) ref option)
+                  (store_inst_term_to: term ref option)  =
+  <a s=91>X86_STEP_TAC</a> (<a href="#L162">mc_length_th</a>,<a href="#L162">decode_ths</a>) <a href="#L162">subths</a> <a href="#L162">sname</a> <a href="#L164">store_inst_term_to</a>
+    (<k>fun</k> th -&gt;
+      <k>let</k> has_auxmems = ref <k>false</k> <k>in</k>
+      <c>(** If there is an 'unsimplified' memory read on the right hand side,
+          try to synthesize an expression using bigdigit and use it. **)</c>
+      <a s=35>DISCH_THEN</a> (<k>fun</k> simplified_th (asl,w) -&gt;
+        <k>let</k> res_th,newmems_th = <a s=92>DIGITIZE_MEMORY_READS</a> <a href="#L170">simplified_th</a> <a href="#L166">th</a> (<a href="#L170">asl</a>,<a href="#L170">w</a>) <k>in</k>
+        <c>(* MP_TAC res_th and newmems_th first, to drop their assumptions. *)</c>
+        (<a s=32>MP_TAC</a> <a href="#L171">res_th</a> <a s=24>THEN</a>
+        (<k>match</k> newmems_th <k>with</k>
+        | None -&gt; (<a href="#L167">has_auxmems</a> := <k>false</k>; <a s=78>ALL_TAC</a>)
+        | Some ths -&gt; (<a href="#L167">has_auxmems</a> := <k>true</k>; <a s=32>MP_TAC</a> <a href="#L176">ths</a>))) (<a href="#L170">asl</a>,<a href="#L170">w</a>))
+      <a s=24>THEN</a>
+
+      <c>(* store it to a reference, or make them assumptions *)</c>
+      <a s=93>W</a> (<k>fun</k> _ -&gt;
+        <k>match</k> <a href="#L163">store_update_to</a> <k>with</k>
+        | None -&gt; <a s=68>STRIP_TAC</a> <a s=24>THEN</a> (<k>if</k> !<a href="#L167">has_auxmems</a> <k>then</k> <a s=68>STRIP_TAC</a> <k>else</k> <a s=78>ALL_TAC</a>)
+        | Some to_ref -&gt;
+          <k>if</k> !<a href="#L167">has_auxmems</a> <k>then</k>
+            <a s=35>DISCH_THEN</a> (<k>fun</k> auxmems -&gt; <a s=35>DISCH_THEN</a> (<k>fun</k> res -&gt;
+              <a href="#L183">to_ref</a> := (<a s=94>CONJUNCTS</a> <a href="#L185">res</a>, <a s=94>CONJUNCTS</a> <a href="#L185">auxmems</a>); <a s=78>ALL_TAC</a>))
+          <k>else</k>
+            <a s=35>DISCH_THEN</a> (<k>fun</k> res -&gt; <a href="#L183">to_ref</a> := (<a s=94>CONJUNCTS</a> <a href="#L188">res</a>, []); <a s=78>ALL_TAC</a>)));;
+
+<c>(* A variant of X86_STEPS_TAC but uses DISCARD_OLDSTATE_AGGRESSIVELY_TAC
+   instead.
+   TODO: receive dead value info &amp; use it, as X86_N_STEPS_TAC does *)</c>
+<k>let</k> <d s=95>X86_N_STEPS_TAC</d> th snums stname_suffix stnames_no_discard =
+  <k>let</k> stnames = List.map (<k>fun</k> s -&gt; <a href="#L194">s</a> ^ <a href="#L193">stname_suffix</a>) (<a s=96>statenames</a> <g>"s"</g> <a href="#L193">snums</a>) <k>in</k>
+  <a s=97>MAP_EVERY</a> (<k>fun</k> stname -&gt;
+    <a s=98>time</a> (<a s=90>X86_N_STEP_TAC</a> <a href="#L193">th</a> [] <a href="#L195">stname</a> None) None <a s=24>THEN</a>
+          <a s=99>DISCARD_OLDSTATE_AGGRESSIVELY_TAC</a> (<a href="#L195">stname</a>::<a href="#L193">stnames_no_discard</a>)
+            <k>false</k>)
+          <a href="#L194">stnames</a>;;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Definitions for stating program equivalence.                              *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* A recursive function for defining a conjunction of equality clauses *)</c>
+<k>let</k> <d s=100>mk_equiv_regs</d> = <a s=101>define</a>
+  <t>`((<d s=102>mk_equiv_regs</d>:((x86state,(N)<a s=6>word</a>)<a s=103>component</a>)<a s=7>list</a>-&gt;x86state#x86state-&gt;<a s=8>bool</a>)
+      [] s = true) <a s=12>/\</a>
+   (<a s=102>mk_equiv_regs</a> (CONS reg regs) (s1,s2) =
+     (<a s=102>mk_equiv_regs</a> regs (s1,s2) <a s=12>/\</a>
+      exists (<v>a</v>:(N)<a s=6>word</a>). <a s=13>read</a> reg s1 = <v>a</v> <a s=12>/\</a> <a s=13>read</a> reg s2 = <v>a</v>))`</t>;;
+
+<k>let</k> <d s=104>mk_equiv_regs2</d> = <a s=101>define</a>
+  <t>`((<d s=105>mk_equiv_regs2</d>
+    :((x86state,(N)<a s=6>word</a>)<a s=103>component</a>)<a s=7>list</a>-&gt;
+     ((x86state,(N)<a s=6>word</a>)<a s=103>component</a>)<a s=7>list</a>-&gt;x86state#x86state-&gt;<a s=8>bool</a>)
+      [] [] s = true) <a s=12>/\</a>
+   (<a s=105>mk_equiv_regs2</a> (CONS reg regs) (CONS reg2 regs2) (s1,s2) =
+     (<a s=105>mk_equiv_regs2</a> regs regs2 (s1,s2) <a s=12>/\</a>
+      exists (<v>a</v>:(N)<a s=6>word</a>). <a s=13>read</a> reg s1 = <v>a</v> <a s=12>/\</a> <a s=13>read</a> reg2 s2 = <v>a</v>))`</t>;;
+
+<k>let</k> <d s=106>mk_equiv_bool_regs</d> = <a s=101>define</a>
+  <t>`((<d s=107>mk_equiv_bool_regs</d>:((x86state,<a s=8>bool</a>)<a s=103>component</a>)<a s=7>list</a>-&gt;x86state#x86state-&gt;<a s=8>bool</a>)
+      [] s = true) <a s=12>/\</a>
+   (<a s=107>mk_equiv_bool_regs</a> (CONS reg regs) (s1,s2) =
+     (<a s=107>mk_equiv_bool_regs</a> regs (s1,s2) <a s=12>/\</a>
+      exists (<v>a</v>:<a s=8>bool</a>). <a s=13>read</a> reg s1 = <v>a</v> <a s=12>/\</a> <a s=13>read</a> reg s2 = <v>a</v>))`</t>;;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Tactics for proving equivalence of two partially different programs.      *)</c>
+<c>(* Renamed registers in the input programs should not affect the behavior of *)</c>
+<c>(* these tactics.                                                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* A lock-step simulation.
+  This abbreviates the new expression(s) appearing on the new state
+  expression(s) of the right-side program, and checks whether
+  new expression(s) appearing on the left-side program are equivalent
+  to it. If equal, it proceeds and adds the equality between read state
+  and their abbreviated values as assumptions.
+
+  It forgets abbreviations that were used in the past. *)</c>
+<k>let</k> <d s=108>X86_LOCKSTEP_TAC</d> =
+  <k>let</k> update_eqs_prog1: (thm list * thm list) ref = ref ([],[]) <k>in</k>
+  <k>let</k> update_eqs_prog2: (thm list * thm list) ref = ref ([],[]) <k>in</k>
+
+  <k>let</k> the_sp = <t>`<a s=109>RSP</a>`</t> <k>in</k>
+  <k>let</k> forget_expr (comp:term) = <a href="#L250">comp</a> &lt;&gt; <a href="#L249">the_sp</a> <k>in</k>
+
+  <k>fun</k> execth execth' (snum:int) (snum':int) (stname'_suffix:string) -&gt;
+    <k>let</k> new_stname = <g>"s"</g> ^ (string_of_int <a href="#L252">snum</a>) <k>in</k>
+    <k>let</k> new_stname' = <g>"s"</g> ^ (string_of_int <a href="#L252">snum'</a>) ^ <a href="#L252">stname'_suffix</a> <k>in</k>
+
+    <c>(* 1. One step on the left program. *)</c>
+    <c>(* Get the right program's current state name "s'" from
+       `eventually_n x86 n (\s. eventually_n x86 n' .. s') s`,
+       and stash assumptions over the right state. *)</c>
+    (<k>fun</k> (asl,g) -&gt;
+      <c>(* Print log *)</c>
+      Printf.printf <g>"X86_LOCKSTEP_TAC (%d,%d)\n%!"</g> <a href="#L252">snum</a> <a href="#L252">snum'</a>;
+      Printf.printf <g>"Running left...\n"</g>;
+      <k>let</k> cur_stname' = <a s=110>name_of</a> (<a s=111>rand</a> (snd ((<a s=112>dest_abs</a> <a s=113>o</a> <a s=111>rand</a> <a s=113>o</a> <a s=114>rator</a>) <a href="#L260">g</a>))) <k>in</k>
+      <a s=115>STASH_ASMS_OF_READ_STATES</a> [<a href="#L264">cur_stname'</a>] (<a href="#L260">asl</a>,<a href="#L260">g</a>)) <a s=24>THEN</a>
+    <a s=90>X86_N_STEP_TAC</a> <a href="#L252">execth</a> [] <a href="#L253">new_stname</a> (Some <a href="#L246">update_eqs_prog1</a>) None <a s=24>THEN</a>
+    <c>(*cleanup assumptions that use old abbrevs*)</c>
+    <a s=99>DISCARD_OLDSTATE_AGGRESSIVELY_TAC</a> [<a href="#L253">new_stname</a>] <k>false</k> <a s=24>THEN</a>
+    <a s=116>RECOVER_ASMS_OF_READ_STATES</a> <a s=24>THEN</a>
+
+    <c>(* 2. One step on the right program. *)</c>
+    (<k>fun</k> (asl,g) -&gt; Printf.printf <g>"Running right...\n"</g>; <a s=78>ALL_TAC</a> (<a href="#L272">asl</a>,<a href="#L272">g</a>)) <a s=24>THEN</a>
+    <a s=117>MATCH_MP_TAC</a> <a s=118>EVENTUALLY_N_SWAP</a> <a s=24>THEN</a>
+    <a s=115>STASH_ASMS_OF_READ_STATES</a> [<a href="#L253">new_stname</a>] <a s=24>THEN</a>
+    <a s=90>X86_N_STEP_TAC</a> <a href="#L252">execth'</a> [] <a href="#L254">new_stname'</a> (Some <a href="#L247">update_eqs_prog2</a>) None <a s=24>THEN</a>
+    <c>(*cleanup assumptions that use old abbrevs*)</c>
+    <a s=99>DISCARD_OLDSTATE_AGGRESSIVELY_TAC</a> [<a href="#L254">new_stname'</a>] <k>true</k> <a s=24>THEN</a>
+    <c>(* .. and dead registers. *)</c>
+    <a s=116>RECOVER_ASMS_OF_READ_STATES</a> <a s=24>THEN</a>
+    <a s=117>MATCH_MP_TAC</a> <a s=118>EVENTUALLY_N_SWAP</a> <a s=24>THEN</a>
+
+    <c>(* 3. Abbreviate expressions that appear in the new state expressions
+          created from step 2. *)</c>
+    <a s=93>W</a> (<k>fun</k> (asl,g) -&gt;
+      <k>let</k> update_eqs_prog1_list,aux_mem_updates_prog1_list = !<a href="#L246">update_eqs_prog1</a> <k>in</k>
+      <k>let</k> update_eqs_prog2_list,aux_mem_updates_prog2_list = !<a href="#L247">update_eqs_prog2</a> <k>in</k>
+      <k>if</k> List.length <a href="#L285">update_eqs_prog1_list</a> &lt;&gt; List.length <a href="#L286">update_eqs_prog2_list</a>
+      <k>then</k>
+        (Printf.printf <g>"Updated components mismatch:\n"</g>;
+         Printf.printf <g>"\tprog1: "</g>;
+         List.iter (<k>fun</k> th -&gt; <a s=119>print_qterm</a> (<a s=120>concl</a> <a href="#L291">th</a>)) <a href="#L285">update_eqs_prog1_list</a>;
+         Printf.printf <g>"\n\tprog2: "</g>;
+         List.iter (<k>fun</k> th -&gt; <a s=119>print_qterm</a> (<a s=120>concl</a> <a href="#L293">th</a>)) <a href="#L286">update_eqs_prog2_list</a>;
+         failwith <g>"X86_LOCKSTEP_TAC"</g>)
+      <k>else</k> <k>if</k> List.length aux_mem_updates_prog1_list &lt;&gt;
+              List.length aux_mem_updates_prog2_list
+      <k>then</k>
+        (Printf.printf <g>"Updated auxiliary memory components mismatch:\n"</g>;
+         Printf.printf <g>"\tprog1: "</g>;
+         List.iter (<k>fun</k> th -&gt; <a s=119>print_qterm</a> (<a s=120>concl</a> <a href="#L300">th</a>)) aux_mem_updates_prog1_list;
+         Printf.printf <g>"\n\tprog2: "</g>;
+         List.iter (<k>fun</k> th -&gt; <a s=119>print_qterm</a> (<a s=120>concl</a> <a href="#L302">th</a>)) aux_mem_updates_prog2_list;
+         failwith <g>"X86_LOCKSTEP_TAC"</g>)
+      <k>else</k>
+        <k>let</k> eqs = <a s=121>zip</a> <a href="#L285">update_eqs_prog1_list</a> <a href="#L286">update_eqs_prog2_list</a> <k>in</k>
+        <a s=97>MAP_EVERY</a> <a s=87>ASSUME_TAC</a> aux_mem_updates_prog1_list <a s=24>THEN</a>
+        <a s=97>MAP_EVERY</a> <a s=87>ASSUME_TAC</a> aux_mem_updates_prog2_list <a s=24>THEN</a>
+        <a s=97>MAP_EVERY</a>
+          (<k>fun</k> (eq1,eq2) -&gt;
+            <k>let</k> oc1:term option = <a s=122>get_read_component</a> (<a s=120>concl</a> <a href="#L309">eq1</a>) <k>in</k>
+            <k>let</k> oc2:term option = <a s=122>get_read_component</a> (<a s=120>concl</a> <a href="#L309">eq2</a>) <k>in</k>
+            <k>match</k> <a href="#L310">oc1</a>,<a href="#L311">oc2</a> <k>with</k>
+            | Some comp1, Some comp2 -&gt;
+              <a s=123>ABBREV_READS_TAC</a> (<a href="#L309">eq1</a>,<a href="#L309">eq2</a>) (<a href="#L250">forget_expr</a> <a href="#L313">comp1</a>)
+            | _ -&gt; <a s=78>ALL_TAC</a>)
+          <a href="#L305">eqs</a>);;
+
+<k>let</k> <d s=124>EQUIV_INITIATE_TAC</d> input_equiv_states_th =
+  <a s=125>ENSURES2_INIT_TAC</a> <g>"s0"</g> <g>"s0'"</g> <a s=24>THEN</a>
+  <k>let</k> input_pred = <a s=126>SPEC_ALL</a>
+      (<a s=33>SPECL</a> [<t>`s0:x86state`</t>;<t>`s0':x86state`</t>] <a href="#L318">input_equiv_states_th</a>) <k>in</k>
+  <a s=76>UNDISCH_TAC</a> (fst (<a s=127>dest_binary</a> <g>"="</g> (<a s=120>concl</a> <a href="#L320">input_pred</a>))) <a s=24>THEN</a>
+  <a s=128>GEN_REWRITE_TAC</a> <a s=57>LAND_CONV</a> [<a href="#L318">input_equiv_states_th</a>] <a s=24>THEN</a>
+  <a s=25>REWRITE_TAC</a> [<a s=129>C_ARGUMENTS</a>;<a s=130>SOME_FLAGS</a>;<a s=100>mk_equiv_regs</a>;<a s=104>mk_equiv_regs2</a>;<a s=106>mk_equiv_bool_regs</a>] <a s=24>THEN</a>
+  <a s=68>STRIP_TAC</a>;;
+
+<k>let</k> <d s=131>X86_N_STUTTER_LEFT_TAC</d> exec_th (snames:int list): tactic =
+  <a s=93>W</a> (<k>fun</k> (asl,w) -&gt;
+    <c>(* get the state name of the 'right' program *)</c>
+    <k>let</k> t' = fst (<a s=132>dest_comb</a> <a href="#L328">w</a>) <k>in</k>
+    <k>let</k> inner_eventually = snd (<a s=112>dest_abs</a> (snd (<a s=132>dest_comb</a> (<a href="#L330">t'</a>)))) <k>in</k>
+    <k>let</k> sname = fst (<a s=133>dest_var</a> (snd (<a s=132>dest_comb</a> <a href="#L331">inner_eventually</a>))) <k>in</k>
+    <a s=115>STASH_ASMS_OF_READ_STATES</a> [<a href="#L332">sname</a>] <a s=24>THEN</a>
+    <a s=95>X86_N_STEPS_TAC</a> <a href="#L327">exec_th</a> <a href="#L327">snames</a> <g>""</g> [] <a s=24>THEN</a>
+    <a s=116>RECOVER_ASMS_OF_READ_STATES</a> <a s=24>THEN</a>
+    <a s=134>CLARIFY_TAC</a>);;
+
+<k>let</k> <d s=135>X86_N_STUTTER_RIGHT_TAC</d> exec_th (snames:int list) (st_suffix:string)
+    : tactic =
+  <a s=93>W</a> (<k>fun</k> (asl,w) -&gt;
+    <c>(* get the state name of the 'left' program *)</c>
+    <k>let</k> sname = fst (<a s=133>dest_var</a> (snd (<a s=132>dest_comb</a> <a href="#L340">w</a>))) <k>in</k>
+    <a s=117>MATCH_MP_TAC</a> <a s=118>EVENTUALLY_N_SWAP</a> <a s=24>THEN</a>
+    <a s=115>STASH_ASMS_OF_READ_STATES</a> [<a href="#L342">sname</a>] <a s=24>THEN</a>
+    <a s=95>X86_N_STEPS_TAC</a> <a href="#L338">exec_th</a> <a href="#L338">snames</a> <a href="#L338">st_suffix</a> [] <a s=24>THEN</a>
+    <a s=116>RECOVER_ASMS_OF_READ_STATES</a> <a s=24>THEN</a>
+    <a s=117>MATCH_MP_TAC</a> <a s=118>EVENTUALLY_N_SWAP</a> <a s=24>THEN</a>
+    <a s=134>CLARIFY_TAC</a>);;
+
+
+<c>(* EQUIV_STEPS_TAC simulates two partially different programs and makes
+  abbreviations of the new symbolic expressions after each step.
+  Instructions are considered equivalent if they are alpha-equivalent.
+  It takes a list of 'action's that describe how the symbolic execution
+  engine must be run. Each action is consumed by EQUIV_STEP_TAC and
+  a proper tactic is taken.
+
+  Note that this tactic may remove assumptions on abbreviations if they are
+  considered unused.
+
+  TODO: implement dead_value_info_left and dead_value_info_right arguments
+  as Arm's EQUIV_STEP_TAC and use those.
+  TODO2: implement &amp; use SIMPLIFY_MAYCHANGES_TAC as Arm's EQUIV_STEP_TAC does.
+*)</c>
+
+<k>let</k> <d s=136>EQUIV_STEP_TAC</d> action execth1 execth2: tactic =
+  <k>let</k> get_or_nil i (x:term list array option) =
+    <k>match</k> <a href="#L367">x</a> <k>with</k>
+    | None -&gt; []
+    | Some arr -&gt; arr.(<a href="#L367">i</a>) <k>in</k>
+  <k>let</k> run_tac (tac:tactic) (msg:string):tactic =
+    <k>fun</k> (asl,w) -&gt;
+      <k>try</k> <a href="#L371">tac</a> (<a href="#L372">asl</a>,<a href="#L372">w</a>)
+      <k>with</k> Failure s -&gt;
+        (<a s=137>PRINT_TAC</a> (<a href="#L371">msg</a> ^ <g>": reason: "</g> ^ <a href="#L374">s</a>)
+         <a s=24>THEN</a> <a s=138>PRINT_GOAL_TAC</a> <a s=24>THEN</a> <a s=139>NO_TAC</a>) (<a href="#L372">asl</a>,<a href="#L372">w</a>) <k>in</k>
+
+  <k>match</k> <a href="#L366">action</a> <k>with</k>
+  | (<g>"equal"</g>,lstart,lend,rstart,rend) -&gt;
+    <k>assert</k> (<a href="#L379">lend</a> - <a href="#L379">lstart</a> = <a href="#L379">rend</a> - <a href="#L379">rstart</a>);
+    <a s=140>REPEAT_I_N</a> 0 (<a href="#L379">lend</a> - <a href="#L379">lstart</a>)
+      (<k>fun</k> i -&gt;
+        <k>let</k> il,ir = (<a href="#L379">lstart</a>+<a href="#L382">i</a>),(<a href="#L379">rstart</a>+<a href="#L382">i</a>) <k>in</k>
+        <a s=98>time</a> (<a s=108>X86_LOCKSTEP_TAC</a> <a href="#L366">execth1</a> <a href="#L366">execth2</a> (<a href="#L383">il</a>+1) (ir+1) <g>"'"</g>)
+        <a s=24>THEN</a> (<k>if</k> <a href="#L382">i</a> <k>mod</k> 20 = 0 <k>then</k> <a s=141>CLEAR_UNUSED_ABBREVS</a> <k>else</k> <a s=78>ALL_TAC</a>)
+        <a s=24>THEN</a> <a s=134>CLARIFY_TAC</a>)
+  | (<g>"insert"</g>,lstart,lend,rstart,rend) -&gt;
+    <k>if</k> <a href="#L387">lstart</a> &lt;&gt; <a href="#L387">lend</a> <k>then</k> failwith <g>"insert's lstart and lend must be equal"</g>
+    <k>else</k> <k>begin</k>
+      (<k>if</k> <a href="#L387">rend</a> - <a href="#L387">rstart</a> &gt; 50 <k>then</k>
+        Printf.printf <g>"Warning: too many instructions: insert %d~%d\n"</g> <a href="#L387">rstart</a> <a href="#L387">rend</a>);
+      <a href="#L371">run_tac</a> (<a s=135>X86_N_STUTTER_RIGHT_TAC</a> <a href="#L366">execth2</a> ((<a href="#L387">rstart</a>+1)<a s=142>--</a><a href="#L387">rend</a>) <g>"'"</g>)
+        <g>"insert failed"</g>
+    <k>end</k>
+  | (<g>"delete"</g>,lstart,lend,rstart,rend) -&gt;
+    <k>if</k> <a href="#L395">rstart</a> &lt;&gt; <a href="#L395">rend</a> <k>then</k> failwith <g>"delete's rstart and rend must be equal"</g>
+    <k>else</k> <k>begin</k>
+      (<k>if</k> <a href="#L395">lend</a> - <a href="#L395">lstart</a> &gt; 50 <k>then</k>
+        Printf.printf <g>"Warning: too many instructions: delete %d~%d\n"</g> <a href="#L395">lstart</a> <a href="#L395">lend</a>);
+      <a href="#L371">run_tac</a> (<a s=131>X86_N_STUTTER_LEFT_TAC</a> <a href="#L366">execth1</a> ((<a href="#L395">lstart</a>+1)<a s=142>--</a><a href="#L395">lend</a>))
+        <g>"delete failed"</g>
+    <k>end</k>
+  | (<g>"replace"</g>,lstart,lend,rstart,rend) -&gt;
+    (<k>if</k> <a href="#L403">lend</a> - <a href="#L403">lstart</a> &gt; 50 || <a href="#L403">rend</a> - <a href="#L403">rstart</a> &gt; 50 <k>then</k>
+      Printf.printf <g>"Warning: too many instructions: replace %d~%d %d~%d\n"</g>
+          <a href="#L403">lstart</a> <a href="#L403">lend</a> <a href="#L403">rstart</a> <a href="#L403">rend</a>);
+    (<a href="#L371">run_tac</a> (<a s=131>X86_N_STUTTER_LEFT_TAC</a> <a href="#L366">execth1</a> ((<a href="#L403">lstart</a>+1)<a s=142>--</a><a href="#L403">lend</a>))
+       <g>"replace failed: stuttering left"</g>
+     <a s=24>THEN</a>
+     <a href="#L371">run_tac</a> (<a s=135>X86_N_STUTTER_RIGHT_TAC</a> <a href="#L366">execth2</a> ((<a href="#L403">rstart</a>+1)<a s=142>--</a><a href="#L403">rend</a>) <g>"'"</g>)
+       <g>"replace failed: stuttering right"</g>)
+  | (s,_,_,_,_) -&gt; failwith (<g>"Unknown action: "</g> ^ <a href="#L412">s</a>);;
+
+
+<k>let</k> <d s=143>EQUIV_STEPS_TAC</d> actions execth1 execth2: tactic =
+  <a s=97>MAP_EVERY</a>
+    (<k>fun</k> action -&gt;
+      <a s=136>EQUIV_STEP_TAC</a> <a href="#L417">action</a> <a href="#L415">execth1</a> <a href="#L415">execth2</a>)
+    <a href="#L415">actions</a>;;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Tactics for proving equivalence of two programs that have reordered       *)</c>
+<c>(* instructions.                                                             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* Simulate an instruction of the left program and assign fresh variables
+    to the RHSes of new state equations (`read c s = RHS`).
+    store_to is a list of `RHS = assigned_fresh_var` theorems.
+    The equations on assigned fresh variables (`RHS = assigned_fresh_var`)
+    do not appear as assumptions.
+*)</c>
+
+<k>let</k> <d s=144>is_store_inst</d> (t:term) =
+  <k>let</k> <k>rec</k> is_part_of_memory t =
+    <k>if</k> <a s=145>is_const</a> <a href="#L435">t</a> <k>then</k> <a s=110>name_of</a> <a href="#L435">t</a> = <g>"memory"</g>
+    <k>else</k> <k>if</k> <a s=146>is_binary</a> <g>":&gt;"</g> <a href="#L435">t</a> <k>then</k> <a href="#L435">is_part_of_memory</a> (<a s=147>lhand</a> <a href="#L435">t</a>)
+    <k>else</k> <k>false</k> <k>in</k>
+  <a s=148>can</a> (<a s=149>find_term</a> (<k>fun</k> t -&gt; <a s=150>is_comb</a> <a href="#L439">t</a> &amp;&amp;
+    <k>let</k> c,args = <a s=151>strip_comb</a> <a href="#L439">t</a> <k>in</k>
+    <a s=110>name_of</a> <a href="#L440">c</a> = <g>"write"</g> &amp;&amp; <a href="#L435">is_part_of_memory</a> (<a s=152>hd</a> args))) <a href="#L434">t</a>;;
+
+
+<k>let</k> <d s=153>X86_N_STEP_AND_ABBREV_TAC</d> =
+  <k>let</k> update_eqs_prog = ref ([],[]) <k>in</k>
+  <k>let</k> inst_term = ref <t>`<a s=154>T</a>`</t> <k>in</k>
+  <k>fun</k> execth (new_stname) (store_to:thm list ref)
+             (regs_to_avoid_abbrev: term list)-&gt;
+    <c>(* Stash the right program's state equations first *)</c>
+    (<k>fun</k> (asl,g) -&gt;
+      <k>let</k> cur_stname' = <a s=110>name_of</a> (<a s=111>rand</a> (snd ((<a s=112>dest_abs</a> <a s=113>o</a> <a s=111>rand</a> <a s=113>o</a> <a s=114>rator</a>) <a href="#L450">g</a>))) <k>in</k>
+      <a s=115>STASH_ASMS_OF_READ_STATES</a> [<a href="#L451">cur_stname'</a>] (<a href="#L450">asl</a>,<a href="#L450">g</a>)) <a s=24>THEN</a>
+    <c>(* One step on the left program *)</c>
+    <a s=90>X86_N_STEP_TAC</a> <a href="#L447">execth</a> [] <a href="#L447">new_stname</a> (Some <a href="#L445">update_eqs_prog</a>) (Some <a href="#L446">inst_term</a>) <a s=24>THEN</a>
+    <a s=99>DISCARD_OLDSTATE_AGGRESSIVELY_TAC</a> [<a href="#L447">new_stname</a>] <k>false</k> <a s=24>THEN</a>
+    <a s=116>RECOVER_ASMS_OF_READ_STATES</a> <a s=24>THEN</a>
+    <c>(* Abbreviate RHSes of the new state equations *)</c>
+    <a s=93>W</a> (<k>fun</k> (asl,g) -&gt;
+      <k>let</k> update_eqs_prog_list, update_aux_mem_eqs_list = !<a href="#L445">update_eqs_prog</a> <k>in</k>
+      <c>(* Do not abbreviate auxiliary memory read outputs. Pretend that these
+         equations were already given before simulation :) This avoids control
+         flow-dependent behavior of abbreviation. *)</c>
+      <a s=97>MAP_EVERY</a> <a s=87>ASSUME_TAC</a> update_aux_mem_eqs_list <a s=24>THEN</a>
+
+      <c>(* avoid abbreviation of output of registers in regs_to_avoid_abbrev *)</c>
+      <k>let</k> update_eqs_noabbrev_list, update_eqs_prog_list =
+        <a s=155>partition</a> (<k>fun</k> th -&gt;  <c>(* th: `read X s = ...` *)</c>
+            <k>let</k> c = <a s=120>concl</a> <a href="#L467">th</a> <k>in</k> <a s=156>is_eq</a> <a href="#L468">c</a> &amp;&amp;
+              <a s=157>mem</a> (<a s=152>hd</a> (snd (<a s=151>strip_comb</a> (<a s=158>lhs</a> <a href="#L468">c</a>)))) <a href="#L448">regs_to_avoid_abbrev</a>)
+          <a href="#L466">update_eqs_prog_list</a> <k>in</k>
+      <a s=97>MAP_EVERY</a> <a s=87>ASSUME_TAC</a> <a href="#L466">update_eqs_noabbrev_list</a> <a s=24>THEN</a>
+
+      <k>if</k> <a s=144>is_store_inst</a> !<a href="#L446">inst_term</a> <k>then</k>
+        <c>(* Do not abbreviate the expressions of values stored to the memory;
+           conceptually they are not outputs. *)</c>
+        <a s=97>MAP_EVERY</a> <a s=87>ASSUME_TAC</a> <a href="#L459">update_eqs_prog_list</a>
+      <k>else</k>
+        <a s=97>MAP_EVERY</a>
+          (<k>fun</k> th -&gt; <c>(* th: `read X s = ...` *)</c> <a s=159>ABBREV_READ_TAC</a> <a href="#L479">th</a> <a href="#L447">store_to</a>)
+          <a href="#L459">update_eqs_prog_list</a>);;
+
+<c>(* store_to is a reference to list of state numbers and abbreviations.
+   It is initialized as empty when this tactic starts.
+   Unlike X86_N_STEP_AND_ABBREV_TAC, the equations on assigned fresh variables
+    (`RHS = assigned_fresh_var`) are added as assumptions. *)</c>
+<k>let</k> <d s=160>X86_N_STEPS_AND_ABBREV_TAC</d> execth (snums:int list)
+    (store_to: (int * thm) list ref)
+    (regs_to_avoid_abbrev: (term list) list option):tactic =
+  <k>let</k> regs_to_avoid_abbrev =
+    <k>match</k> <a href="#L488">regs_to_avoid_abbrev</a> <k>with</k>
+    | Some l -&gt; <a href="#L491">l</a> | None -&gt; <a s=161>replicate</a> [] (<a s=162>length</a> <a href="#L486">snums</a>) <k>in</k>
+  <k>if</k> <a s=162>length</a> <a href="#L489">regs_to_avoid_abbrev</a> &lt;&gt; <a s=162>length</a> <a href="#L486">snums</a>
+  <k>then</k> failwith <g>"regs_to_avoid_abbrev: length of snums and regs_to_avoid_abbrev mismatch"</g> <k>else</k>
+
+  <a s=93>W</a> (<k>fun</k> (asl,g) -&gt; <a href="#L487">store_to</a> := []; <a s=78>ALL_TAC</a>) <a s=24>THEN</a>
+  <c>(* Stash the right program's state equations first *)</c>
+  (<k>fun</k> (asl,g) -&gt;
+    <k>let</k> pat = <a s=163>term_match</a> []
+      <t>`<a s=17>eventually_n</a> <a s=16>x86</a> n0 (\<v>s'</v>. <a s=17>eventually_n</a> <a s=16>x86</a> n1 P s0) s1`</t> <k>in</k>
+    <k>let</k> _,assigns,_ = <a href="#L498">pat</a> <a href="#L497">g</a> <k>in</k>
+    <k>let</k> cur_stname = <a s=110>name_of</a>
+      (fst (List.find (<k>fun</k> a,b -&gt; <a href="#L502">b</a>=<t>`s0:x86state`</t>) assigns)) <k>in</k>
+    <a s=115>STASH_ASMS_OF_READ_STATES</a> [<a href="#L501">cur_stname</a>] (<a href="#L497">asl</a>,<a href="#L497">g</a>)) <a s=24>THEN</a>
+  <a s=97>MAP_EVERY</a>
+    (<k>fun</k> n,regs_to_avoid_abbrev -&gt;
+      <k>let</k> stname = <g>"s"</g> ^ (string_of_int <a href="#L505">n</a>) <k>in</k>
+      <k>let</k> store_to_n = ref [] <k>in</k>
+      (<k>fun</k> (asl,g) -&gt;
+        <k>let</k> _ = Printf.printf <g>"Stepping to state %s..\n%!"</g> <a href="#L506">stname</a> <k>in</k>
+        <a s=78>ALL_TAC</a> (<a href="#L508">asl</a>,<a href="#L508">g</a>)) <a s=24>THEN</a>
+      <a s=153>X86_N_STEP_AND_ABBREV_TAC</a> <a href="#L486">execth</a> <a href="#L506">stname</a> <a href="#L507">store_to_n</a> <a href="#L505">regs_to_avoid_abbrev</a> <a s=24>THEN</a>
+      (<k>fun</k> (asl,g) -&gt;
+        <a href="#L487">store_to</a> := (<a s=164>map</a> (<k>fun</k> x -&gt; (<a href="#L505">n</a>,<a href="#L513">x</a>)) !<a href="#L507">store_to_n</a>) @ !<a href="#L487">store_to</a>;
+        <k>if</k> !<a s=165>x86_print_log</a> <k>then</k> <k>begin</k>
+          Printf.printf <g>"%d new abbreviations (%d in total)\n%!"</g>
+            (List.length !<a href="#L507">store_to_n</a>) (List.length !<a href="#L487">store_to</a>)
+        <k>end</k>;
+        <a s=78>ALL_TAC</a> (<a href="#L512">asl</a>,<a href="#L512">g</a>)) <a s=24>THEN</a>
+      <a s=134>CLARIFY_TAC</a>)
+    (<a s=121>zip</a> <a href="#L486">snums</a> <a href="#L489">regs_to_avoid_abbrev</a>) <a s=24>THEN</a>
+  <a s=116>RECOVER_ASMS_OF_READ_STATES</a>;;
+
+<c>(* For the right program. abbrevs must be generated by X86_N_STEPS_AND_ABBREV_TAC. *)</c>
+<k>let</k> <d s=166>X86_N_STEPS_AND_REWRITE_TAC</d> execth (snums:int list) (inst_map: int list)
+      (abbrevs: (int * thm) list ref)
+      (regs_to_avoid_abbrev: (term list) list option)
+      : tactic =
+  <c>(* Warning: no nested call of X86_N_STEPS_AND_REWRITE_TAC *)</c>
+  <k>let</k> abbrevs_cpy:(int * thm) list ref = ref [] <k>in</k>
+
+  <k>let</k> regs_to_avoid_abbrev =
+    <k>match</k> <a href="#L526">regs_to_avoid_abbrev</a> <k>with</k>
+    | Some l -&gt; <a href="#L533">l</a> | None -&gt; <a s=161>replicate</a> [] (<a s=162>length</a> <a href="#L524">snums</a>) <k>in</k>
+  <k>if</k> <a s=162>length</a> <a href="#L531">regs_to_avoid_abbrev</a> &lt;&gt; <a s=162>length</a> <a href="#L524">snums</a>
+  <k>then</k> failwith <g>"regs_to_avoid_abbrev: length of snums and regs_to_avoid_abbrev mismatch"</g> <k>else</k>
+
+  <c>(* Stash the left program's state equations first *)</c>
+  (<k>fun</k> (asl,g) -&gt;
+    <a href="#L529">abbrevs_cpy</a> := !<a href="#L525">abbrevs</a>;
+    <k>let</k> cur_stname = <a s=110>name_of</a> (<a s=111>rand</a> <a href="#L538">g</a>) <k>in</k>
+    <a s=115>STASH_ASMS_OF_READ_STATES</a> [<a href="#L540">cur_stname</a>] (<a href="#L538">asl</a>,<a href="#L538">g</a>)) <a s=24>THEN</a>
+  <a s=97>MAP_EVERY</a>
+    (<k>fun</k> n,regs_to_avoid_abbrev -&gt;
+      <k>let</k> stname = <g>"s"</g> ^ (string_of_int <a href="#L543">n</a>) ^ <g>"'"</g> <k>in</k>
+      <k>let</k> new_state_eq = ref ([],[]) <k>in</k>
+      <k>let</k> inst_term = ref <t>`<a s=154>T</a>`</t> <k>in</k>
+      <a s=93>W</a> (<k>fun</k> (asl,g) -&gt;
+        <k>let</k> _ = Printf.printf <g>"Stepping to state %s.. (has %d remaining abbrevs)\n%!"</g>
+            <a href="#L544">stname</a> (List.length !<a href="#L529">abbrevs_cpy</a>) <k>in</k>
+        <a s=78>ALL_TAC</a>) <a s=24>THEN</a>
+      <a s=117>MATCH_MP_TAC</a> <a s=118>EVENTUALLY_N_SWAP</a> <a s=24>THEN</a>
+      <a s=90>X86_N_STEP_TAC</a> <a href="#L524">execth</a> [] <a href="#L544">stname</a> (Some <a href="#L545">new_state_eq</a>) (Some <a href="#L546">inst_term</a>) <a s=24>THEN</a>
+      <a s=99>DISCARD_OLDSTATE_AGGRESSIVELY_TAC</a> [<a href="#L544">stname</a>] <k>false</k> <a s=24>THEN</a>
+      <a s=117>MATCH_MP_TAC</a> <a s=118>EVENTUALLY_N_SWAP</a> <a s=24>THEN</a>
+      (<k>fun</k> (asl,g) -&gt;
+        <k>let</k> n_at_lprog = List.nth <a href="#L524">inst_map</a> (<a href="#L543">n</a>-1) <k>in</k>
+        <k>let</k> abbrevs_for_st_n, leftover = List.partition (<k>fun</k> (n',t)-&gt;<a href="#L557">n'</a>=<a href="#L556">n_at_lprog</a>) !<a href="#L529">abbrevs_cpy</a> <k>in</k>
+        <k>let</k> _ = <a href="#L529">abbrevs_cpy</a> := leftover <k>in</k>
+
+        <c>(* new_state_eqs is the updated state components of the 'right' program
+           instruction, which are outputs of the instruction.
+           new_aux_mem_eqs are auxiliary equations between memory read and their
+           right hand sides that are automatically inferred. They are not
+           outputs of the instruction. *)</c>
+        <k>let</k> new_state_eqs, new_aux_mem_eqs = !<a href="#L545">new_state_eq</a> <k>in</k>
+
+        (<k>if</k> !<a s=165>x86_print_log</a> <k>then</k> <k>begin</k>
+          Printf.printf <g>"X86_N_STEPS_AND_REWRITE_TAC: new_state_eqs:\n"</g>;
+          List.iter (<k>fun</k> t -&gt; Printf.printf <g>"    `%s`\n"</g> (<a s=167>string_of_term</a> (<a s=120>concl</a> <a href="#L569">t</a>))) <a href="#L565">new_state_eqs</a>;
+          Printf.printf <g>"X86_N_STEPS_AND_REWRITE_TAC: new_aux_mem_eqs:\n"</g>;
+          List.iter (<k>fun</k> t -&gt; Printf.printf <g>"    `%s`\n"</g> (<a s=167>string_of_term</a> (<a s=120>concl</a> <a href="#L571">t</a>))) new_aux_mem_eqs;
+        <k>end</k>);
+
+        <c>(* Reading flags may not have 'read flag s = ..' form, but just
+            'read flag s' or '~(read flag s)'. They don't need to be rewritten.
+           Also, 'read PC' should not be rewritten as well. Collect them
+           separately. *)</c>
+        <k>let</k> new_state_eqs_norewrite,new_state_eqs =
+          List.partition
+            (<k>fun</k> th -&gt; not (<a s=156>is_eq</a> (<a s=120>concl</a> <a href="#L580">th</a>))
+                       || (<a s=168>is_read_pc</a> (<a s=158>lhs</a> (<a s=120>concl</a> <a href="#L580">th</a>)))
+                       || (<a s=169>is_read_events</a> (<a s=158>lhs</a> (<a s=120>concl</a> <a href="#L580">th</a>))))
+          <a href="#L578">new_state_eqs</a> <k>in</k>
+
+        <c>(* filter out regs from new_state_eqs that are regs_to_avoid_abbrev.
+           If the instruction is a store instruction, do not abbreviate
+           expressions of values that are stored to the memory because
+           they are not outputs. *)</c>
+        <k>let</k> new_state_eqs_noabbrev, new_state_eqs =
+          <k>if</k> <a s=144>is_store_inst</a> !<a href="#L546">inst_term</a> <k>then</k> <a href="#L589">new_state_eqs</a>,[]
+          <k>else</k> <a s=155>partition</a>
+            (<k>fun</k> th -&gt;
+              <k>let</k> updating_comp = <a s=152>hd</a> (snd (<a s=151>strip_comb</a> (<a s=158>lhs</a> (<a s=120>concl</a> <a href="#L592">th</a>)))) <k>in</k>
+              <a s=157>mem</a> <a href="#L593">updating_comp</a> <a href="#L543">regs_to_avoid_abbrev</a>)
+            <a href="#L589">new_state_eqs</a> <k>in</k>
+
+        <k>if</k> List.length <a href="#L557">abbrevs_for_st_n</a> = List.length <a href="#L565">new_state_eqs</a> <k>then</k>
+          <c>(* For each `read c sn = rhs`, replace rhs with abbrev *)</c>
+          <k>let</k> new_state_eqs = <a s=170>filter_map</a>
+            (<k>fun</k> new_state_eq -&gt;
+              <k>let</k> rhs = <a s=171>rhs</a> (<a s=120>concl</a> <a href="#L600">new_state_eq</a>) <k>in</k>
+              <c>(* Find 'rhs = abbrev' from the left program's  updates. *)</c>
+              <k>match</k> List.find_opt
+                (<k>fun</k> (_,th') -&gt; <a s=158>lhs</a> (<a s=120>concl</a> <a href="#L604">th'</a>) = <a href="#L601">rhs</a>)
+                <a href="#L557">abbrevs_for_st_n</a> <k>with</k>
+              | Some (_,rhs_to_abbrev) -&gt;
+                (<k>try</k>
+                  <a href="#L606">Some</a> (<a s=172>GEN_REWRITE_RULE</a> <a s=173>RAND_CONV</a> [<a href="#L606">rhs_to_abbrev</a>] <a href="#L600">new_state_eq</a>)
+                <k>with</k> Failure _ -&gt;
+                  (Printf.printf <g>"Failed to proceed.\n"</g>;
+                    Printf.printf <g>"- rhs: `%s`\n"</g> (<a s=167>string_of_term</a> <a href="#L601">rhs</a>);
+                    Printf.printf <g>"- rhs_to_abbrev: `%s`\n"</g> (<a s=174>string_of_thm</a> <a href="#L606">rhs_to_abbrev</a>);
+                    failwith <g>"X86_N_STEPS_AND_REWRITE_TAC"</g>))
+              | None -&gt; <k>begin</k>
+                <c>(* This case happens when new_state_eq already has abbreviated RHS *)</c>
+                (<k>if</k> !<a s=165>x86_print_log</a> <k>then</k> <k>begin</k>
+                  Printf.printf <g>"X86_N_STEPS_AND_REWRITE_TAC: abbrevs_for_st_n does not have matching abbreviation for this: `%s`\n"</g> (<a s=167>string_of_term</a> <a href="#L601">rhs</a>);
+                <k>end</k>);
+                <a href="#L614">None</a>
+              <k>end</k>)
+            <a href="#L565">new_state_eqs</a> <k>in</k>
+          (<k>if</k> !<a s=165>x86_print_log</a> <k>then</k> <k>begin</k>
+            Printf.printf <g>"X86_N_STEPS_AND_REWRITE_TAC: updated new_state_eqs:\n"</g>;
+            List.iter (<k>fun</k> t -&gt; Printf.printf <g>"    `%s`\n"</g> (<a s=167>string_of_term</a> (<a s=120>concl</a> <a href="#L624">t</a>))) <a href="#L599">new_state_eqs</a>;
+            Printf.printf <g>"X86_N_STEPS_AND_REWRITE_TAC: new_state_eqs_noabbrev\n"</g>;
+            List.iter (<k>fun</k> t -&gt; Printf.printf <g>"    `%s`\n"</g> (<a s=167>string_of_term</a> (<a s=120>concl</a> <a href="#L626">t</a>))) <a href="#L589">new_state_eqs_noabbrev</a>;
+            Printf.printf <g>"X86_N_STEPS_AND_REWRITE_TAC: new_state_eqs_norewrite\n"</g>;
+            List.iter (<k>fun</k> t -&gt; Printf.printf <g>"    `%s`\n"</g> (<a s=167>string_of_term</a> (<a s=120>concl</a> <a href="#L628">t</a>))) <a href="#L578">new_state_eqs_norewrite</a>;
+          <k>end</k>);
+          <a s=97>MAP_EVERY</a> <a s=87>ASSUME_TAC</a> (new_aux_mem_eqs @ <a href="#L578">new_state_eqs_norewrite</a> @
+                                <a href="#L589">new_state_eqs_noabbrev</a> @
+                                <a href="#L599">new_state_eqs</a>) (<a href="#L555">asl</a>,<a href="#L555">g</a>)
+        <k>else</k>
+          (Printf.printf <g>"State number %d: length mismatch: %d &lt;&gt; %d\n"</g>
+            <a href="#L543">n</a> (List.length <a href="#L599">new_state_eqs</a>) (List.length <a href="#L557">abbrevs_for_st_n</a>);
+          Printf.printf <g>"  new state eq:\n"</g>;
+          List.iter (<k>fun</k> t -&gt; Printf.printf <g>"    %s\n"</g> (<a s=167>string_of_term</a> (<a s=120>concl</a> <a href="#L637">t</a>))) <a href="#L599">new_state_eqs</a>;
+          Printf.printf <g>"  old state eq:\n"</g>;
+          List.iter (<k>fun</k> (_,t) -&gt; Printf.printf <g>"    %s\n"</g> (<a s=167>string_of_term</a> (<a s=120>concl</a> <a href="#L639">t</a>))) <a href="#L557">abbrevs_for_st_n</a>;
+          failwith <g>"X86_N_STEPS_AND_REWRITE_TAC"</g>)) <a s=24>THEN</a> <a s=134>CLARIFY_TAC</a>)
+    (<a s=121>zip</a> <a href="#L524">snums</a> <a href="#L531">regs_to_avoid_abbrev</a>) <a s=24>THEN</a>
+  <a s=116>RECOVER_ASMS_OF_READ_STATES</a> <a s=24>THEN</a>
+  <a s=134>CLARIFY_TAC</a>;;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Functions that create statements that are related to program equivalence. *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* mk_equiv_statement creates a term
+   `!pc pc2 &lt;other quantifiers&gt;.
+      assum ==&gt; ensures2 x86
+        (\(s,s2). bytes_loaded s (word pc) mc1 /\
+                  read RIP s = word (pc+pc_ofs1) /\
+                  bytes_loaded s2 (word pc2) mc2 /\
+                  read RIP s2 = word (pc2+pc_ofs2) /\
+                  equiv_in (s,s2))
+        (\(s,s2). bytes_loaded s (word pc) mc1 /\
+                  read RIP s = word (pc+pc_ofs1_to) /\
+                  bytes_loaded s2 (word pc2) mc2 /\
+                  read RIP s2 = word (pc2+pc_ofs2_to) /\
+                  equiv_out (s,s2))
+        (\(s,s2) (s',s2'). maychange1 s s' /\ maychange2 s2 s2')
+        fnsteps1
+        fnsteps2`
+  equiv_in and equiv_out's first two universal quantifiers must be state_ty.
+
+  Enable equiv_print_log := true for debugging.
+
+  mc1_data and mc2_data are set to 'Some ...' if mc1 or mc2 has constant data
+  appended at the text section after mc1 and mc2.
+*)</c>
+<k>let</k> <d s=175>mk_equiv_statement</d>
+    (assum:term) (equiv_in:thm) (equiv_out:thm)
+    (mc1:thm) (data1:thm option) (pc_ofs1:int) (pc_ofs1_to:int) (maychange1:term)
+    (<m c=1>mc2</m>:thm) (data2:thm option) (pc_ofs2:int) (pc_ofs2_to:int) (maychange2:term)
+    (fnsteps1:term) (fnsteps2:term):term =
+  <a s=178>mk_equiv_statement_template</a> <t>`:x86state`</t> <t>`<a s=16>x86</a>`</t> <t>`<a s=10>bytes_loaded</a>`</t> <t>`RIP`</t>
+    assum equiv_in equiv_out
+    mc1 data1 pc_ofs1 pc_ofs1_to maychange1
+    <m c=1>mc2</m> data2 pc_ofs2 pc_ofs2_to maychange2
+    fnsteps1 fnsteps2;;
+
+<c>(* Program equivalence between two straight-line programs,
+   starting from its begin to end. *)</c>
+<k>let</k> <d s=179>mk_equiv_statement_simple</d> (assum:term) (equiv_in:thm) (equiv_out:thm)
+    mc1 (exec1:thm * thm option array) (maychange1:term)
+    mc2 (exec2:thm * thm option array) (maychange2:term):term =
+  <k>let</k> count_num_insts (a:thm option array) =
+    <k>let</k> n = ref 0 <k>in</k>
+    <k>for</k> i = 0 <k>to</k> Array.length <a href="#L689">a</a> - 1 <k>do</k>
+      <k>if</k> a.(<a href="#L691">i</a>) &lt;&gt; None <k>then</k> <a href="#L690">n</a> := 1 + !<a href="#L690">n</a>
+    <k>done</k>;
+    !<a href="#L690">n</a> <k>in</k>
+  <k>let</k> mc1_length = Array.length (snd exec1) <k>in</k>
+  <k>let</k> mc2_length = Array.length (snd exec2) <k>in</k>
+  <a s=175>mk_equiv_statement</a> assum equiv_in equiv_out
+    mc1 None 0 <a href="#L695">mc1_length</a> maychange1
+    <m c=1>mc2</m> None 0 <a href="#L696">mc2_length</a> maychange2
+    (<a s=180>mk_abs</a> (<t>`s:x86state`</t>,<a s=181>mk_small_numeral</a>(<a href="#L689">count_num_insts</a> (snd exec1))))
+    (<a s=180>mk_abs</a> (<t>`s:x86state`</t>,<a s=181>mk_small_numeral</a>(<a href="#L689">count_num_insts</a> (snd exec2))));;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1082,""],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[60,"../../../hol-light/bool.ml.html"],[97,"../../../hol-light/nums.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[564,"../../common/relational.ml.html"],[1192,"x86.ml.html"],[566,"../../common/relational_n.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[109,"../../../hol-light/simp.ml.html"],[114,"../../../hol-light/theorems.ml.html"],[70,"../../../hol-light/equal.ml.html"],[1066,"decode.ml.html"],[89,"../../../hol-light/lists.ml.html"],[28,"../../../hol-light/Library/bitmatch.ml.html"],[546,"../../common/for_hollight.ml.html"],[570,"../../common/words2.ml.html"],[85,"../../../hol-light/int.ml.html"],[542,"../../common/equiv.ml.html"],[557,"../../common/misc.ml.html"],[93,"../../../hol-light/meson.ml.html"],[88,"../../../hol-light/lib.ml.html"],[68,"../../../hol-light/define.ml.html"],[101,"../../../hol-light/printer.ml.html"],[565,"../../common/relational2.ml.html"],[58,"../../../hol-light/basics.ml.html"],[1198,"../tutorial/rel_equivtac.ml.html"],[1199,"../tutorial/rel_reordertac.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,19,0],[2,575,19],[3,150,27],[4,244,70],[5,62,38],[6,397,1034],[7,976,92],[8,114,75],[1,21,24],[9,21,27],[6,535,956],[4,98,68],[10,76,51],[4,159,69],[11,1073,207],[12,4456,1089],[13,154,44],[1,29,1],[14,907,115],[11,1248,209],[13,349,45],[14,183,16],[14,518,65],[14,134,8],[15,666,55],[11,1247,128],[13,348,23],[16,418,69],[17,373,43],[16,59,8],[14,291,41],[14,446,58],[4,263,32],[15,675,59],[14,639,79],[14,244,31],[1,69,2],[1,69,25],[1,71,3],[15,627,41],[18,1832,69],[19,34,3],[17,101,14],[15,633,43],[18,76,15],[17,214,31],[20,1176,69],[21,118,23],[18,96,16],[3,486,57],[18,447,68],[22,360,43],[1,83,4],[18,1832,273],[19,35,151],[14,350,46],[17,145,23],[14,366,47],[1,88,5],[19,43,153],[19,42,5],[23,2190,493],[24,938,24],[1,94,6],[4,426,73],[12,4455,456],[12,3032,446],[14,688,89],[14,693,90],[14,407,54],[14,556,70],[4,286,35],[19,182,37],[14,134,9],[14,698,91],[14,458,60],[21,110,20],[14,177,14],[25,1419,127],[14,528,66],[14,705,92],[14,171,12],[14,276,39],[15,644,46],[9,29,2],[25,1436,130],[14,249,32],[26,979,70],[9,36,3],[1,162,7],[12,6090,595],[24,450,2],[27,26,6],[4,152,16],[1,193,8],[25,1314,117],[14,192,19],[27,464,85],[24,488,3],[1,207,9],[28,960,40],[1,208,26],[10,61,64],[1,214,10],[1,215,27],[1,223,11],[1,224,28],[1,245,12],[12,132,671],[29,160,32],[8,410,41],[8,288,31],[27,28,7],[8,405,40],[24,564,6],[24,573,7],[14,582,73],[30,249,4],[29,727,67],[8,492,52],[27,312,58],[24,671,10],[24,602,9],[1,318,13],[30,796,21],[4,277,34],[31,121,15],[15,662,53],[12,4475,458],[12,4465,457],[1,327,14],[8,285,30],[8,279,28],[25,1388,125],[1,338,15],[1,366,16],[25,2081,187],[14,843,108],[14,174,13],[25,1423,128],[24,714,12],[27,188,33],[1,415,17],[1,434,18],[8,247,21],[31,116,14],[17,22,0],[27,93,19],[31,259,27],[8,251,23],[31,106,12],[27,38,10],[1,444,19],[4,77,67],[27,222,39],[8,652,71],[27,274,48],[17,24,1],[24,683,11],[1,486,20],[27,184,32],[27,210,37],[2,165,10],[27,48,12],[12,10,0],[1,524,21],[29,749,71],[12,5964,591],[12,5967,592],[21,32,6],[17,26,2],[15,640,44],[17,139,22],[29,750,72],[1,673,22],[32,36,1],[33,44,1],[24,1028,26],[1,686,23],[8,264,26],[5,238,27]];window.HOLDOC_SETS=[[2,3],[176,177]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

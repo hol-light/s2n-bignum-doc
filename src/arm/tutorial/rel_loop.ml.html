@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/rel_loop.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/rel_loop.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/rel_loop.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (5)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="loop_mc">loop_mc</a></li>
+<li class="k-value"><a href="#L22" title="loop2_mc">loop2_mc</a></li>
+<li class="k-value"><a href="#L30" title="LOOP_EXEC">LOOP_EXEC</a></li>
+<li class="k-value"><a href="#L31" title="LOOP2_EXEC">LOOP2_EXEC</a></li>
+<li class="k-theorem"><a href="#L36" title="LOOP_EQUIV">LOOP_EQUIV</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/equiv.ml.html">arm/proofs/equiv.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="151"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+              An example that proves equivalence of two loops.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/equiv.ml.html"><g>"arm/proofs/equiv.ml"</g></a>;;
+
+<c>(* Prove that these two loops are equivalent in the sense that the results of
+   two X2 are same. *)</c>
+
+<k>let</k> <d s=1>loop_mc</d> = <a s=2>define_assert_from_elf</a> <g>"loop_mc"</g> <g>"arm/tutorial/rel_loop.o"</g> [
+  0x91000842;       <c>(* arm_ADD X2 X2 (rvalue (word 2)) *)</c>
+  0x91000400;       <c>(* arm_ADD X0 X0 (rvalue (word 1)) *)</c>
+  0xeb01001f;       <c>(* arm_CMP X0 X1 *)</c>
+  0x54ffffa1        <c>(* arm_BNE (word 2097140) *)</c>
+];;
+
+<k>let</k> <d s=3>loop2_mc</d> = <a s=2>define_assert_from_elf</a> <g>"loop2_mc"</g> <g>"arm/tutorial/rel_loop2.o"</g> [
+  0x91000442;       <c>(* arm_ADD X2 X2 (rvalue (word 1)) *)</c>
+  0x91000442;       <c>(* arm_ADD X2 X2 (rvalue (word 1)) *)</c>
+  0x91000400;       <c>(* arm_ADD X0 X0 (rvalue (word 1)) *)</c>
+  0xeb01001f;       <c>(* arm_CMP X0 X1 *)</c>
+  0x54ffff81        <c>(* arm_BNE (word 2097136) *)</c>
+];;
+
+<k>let</k> <d s=4>LOOP_EXEC</d> = <a s=5>ARM_MK_EXEC_RULE</a> <a s=1>loop_mc</a>;;
+<k>let</k> <d s=6>LOOP2_EXEC</d> = <a s=5>ARM_MK_EXEC_RULE</a> <a s=3>loop2_mc</a>;;
+
+<c>(* For relational reasoning, we use predicates and tactics that are slightly
+   different from those for unary reasoning. *)</c>
+
+<k>let</k> <d s=7>LOOP_EQUIV</d> = <a s=8>prove</a>(
+  <t>`forall <v>pc1</v> <v>pc2</v> <v>n</v>.
+    <v>n</v> <m c=0>&gt;</m> 0 <a s=12>/\</a> <v>n</v> <m c=1>&lt;</m> 2 <a s=16>EXP</a> 64 <a s=17>==&gt;</a>
+    // Relational <a s=18>hoare</a> triple.
+    <a s=19>ensures2</a> <a s=20>arm</a>
+      // Precondition
+      (\(<v>s1</v>,<v>s2</v>). <a s=21>aligned_bytes_loaded</a> <v>s1</v> (<a s=22>word</a> <v>pc1</v>) loop_mc <a s=12>/\</a>
+                  <a s=23>read</a> PC <v>s1</v> = <a s=22>word</a> <v>pc1</v> <a s=12>/\</a>
+                  <a s=21>aligned_bytes_loaded</a> <v>s2</v> (<a s=22>word</a> <v>pc2</v>) loop2_mc <a s=12>/\</a>
+                  <a s=23>read</a> PC <v>s2</v> = <a s=22>word</a> <v>pc2</v> <a s=12>/\</a>
+                  // <a s=24>X0</a> is the induction variable and <a s=25>X1</a> is <v>n</v>.
+                  (<a s=23>read</a> <a s=24>X0</a> <v>s1</v> = <a s=22>word</a> 0 <a s=12>/\</a> <a s=23>read</a> <a s=24>X0</a> <v>s2</v> = <a s=22>word</a> 0 <a s=12>/\</a>
+                  <a s=23>read</a> <a s=25>X1</a> <v>s1</v> = <a s=22>word</a> <v>n</v> <a s=12>/\</a> <a s=23>read</a> <a s=25>X1</a> <v>s2</v> = <a s=22>word</a> <v>n</v> <a s=12>/\</a>
+                  // <a s=26>X2</a> must start equal.
+                  (exists <v>k</v>. <a s=23>read</a> <a s=26>X2</a> <v>s1</v> = <v>k</v> <a s=12>/\</a> <a s=23>read</a> <a s=26>X2</a> <v>s2</v> = <v>k</v>)))
+      // Postcondition
+      (\(<v>s1</v>,<v>s2</v>). <a s=21>aligned_bytes_loaded</a> <v>s1</v> (<a s=22>word</a> <v>pc1</v>) loop_mc <a s=12>/\</a>
+                  <a s=23>read</a> PC <v>s1</v> = <a s=22>word</a> (<v>pc1</v> <m c=2>+</m> 12) <a s=12>/\</a>
+                  <a s=21>aligned_bytes_loaded</a> <v>s2</v> (<a s=22>word</a> <v>pc2</v>) loop2_mc <a s=12>/\</a>
+                  <a s=23>read</a> PC <v>s2</v> = <a s=22>word</a> (<v>pc2</v> <m c=2>+</m> 16) <a s=12>/\</a>
+                  // They finish with an equal value.
+                  (exists <v>k</v>. <a s=23>read</a> <a s=26>X2</a> <v>s1</v> = <v>k</v> <a s=12>/\</a> <a s=23>read</a> <a s=26>X2</a> <v>s2</v> = <v>k</v>))
+      // State components that may change.
+      (\(<v>s1</v>,<v>s2</v>) (<v>s1'</v>,<v>s2'</v>).
+        (<a s=29>MAYCHANGE</a> [PC;<a s=24>X0</a>;<a s=26>X2</a>] ,, <a s=29>MAYCHANGE</a> <a s=30>SOME_FLAGS</a> ,, <a s=29>MAYCHANGE</a> [events]) <v>s1</v> <v>s1'</v> <a s=12>/\</a>
+        (<a s=29>MAYCHANGE</a> [PC;<a s=24>X0</a>;<a s=26>X2</a>] ,, <a s=29>MAYCHANGE</a> <a s=30>SOME_FLAGS</a> ,, <a s=29>MAYCHANGE</a> [events]) <v>s2</v> <v>s2'</v>)
+      // The number of small <a s=31>steps</a> of the 'left' program and 'right' program.
+      (\<v>s</v>. 4 <m c=3>*</m> <v>n</v> <m c=4>-</m> 1) (\<v>s</v>. 5 <m c=3>*</m> <v>n</v> <m c=4>-</m> 1)`</t>,
+
+  <a s=37>REPEAT</a> <a s=38>STRIP_TAC</a> <a s=39>THEN</a> <a s=40>REWRITE_TAC</a>[<a s=41>SOME_FLAGS</a>] <a s=39>THEN</a>
+  <c>(* Look at the definition of ENSURES2_WHILE_PAUP_TAC in arm/proofs/equiv.ml
+     to understand the meanings of arguments. *)</c>
+  <a s=42>ENSURES2_WHILE_PAUP_TAC</a> <t>`0:<a s=43>num</a>`</t> <t>`n:<a s=43>num</a>`</t> <t>`pc1:<a s=43>num</a>`</t> <t>`pc1<m c=2>+</m>12`</t> <t>`pc2:<a s=43>num</a>`</t> <t>`pc2<m c=2>+</m>16`</t>
+    <t>`\(<v>i</v>:<a s=43>num</a>) <v>s1</v> <v>s2</v>.
+        <a s=23>read</a> <a s=24>X0</a> <v>s1</v> = <a s=22>word</a> <v>i</v> <a s=12>/\</a> <a s=23>read</a> <a s=24>X0</a> <v>s2</v> = <a s=22>word</a> <v>i</v> <a s=12>/\</a>
+        <a s=23>read</a> <a s=25>X1</a> <v>s1</v> = <a s=22>word</a> n <a s=12>/\</a> <a s=23>read</a> <a s=25>X1</a> <v>s2</v> = <a s=22>word</a> n <a s=12>/\</a>
+        (exists <v>k</v>. <a s=23>read</a> <a s=26>X2</a> <v>s1</v> = <v>k</v> <a s=12>/\</a> <a s=23>read</a> <a s=26>X2</a> <v>s2</v> = <v>k</v>)`</t>
+    <t>`\(<v>i</v>:<a s=43>num</a>) <v>s</v>. <a s=23>read</a> <a s=44>ZF</a> <v>s</v> &lt;=&gt; (<a s=22>word</a> <v>i</v>:<a s=45>int64</a>) = <a s=22>word</a> n`</t>
+    <t>`\(<v>i</v>:<a s=43>num</a>) <v>s</v>. <a s=23>read</a> <a s=44>ZF</a> <v>s</v> &lt;=&gt; (<a s=22>word</a> <v>i</v>:<a s=45>int64</a>) = <a s=22>word</a> n`</t>
+    <t>`\(<v>i</v>:<a s=43>num</a>). 3`</t>
+    <t>`\(<v>i</v>:<a s=43>num</a>). 4`</t>
+    <t>`0`</t> <t>`0`</t> <t>`0`</t> <t>`0`</t> <t>`1`</t> <t>`1`</t> <a s=39>THEN</a>
+  <a s=37>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=47>THENL</a> [
+    <c>(* # loop itrs &gt; 0 *)</c>
+    <a s=48>ASM_ARITH_TAC</a>;
+
+    <c>(* pre *)</c>
+    <a s=49>MATCH_MP_TAC</a> <a s=50>ENSURES2_TRIVIAL</a> <a s=39>THEN</a>
+    <a s=40>REWRITE_TAC</a>[<a s=51>FORALL_PAIR_THM</a>] <a s=39>THEN</a>
+    <a s=37>REPEAT</a> <a s=52>GEN_TAC</a> <a s=39>THEN</a>
+    <a s=53>MONOTONE_MAYCHANGE_CONJ_TAC</a>;
+
+    <c>(* now the main loop! *)</c>
+    <a s=37>REPEAT</a> <a s=38>STRIP_TAC</a> <a s=39>THEN</a>
+    <c>(* Start symbolic execution of two programs. *)</c>
+    <a s=54>ENSURES2_INIT_TAC</a> <g>"s0"</g> <g>"s0'"</g> <a s=39>THEN</a>
+
+    <a s=55>FIRST_X_ASSUM</a> (<a s=56>MP_TAC</a> <a s=57>o</a> (<a s=58>check</a> (<a s=59>is_exists</a> <a s=57>o</a> <a s=60>concl</a>))) <a s=39>THEN</a>
+    <a s=38>STRIP_TAC</a> <a s=39>THEN</a>
+    <a s=40>REWRITE_TAC</a>[<a s=61>GSYM</a> <a s=62>CONJ_ASSOC</a>] <a s=39>THEN</a>
+
+    <c>(* Symbolically execute the left program only. *)</c>
+    <a s=63>ARM_N_STUTTER_LEFT_TAC</a> <a s=4>LOOP_EXEC</a> (1<a s=64>--</a>3) None <a s=39>THEN</a>
+    <c>(* Symbolically execute the right program only. *)</c>
+    <a s=65>ARM_N_STUTTER_RIGHT_TAC</a> <a s=6>LOOP2_EXEC</a> (1<a s=64>--</a>4) <g>"'"</g> None <a s=39>THEN</a>
+    <c>(* Let's prove the postcondition. *)</c>
+    <a s=66>REPEAT_N</a> 2 <a s=67>ENSURES_FINAL_STATE_TAC</a> <a s=39>THEN</a>
+    <a s=68>ASM_REWRITE_TAC</a>[<a s=69>WORD_ADD</a>] <a s=39>THEN</a>
+
+    <a s=46>CONJ_TAC</a> <a s=47>THENL</a> [
+      <a s=46>CONJ_TAC</a> <a s=47>THENL</a> [
+        <a s=70>META_EXISTS_TAC</a> <a s=39>THEN</a> <a s=71>UNIFY_REFL_TAC</a>;
+        <a s=40>REWRITE_TAC</a>[<a s=72>VAL_EQ_0</a>] <a s=39>THEN</a> <a s=73>CONV_TAC</a> <a s=74>WORD_RULE</a>;
+      ];
+
+      <a s=53>MONOTONE_MAYCHANGE_CONJ_TAC</a>
+    ];
+
+    <c>(* backedge *)</c>
+    <a s=37>REPEAT</a> <a s=38>STRIP_TAC</a> <a s=39>THEN</a>
+    <a s=54>ENSURES2_INIT_TAC</a> <g>"s0"</g> <g>"s0'"</g> <a s=39>THEN</a>
+    <a s=75>UNDISCH_TAC</a> <t>`exists <v>k</v>. <a s=23>read</a> <a s=26>X2</a> s0 = <v>k</v> <a s=12>/\</a> <a s=23>read</a> <a s=26>X2</a> s0' = <v>k</v>`</t> <a s=39>THEN</a>
+    <a s=38>STRIP_TAC</a> <a s=39>THEN</a>
+    <a s=40>REWRITE_TAC</a>[<a s=61>GSYM</a> <a s=62>CONJ_ASSOC</a>] <a s=39>THEN</a>
+
+    <a s=63>ARM_N_STUTTER_LEFT_TAC</a> <a s=4>LOOP_EXEC</a> (1<a s=64>--</a>1) None <a s=39>THEN</a>
+    <a s=65>ARM_N_STUTTER_RIGHT_TAC</a> <a s=6>LOOP2_EXEC</a> (1<a s=64>--</a>1) <g>"'"</g> None <a s=39>THEN</a>
+    <a s=66>REPEAT_N</a> 2 <a s=67>ENSURES_FINAL_STATE_TAC</a> <a s=39>THEN</a>
+    <a s=68>ASM_REWRITE_TAC</a>[<a s=69>WORD_ADD</a>] <a s=39>THEN</a>
+
+    <a s=76>SUBGOAL_THEN</a> <t>`(<a s=22>word</a> i:<a s=45>int64</a> = <a s=22>word</a> n) &lt;=&gt; false`</t> <a s=77>SUBST_ALL_TAC</a> <a s=47>THENL</a> [
+      <a s=40>REWRITE_TAC</a>[<a s=78>WORD_EQ</a>;<a s=79>CONG</a>;<a s=80>DIMINDEX_64</a>] <a s=39>THEN</a>
+      <a s=81>IMP_REWRITE_TAC</a>[<a s=82>MOD_LT</a>] <a s=39>THEN</a> <a s=48>ASM_ARITH_TAC</a>;
+
+      <a s=83>ALL_TAC</a>
+    ] <a s=39>THEN</a>
+    <a s=40>REWRITE_TAC</a>[] <a s=39>THEN</a>
+    <a s=46>CONJ_TAC</a> <a s=47>THENL</a> [
+
+      <a s=70>META_EXISTS_TAC</a> <a s=39>THEN</a> <a s=71>UNIFY_REFL_TAC</a>;
+
+      <a s=53>MONOTONE_MAYCHANGE_CONJ_TAC</a>
+    ];
+
+    <c>(* postcond *)</c>
+    <a s=49>MATCH_MP_TAC</a> <a s=50>ENSURES2_TRIVIAL</a> <a s=39>THEN</a>
+    <a s=40>REWRITE_TAC</a>[<a s=51>FORALL_PAIR_THM</a>] <a s=39>THEN</a>
+    <a s=46>CONJ_TAC</a> <a s=47>THENL</a> [<a s=84>MESON_TAC</a>[]; <a s=83>ALL_TAC</a>] <a s=39>THEN</a>
+    <a s=37>REPEAT</a> <a s=52>GEN_TAC</a> <a s=39>THEN</a> <a s=53>MONOTONE_MAYCHANGE_CONJ_TAC</a>;
+
+    <c>(* counter 1 *)</c>
+    <a s=40>REWRITE_TAC</a>[<a s=85>NSUM_CONST_NUMSEG</a>] <a s=39>THEN</a> <a s=48>ASM_ARITH_TAC</a>;
+
+    <c>(* counter 2 *)</c>
+    <a s=40>REWRITE_TAC</a>[<a s=85>NSUM_CONST_NUMSEG</a>] <a s=39>THEN</a> <a s=48>ASM_ARITH_TAC</a>;
+  ]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[523,""],[370,"../proofs/decode.ml.html"],[128,"../proofs/arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[85,"../../../hol-light/int.ml.html"],[105,"../../../hol-light/realax.ml.html"],[57,"../../../hol-light/arith.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[565,"../../common/relational2.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"../proofs/instruction.ml.html"],[566,"../../common/relational_n.ml.html"],[109,"../../../hol-light/simp.ml.html"],[97,"../../../hol-light/nums.ml.html"],[98,"../../../hol-light/pair.ml.html"],[88,"../../../hol-light/lib.ml.html"],[58,"../../../hol-light/basics.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[70,"../../../hol-light/equal.ml.html"],[114,"../../../hol-light/theorems.ml.html"],[386,"../proofs/equiv.ml.html"],[557,"../../common/misc.ml.html"],[86,"../../../hol-light/itab.ml.html"],[81,"../../../hol-light/impconv.ml.html"],[93,"../../../hol-light/meson.ml.html"],[87,"../../../hol-light/iterate.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,2162,75],[1,22,1],[1,30,2],[3,79,6],[1,31,3],[1,36,4],[4,907,115],[5,84,567],[6,1773,258],[7,285,276],[8,98,68],[5,78,565],[6,1767,256],[7,278,274],[7,219,272],[8,159,69],[9,1211,208],[10,23,28],[3,138,84],[11,91,28],[12,535,956],[13,76,51],[14,95,584],[14,96,585],[14,97,586],[5,105,570],[7,49,270],[9,631,204],[14,580,748],[15,20,43],[5,130,572],[7,146,271],[5,122,571],[6,1764,255],[7,842,281],[4,183,16],[4,688,89],[4,134,8],[16,666,55],[14,579,195],[10,604,20],[17,62,38],[14,58,577],[12,422,1039],[4,538,67],[4,134,9],[5,2192,494],[4,582,73],[10,565,19],[18,350,33],[4,518,65],[10,817,23],[10,796,21],[4,698,91],[4,446,58],[19,28,7],[19,95,20],[20,334,45],[21,492,52],[22,373,43],[23,59,8],[24,896,37],[19,188,33],[24,908,38],[25,1419,127],[9,2327,165],[16,675,59],[12,2213,342],[4,733,96],[26,27,1],[12,648,113],[4,350,46],[12,3360,488],[4,458,60],[4,705,92],[4,407,54],[12,672,119],[5,2440,504],[12,56,10],[27,18,5],[7,1175,180],[4,177,14],[28,981,71],[29,1819,181]];window.HOLDOC_SETS=[[9,10,11],[13,14,15],[27,28],[32,33],[34,35,36]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

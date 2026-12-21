@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/tests/unit_frontend.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/tests/unit_frontend.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/tests/unit_frontend.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (6)</summary><ul class="outline"><li class="k-value"><a href="#L8" title="check_term_printer">check_term_printer</a></li>
+<li class="k-value"><a href="#L68" title="check_numeric_decisions">check_numeric_decisions</a></li>
+<li class="k-value"><a href="#L130" title="read_stdin">read_stdin</a></li>
+<li class="k-value"><a href="#L136" title="canonical_option">canonical_option</a></li>
+<li class="k-value"><a href="#L141" title="named_integer">named_integer</a></li>
+<li class="k-value"><a href="#L148" title="main">main</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="335"></pre><pre class="src"><c>(* Run the real Sail compiler and HOL exporter on a test program from stdin.
+   Supply the text through Sail's file handler without writing a model file;
+   Sail parses, checks and rewrites it before invoking the production target. *)</c>
+<k>open</k> Libsail
+
+<c>(* Test the production printer directly. This does not bypass the real
+   frontend in instruction tests. *)</c>
+<k>let</k> <d s=0>check_term_printer</d> () =
+  <k>let</k> <k>open</k> Hol_term <k>in</k>
+  <k>let</k> <k>open</k> Sail_plugin_hol_light <k>in</k>
+  <k>let</k> check term expected =
+    <k>if</k> <a s=1>print_term</a> <a href="#L11">term</a> &lt;&gt; <a href="#L11">expected</a> <k>then</k> failwith <g>"HOL term printer changed bytes"</g> <k>in</k>
+  <a href="#L11">check</a> (App (<g>"f"</g>, [Atom <g>"x"</g>; Typed (Atom <g>"y"</g>, Word 32)]))
+    <g>"(f x (y:32 word))"</g>;
+  <a href="#L11">check</a> (Lambda (Atom <g>"x"</g>, Let (Atom <g>"y"</g>, Tuple_term [Atom <g>"x"</g>; Atom <g>"z"</g>],
+    Cond (Atom <g>"p"</g>, Infix (<g>"+"</g>, Atom <g>"y"</g>, Atom <g>"x"</g>), App (<g>"g"</g>, [])))))
+    <g>"(\\x. (let y = (x,z) in\n    (if p then (y + x) else (g ))))"</g>;
+  <a href="#L11">check</a> (String_literal <g>"\000\255"</g>)
+    <g>"(CONS (ASCII F F F F F F F F) (CONS (ASCII T T T T T T T T) (NIL:char list)))"</g>;
+  <a href="#L11">check</a> (Tuple_term []) <g>"()"</g>;
+  <k>let</k> string_alias = alias_value (Atom <g>"label"</g>)
+    (Typed (String_literal <g>"\000\255"</g>, String_type)) <k>in</k>
+  <a href="#L11">check</a> <a href="#L21">string_alias</a> <g>"label"</g>;
+  <k>if</k> string_literal <a href="#L21">string_alias</a> &lt;&gt; Some <g>"\000\255"</g> <k>then</k>
+    failwith <g>"string alias lost its exact literal bytes"</g>;
+  <k>let</k> first = Atom <g>"sail_hl_ctor_First"</g>
+  <k>and</k> second = Atom <g>"sail_hl_ctor_Second"</g> <k>in</k>
+  <k>let</k> enum value = Typed (<a href="#L28">value</a>, Enum <g>"Choice"</g>) <k>in</k>
+  <k>let</k> scoped = <a href="#L28">enum</a> (Let (Atom <g>"tag"</g>, <a href="#L26">first</a>,
+    Let (Atom <g>"saved"</g>, Atom <g>"tag"</g>, Let (Atom <g>"tag"</g>, <a href="#L27">second</a>, Atom <g>"saved"</g>)))) <k>in</k>
+  <k>if</k> literal_key <a href="#L29">scoped</a> &lt;&gt; Some (<g>"enum:Choice"</g>, <g>"sail_hl_ctor_First"</g>) <k>then</k>
+    failwith <g>"enum fact lost its original lexical binding"</g>;
+  List.iter (<k>fun</k> value -&gt;
+    <k>if</k> literal_key (<a href="#L28">enum</a> <a href="#L33">value</a>) &lt;&gt; None <k>then</k>
+      failwith <g>"unknown or control-bearing enum acquired a constructor fact"</g>)
+    [Atom <g>"unknown"</g>; Cond (Atom <g>"flag"</g>, <a href="#L26">first</a>, <a href="#L27">second</a>);
+     Let (Atom <g>"tag"</g>, Fault, <a href="#L26">first</a>); Let (Atom <g>"tag"</g>, Reject, <a href="#L26">first</a>)];
+  <k>let</k> deep = ref (Atom <g>"x"</g>) <k>in</k>
+  <k>for</k> _ = 1 <k>to</k> 10000 <k>do</k> <a href="#L38">deep</a> := Let (Atom <g>"x"</g>, Atom <g>"y"</g>, !<a href="#L38">deep</a>) <k>done</k>;
+  <k>let</k> text = <a s=1>print_term</a> !<a href="#L38">deep</a> <k>in</k>
+  <k>if</k> String.length <a href="#L40">text</a> &lt;&gt; 190001 <k>then</k>
+    failwith <g>"deep printer lost a binding"</g>;
+  <k>let</k> saved_enums = !used_enums <k>in</k>
+  Fun.protect ~finally:(<k>fun</k> () -&gt; used_enums := <a href="#L43">saved_enums</a>) (<k>fun</k> () -&gt;
+    <k>let</k> first = <g>"First"</g>, [Ast_util.mk_id <g>"FirstOnly"</g>]
+    <k>and</k> second = <g>"Second"</g>, [Ast_util.mk_id <g>"SecondOnly"</g>] <k>in</k>
+    used_enums := [];
+    <k>for</k> index = 1 <k>to</k> 1_000_000 <k>do</k>
+      used_enums := (<k>if</k> <a href="#L48">index</a> <k>mod</k> 2 = 0 <k>then</k> <a href="#L45">first</a> <k>else</k> <a href="#L46">second</a>) :: !used_enums
+    <k>done</k>;
+    <k>if</k> exported_enum_names () &lt;&gt; [<g>"First"</g>; <g>"Second"</g>] <k>then</k>
+      failwith <g>"large enum report lost or duplicated a type"</g>);
+  <k>let</k> saved_primitives = !used_primitives <k>in</k>
+  Fun.protect ~finally:(<k>fun</k> () -&gt; used_primitives := <a href="#L53">saved_primitives</a>) (<k>fun</k> () -&gt;
+    used_primitives := [];
+    <k>for</k> index = 1 <k>to</k> 1_000_000 <k>do</k>
+      used_primitives :=
+        (<k>if</k> <a href="#L56">index</a> <k>mod</k> 2 = 0 <k>then</k> <g>"first"</g> <k>else</k> <g>"second"</g>) :: !used_primitives
+    <k>done</k>;
+    <k>if</k> exported_primitive_contracts [<g>"root"</g>, <g>"state-computation"</g>] &lt;&gt;
+       [<g>"first"</g>; <g>"second"</g>] <k>then</k>
+      failwith <g>"large primitive report changed a state computation"</g>;
+    <k>if</k> exported_primitive_contracts [<g>"root"</g>, <g>"normal-retirement"</g>] &lt;&gt;
+       [<g>"first"</g>; <g>"second"</g>; <g>"successful-root-retirement"</g>] <k>then</k>
+      failwith <g>"large primitive report lost the retirement contract"</g>);
+  print_endline <g>"HOL term printer checks passed"</g>
+
+<k>let</k> <d s=2>check_numeric_decisions</d> () =
+  <k>let</k> <k>open</k> Ast_util <k>in</k>
+  <k>let</k> x = nvar (mk_kid <g>"x"</g>) <k>and</k> y = nvar (mk_kid <g>"y"</g>) <k>in</k>
+  <k>let</k> proves = Numeric_decision.proves <k>in</k>
+  <k>let</k> check assumptions goal expected =
+    <k>if</k> <a href="#L71">proves</a> <a href="#L72">assumptions</a> <a href="#L72">goal</a> &lt;&gt; <a href="#L72">expected</a> <k>then</k>
+      failwith (<g>"unexpected deterministic decision: "</g> ^
+                string_of_n_constraint <a href="#L72">goal</a>) <k>in</k>
+  <a href="#L72">check</a> [] (nc_eq (<a s=3>nsum</a> (nminus <a href="#L70">x</a> <a href="#L70">x</a>) (nint 7)) (nint 7)) <k>true</k>;
+  <a href="#L72">check</a> [] (nc_eq <a href="#L70">x</a> (nint 7)) <k>false</k>;
+  <a href="#L72">check</a> [] (nc_gteq (ntimes <a href="#L70">x</a> <a href="#L70">x</a>) (nint 0)) <k>false</k>;
+  <a href="#L72">check</a> [nc_gteq <a href="#L70">x</a> (nint 0); nc_lteq <a href="#L70">x</a> (nint 8)]
+    (nc_lt <a href="#L70">x</a> (nint 9)) <k>true</k>;
+  <a href="#L72">check</a> [nc_gteq <a href="#L70">x</a> (nint 0); nc_lteq <a href="#L70">x</a> (nint 8)]
+    (nc_lt <a href="#L70">x</a> (nint 8)) <k>false</k>;
+  <a href="#L72">check</a> [nc_eq <a href="#L70">y</a> (<a s=3>nsum</a> <a href="#L70">x</a> (nint 2)); nc_gteq <a href="#L70">x</a> (nint 0)]
+    (nc_gteq <a href="#L70">y</a> (nint 2)) <k>true</k>;
+  <a href="#L72">check</a> [nc_gteq <a href="#L70">x</a> (nint 0); nc_gteq <a href="#L70">y</a> (nint 0)]
+    (nc_gteq (ntimes <a href="#L70">x</a> <a href="#L70">y</a>) (nint 0)) <k>true</k>;
+  <a href="#L72">check</a> [nc_not (nc_eq <a href="#L70">x</a> (nint 0))] (nc_neq <a href="#L70">x</a> (nint 0)) <k>true</k>;
+  <k>let</k> widths = mk_nc (Ast.NC_set (<a href="#L70">x</a>,
+    List.map Nat_big_num.of_int [8;16;32;64])) <k>in</k>
+  <a href="#L72">check</a> [<a href="#L88">widths</a>] (nc_eq (napp (mk_id <g>"mod"</g>) [<a href="#L70">x</a>; nint 8]) (nint 0)) <k>true</k>;
+  <a href="#L72">check</a> [<a href="#L88">widths</a>] (nc_eq (napp (mk_id <g>"mod"</g>) [<a href="#L70">x</a>; nint 16]) (nint 0)) <k>false</k>;
+  <a href="#L72">check</a> [nc_or (nc_eq <a href="#L70">x</a> (nint 8))
+    (nc_and (nc_eq <a href="#L70">x</a> <a href="#L70">y</a>) (mk_nc (Ast.NC_set (<a href="#L70">y</a>,
+      List.map Nat_big_num.of_int [16;32;64]))))]
+    (nc_eq (napp (mk_id <g>"mod"</g>) [<a href="#L70">x</a>; nint 8]) (nint 0)) <k>true</k>;
+  <a href="#L72">check</a> [nc_lteq (ntimes (nint 2) <a href="#L70">x</a>) (nint (-3))]
+    (nc_lteq <a href="#L70">x</a> (nint (-2))) <k>true</k>;
+  <a href="#L72">check</a> [nc_eq <a href="#L70">y</a> (nint 8); nc_gteq <a href="#L70">x</a> (nint 0);
+         nc_lteq (ntimes (<a s=3>nsum</a> <a href="#L70">x</a> (nint 1)) <a href="#L70">y</a>) (nint 128)]
+    (nc_lt (nminus (<a s=3>nsum</a> (ntimes <a href="#L70">x</a> (nint 8)) (nint 8)) (nint 1))
+           (nint 128)) <k>true</k>;
+  <a href="#L72">check</a> [nc_lt <a href="#L70">x</a> (nint 0); nc_gteq <a href="#L70">x</a> (nint 0)] nc_false <k>true</k>;
+  <k>let</k> fixed = [nc_eq <a href="#L70">x</a> (nint 12)] <k>in</k>
+  <k>if</k> Numeric_decision.constant <a href="#L103">fixed</a> (<a s=3>nsum</a> <a href="#L70">x</a> (nint 3)) &lt;&gt;
+     Some (Nat_big_num.of_int 15) <k>then</k> failwith <g>"constant selection failed"</g>;
+  <k>if</k> Numeric_decision.constant [] <a href="#L70">x</a> &lt;&gt; None <k>then</k>
+    failwith <g>"unknown variable acquired a constant"</g>;
+  <k>if</k> Numeric_decision.constant [nc_eq (ntimes (nint 8) <a href="#L70">x</a>) (nint 32)] <a href="#L70">x</a> &lt;&gt;
+     Some (Nat_big_num.of_int 4) <k>then</k> failwith <g>"scaled equality lost its constant"</g>;
+  <c>(* Independently enumerate every input in this bounded domain. A positive
+     decision must never exclude a concrete counterexample. *)</c>
+  <k>let</k> assumptions = [nc_gteq <a href="#L70">x</a> (nint (-3)); nc_lteq <a href="#L70">x</a> (nint 3);
+                     nc_gteq <a href="#L70">y</a> (nint (-2)); nc_lteq <a href="#L70">y</a> (nint 2)] <k>in</k>
+  <k>for</k> a = -2 <k>to</k> 2 <k>do</k>
+    <k>for</k> b = -2 <k>to</k> 2 <k>do</k>
+      <k>for</k> c = -5 <k>to</k> 5 <k>do</k>
+        <k>let</k> expression = <a s=3>nsum</a> (ntimes (nint <a href="#L114">a</a>) <a href="#L70">x</a>) (ntimes (nint <a href="#L115">b</a>) <a href="#L70">y</a>) <k>in</k>
+        <k>if</k> <a href="#L71">proves</a> <a href="#L112">assumptions</a> (nc_lteq <a href="#L117">expression</a> (nint <a href="#L116">c</a>)) <k>then</k>
+          <k>for</k> xv = -3 <k>to</k> 3 <k>do</k>
+            <k>for</k> yv = -2 <k>to</k> 2 <k>do</k>
+              <k>if</k> <a href="#L114">a</a> * <a href="#L119">xv</a> + <a href="#L115">b</a> * <a href="#L120">yv</a> &gt; <a href="#L116">c</a> <k>then</k>
+                failwith <g>"deterministic inequality has a counterexample"</g>
+            <k>done</k>
+          <k>done</k>
+      <k>done</k>
+    <k>done</k>
+  <k>done</k>;
+  print_endline <g>"Deterministic numeric checks passed"</g>
+
+<k>let</k> <d s=4>read_stdin</d> () =
+  <k>let</k> buffer = Buffer.create 4096 <k>in</k>
+  (<k>try</k> <k>while</k> <k>true</k> <k>do</k> Buffer.add_channel <a href="#L131">buffer</a> stdin 4096 <k>done</k>
+   <k>with</k> End_of_file -&gt; ());
+  Buffer.contents <a href="#L131">buffer</a>
+
+<k>let</k> <d s=5>canonical_option</d> (name, specification, description) =
+  <k>let</k> name = String.map (<k>function</k> '_' -&gt; '-' | character -&gt; <a href="#L137">character</a>) <a href="#L136">name</a> <k>in</k>
+  <k>let</k> name = <k>if</k> String.length <a href="#L137">name</a> &gt; 2 <k>then</k> <g>"-"</g> ^ <a href="#L137">name</a> <k>else</k> <a href="#L137">name</a> <k>in</k>
+  <a href="#L138">name</a>, <a href="#L136">specification</a>, <a href="#L136">description</a>
+
+<k>let</k> <d s=6>named_integer</d> argument =
+  <k>match</k> String.split_on_char '=' <a href="#L141">argument</a> <k>with</k>
+  | [name; value] <k>when</k> <a s=7>name</a> &lt;&gt; <g>""</g> -&gt;
+      (<k>try</k> <a href="#L143">name</a>, int_of_string <a href="#L143">value</a> <k>with</k> Failure _ -&gt;
+        raise (Arg.Bad <g>"fixed argument must be name=integer"</g>))
+  | _ -&gt; raise (Arg.Bad <g>"fixed argument must be name=integer"</g>)
+
+<k>let</k> <d s=8>main</d> () =
+  Util.opt_colors := <k>false</k>;
+  Reporting.opt_warnings := <k>false</k>;
+  <k>let</k> output = ref None <k>in</k>
+  <k>let</k> lift_source = ref <g>""</g> <k>and</k> lift_requests = ref [] <k>in</k>
+  <k>let</k> input_spans = ref <g>""</g> <k>and</k> acquired_callee = ref <g>""</g> <k>in</k>
+  <k>let</k> save_smt = ref <g>""</g> <k>in</k>
+  <k>let</k> validation = ref <g>"normal"</g> <k>in</k>
+  <k>let</k> options =
+    (<g>"--unit-validation"</g>, Arg.Symbol (
+       [<g>"normal"</g>; <g>"accept"</g>; <g>"reject"</g>; <g>"swallow-reject"</g>; <g>"swallow-unknown"</g>],
+       <k>fun</k> mode -&gt; <a href="#L155">validation</a> := <a href="#L159">mode</a>),
+     <g>"replace only the exporter's required validation in a regression"</g>) ::
+    (<g>"--unit-save-smt"</g>, Arg.Set_string <a href="#L154">save_smt</a>,
+     <g>"check the program, write Sail's z3 answers to this file and stop"</g>) ::
+    (<g>"-o"</g>, Arg.String (<k>fun</k> name -&gt; <a href="#L151">output</a> := Some <a href="#L163">name</a>), <g>"output stem"</g>) ::
+    (<g>"--unit-lift"</g>, Arg.Tuple [
+       Arg.Set_string <a href="#L152">lift_source</a>;
+       Arg.String (<k>fun</k> callee -&gt;
+         <a href="#L152">lift_requests</a> := Entry.input_lift !<a href="#L152">lift_source</a> <a href="#L166">callee</a> :: !<a href="#L152">lift_requests</a>)],
+       <g>"derive a supplied-input function for a frontend regression"</g>) ::
+    (<g>"--unit-fixed-argument"</g>, Arg.String (<k>fun</k> argument -&gt;
+       <k>let</k> name, value = <a s=6>named_integer</a> <a href="#L169">argument</a> <k>in</k>
+       <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+       | lift :: remaining -&gt;
+           <a href="#L152">lift_requests</a> := Entry.input_lift
+             ~fixed_arguments:((<a href="#L170">name</a>, value) :: lift.Entry.fixed_arguments)
+             ~expected_inputs:lift.Entry.expected_inputs
+             ?through:lift.Entry.through ?acquired:lift.Entry.acquired
+             ~evaluate_arguments:lift.Entry.evaluate_arguments
+             ?selected_call:lift.Entry.selected_call
+             ?input_size:lift.Entry.input_size
+             ~also_input_functions:lift.Entry.also_input_functions
+             lift.Entry.source_function lift.Entry.input_function :: <a href="#L172">remaining</a>
+       | [] -&gt; raise (Arg.Bad <g>"fixed argument requires a preceding --unit-lift"</g>)),
+       <g>"fix a numeric parameter of the preceding supplied-input request"</g>) ::
+    (<g>"--unit-input-count"</g>, Arg.Int (<k>fun</k> count -&gt;
+       <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+       | lift :: remaining -&gt;
+           <a href="#L152">lift_requests</a> := {<a href="#L186">lift</a> <k>with</k> Entry.expected_inputs = count} :: <a href="#L186">remaining</a>
+       | [] -&gt; raise (Arg.Bad <g>"input count requires a preceding --unit-lift"</g>)),
+       <g>"set the expected direct-call count of the preceding input request"</g>) ::
+    (<g>"--unit-selected-call"</g>, Arg.Int (<k>fun</k> index -&gt;
+       <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+       | lift :: remaining -&gt;
+           <a href="#L152">lift_requests</a> := {<a href="#L192">lift</a> <k>with</k> Entry.selected_call = Some index} :: <a href="#L192">remaining</a>
+       | [] -&gt; raise (Arg.Bad <g>"selected call requires a preceding --unit-lift"</g>)),
+       <g>"replace only this helper call (counted from zero) of the preceding request"</g>) ::
+    (<g>"--unit-evaluate-arguments"</g>, Arg.Unit (<k>fun</k> () -&gt;
+       <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+       | lift :: remaining -&gt;
+           <a href="#L152">lift_requests</a> := {<a href="#L198">lift</a> <k>with</k> Entry.evaluate_arguments = <k>true</k>} :: <a href="#L198">remaining</a>
+       | [] -&gt; raise (Arg.Bad <g>"argument evaluation requires a preceding --unit-lift"</g>)),
+       <g>"evaluate the replaced input call's arguments before supplying it"</g>) ::
+    (<g>"--unit-through"</g>, Arg.String (<k>fun</k> child -&gt;
+       <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+       | lift :: remaining -&gt;
+           <a href="#L152">lift_requests</a> := {<a href="#L204">lift</a> <k>with</k> Entry.through = Some child} :: <a href="#L204">remaining</a>
+       | [] -&gt; raise (Arg.Bad <g>"helper path requires a preceding --unit-lift"</g>)),
+       <g>"retain one helper call and forward the supplied inputs through it"</g>) ::
+    (<g>"--unit-acquired"</g>, Arg.Tuple [
+       Arg.Set_string <a href="#L153">acquired_callee</a>;
+       Arg.String (<k>fun</k> argument -&gt;
+         <k>let</k> fixed_binding = <a s=6>named_integer</a> <a href="#L210">argument</a> <k>in</k>
+         <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+         | lift :: remaining -&gt;
+             <a href="#L152">lift_requests</a> := {<a href="#L213">lift</a> <k>with</k> Entry.acquired = Some {
+               callee = !acquired_callee; fixed_binding}} :: <a href="#L213">remaining</a>
+         | [] -&gt; raise (Arg.Bad <g>"acquired selection requires a preceding --unit-lift"</g>))],
+       <g>"fix one scalar result field of an original acquired-input let"</g>) ::
+    (<g>"--unit-input-size"</g>, Arg.Int (<k>fun</k> size -&gt;
+       <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+       | lift :: remaining -&gt;
+           <a href="#L152">lift_requests</a> := {<a href="#L220">lift</a> <k>with</k> Entry.input_size = Some size} :: <a href="#L220">remaining</a>
+       | [] -&gt; raise (Arg.Bad <g>"input size requires a preceding --unit-lift"</g>)),
+       <g>"require the replaced call's one argument to be this size"</g>) ::
+    (<g>"--unit-also-input"</g>, Arg.String (<k>fun</k> name -&gt;
+       <k>match</k> !<a href="#L152">lift_requests</a> <k>with</k>
+       | lift :: remaining -&gt;
+           <a href="#L152">lift_requests</a> := {<a href="#L226">lift</a> <k>with</k> Entry.also_input_functions =
+             lift.Entry.also_input_functions @ [name]} :: <a href="#L226">remaining</a>
+       | [] -&gt; raise (Arg.Bad <g>"a further input function requires a preceding --unit-lift"</g>)),
+       <g>"supply the direct calls of this function as inputs as well"</g>) ::
+    (<g>"--unit-input-spans"</g>, Arg.Symbol ([<g>"missing"</g>; <g>"duplicate"</g>],
+       <k>fun</k> mutation -&gt; <a href="#L153">input_spans</a> := <a href="#L232">mutation</a>),
+       <g>"mutate checked input-call locations for refusal regressions"</g>) ::
+    List.map (<k>fun</k> option -&gt; <a s=5>canonical_option</a> (Flag.to_arg <a href="#L234">option</a>))
+      (Target.extract_options ()) <k>in</k>
+  Arg.parse <a href="#L156">options</a>
+    (<k>fun</k> name -&gt; raise (Arg.Bad (<g>"unexpected file argument: "</g> ^ <a href="#L237">name</a>)))
+    <g>"unit_frontend [HOL Light target options] &lt; test program"</g>;
+  <k>let</k> target = <k>match</k> Target.get ~<a s=7>name</a>:<g>"hol_light"</g> <k>with</k>
+    | Some target -&gt; <a href="#L240">target</a>
+    | None -&gt; failwith <g>"the production HOL Light target is not linked"</g> <k>in</k>
+  <k>let</k> default_sail_dir = Sys.getenv <g>"SAIL_DIR"</g> <k>in</k>
+  <k>let</k> path, _ = Sail_file.add_virtual_file ~contents:(<a s=4>read_stdin</a> ()) <g>"unit-input.sail"</g> <k>in</k>
+  Target.run_pre_parse_hook <a href="#L239">target</a> ();
+  <c>(* Accepting validation is injected before parsing/checking as well, so
+     byte comparisons cover the optional frontend elaboration hooks. *)</c>
+  <k>if</k> !<a href="#L155">validation</a> = <g>"accept"</g> <k>then</k>
+    Sail_plugin_hol_light.source_prover := (<k>fun</k> _ _ -&gt; <k>true</k>);
+  <c>(* Every test checks the prelude again. test_backend.py records the z3
+     answers of one prelude-only check; through Sail's memo loader each
+     test reuses them and asks z3 only its own new questions. *)</c>
+  Option.iter Constraint.load_digests (Sys.getenv_opt <g>"SAIL_HOL_UNIT_SMT_CACHE"</g>);
+  <k>let</k> symbols, ctx, ast, env, effect_info =
+    Frontend.load_paths ~<a href="#L239">target</a> ~<a href="#L242">default_sail_dir</a> <a href="#L156">options</a> Type_check.initial_env
+      [Corelib_sail.path; <a href="#L243">path</a>] <k>in</k>
+  <k>if</k> !<a href="#L154">save_smt</a> &lt;&gt; <g>""</g> <k>then</k> (Constraint.save_digests !<a href="#L154">save_smt</a>; exit 0);
+  <k>let</k> configuration = <t>`Assoc [] in
+  let ast, instantiation =
+    Frontend.instantiate_abstract_types (Some target) configuration
+      Ast_compare.Bindings.empty ast in
+  let _, ast = Config.rewrite_ast target env instantiation configuration ast in
+  let ast, env =
+    if Target.skip_initial_rewrite target then ast, env
+    else Frontend.initial_rewrite effect_info env ast in
+  let effect_info = Effects.infer_side_effects (Target.asserts_termination target) ast in
+  Target.run_pre_rewrites_hook target ast effect_info env;
+  let ctx, ast, effect_info, env =
+    Rewrites.rewrite ctx effect_info env (Target.rewrites target) ast in
+  let state : Interactive.State.istate =
+    {symbols; ctx; ast; effect_info; env; options; default_sail_dir; config = None} in
+  (<m c=0>*</m> Test<m c=1>-</m>only location mutations. Calculations, checked types and effects
+     remain unchanged; production entry code must refuse ambiguous origin. <m c=0>*</m>)
+  let state = if <a s=14>!</a>input_spans = "" then state else
+    let open Ast in
+    let first = ref None in
+    let mutate (aux, (loc, annotation)) =
+      let loc = match aux with
+        | E_app (callee, _) when List.exists (fun lift -&gt;
+            let name = Ast_util.string_of_id callee in
+            lift.Entry.input_function = name ||
+            Option.fold <a s=15>~</a>none:false <a s=15>~</a>some:(fun selected -&gt;
+              selected.Entry.callee = name) lift.Entry.acquired)
+            <a s=14>!</a>lift_requests -&gt;
+            if <a s=14>!</a>input_spans = "missing" then Parse_ast.Unknown else
+            (match <a s=14>!</a>first with
+             | Some first -&gt; first
+             | None -&gt; first := Some loc; loc)
+        | _ -&gt; loc in
+      E_aux (aux, (loc, annotation)) in
+    let ast = Rewriter.rewrite_ast_base
+      {Rewriter.rewriters_base with
+       rewrite_exp = (fun _ exp -&gt;
+         Rewriter.fold_exp {Rewriter.id_exp_alg with e_aux = mutate} exp)}
+      state.ast in
+    {state with ast} in
+  let state = if <a s=14>!</a>lift_requests = [] then state else
+    Entry.lift_inputs <a s=15>~</a>record:Sail_plugin_hol_light.record_input_boundary
+      state <a s=14>!</a>lift_requests in
+  (match <a s=14>!</a>validation with
+   | "reject" -&gt; Sail_plugin_hol_light.source_prover := (fun _ _ -&gt; false)
+   | "swallow<m c=1>-</m>reject" -&gt;
+       (<m c=0>*</m> Frontend fallbacks sometimes catch all exceptions. Even if <a s=16>one</a>
+          catches a failed required check, publication must remain fatal. <m c=0>*</m>)
+       Sail_plugin_hol_light.source_prover := (fun _ _ -&gt; false);
+       (try Sail_plugin_hol_light.require_source_proof state.env Ast_util.nc_true
+        with _ -&gt; ());
+       Sail_plugin_hol_light.source_prover := (fun _ _ -&gt; true)
+   | "swallow<m c=1>-</m>unknown" -&gt;
+       let path = Sys.getenv "PATH" in
+       Fun.protect <a s=15>~</a>finally:(fun () -&gt; Unix.putenv "PATH" path) (fun () -&gt;
+         Unix.putenv "PATH" (Sys.getenv "SAIL_HOL_UNIT_UNKNOWN_SOLVER" ^ ":" ^ path);
+         try
+           ignore (Constraint.call_smt Parse_ast.Unknown Ast_compare.Bindings.empty
+             Ast_util.(nc_neq (nvar (mk_kid "__unknown_probe")) (nint 938213)))
+         with _ -&gt; ())
+   | _ -&gt; ());
+  Target.action target <a s=14>!</a>output state
+
+let () =
+  try
+    if List.tl (Array.to_list Sys.argv) = ["<a s=17>--</a>check<m c=1>-</m>term<m c=1>-</m>printer"]
+    then check_term_printer ()
+    else if List.tl (Array.to_list Sys.argv) = ["<a s=17>--</a>check<m c=1>-</m>numeric<m c=1>-</m>decisions"]
+    then check_numeric_decisions ()
+    (<m c=0>*</m> Like Sail's CLI, handle SMT process effects around the frontend.
+       The OCaml 4 implementation of this handler simply calls main. <m c=0>*</m>)
+    else Parmap.toplevel_handler main
+  with
+  | Reporting.Fatal_error error -&gt;
+      Reporting.print_error error;
+      exit 1
+  | Type_error.Type_error (location, error) -&gt;
+      let message, hint = Type_error.string_of_type_error error in
+      Reporting.print_type_error <a s=18>?</a>hint location message;
+      exit 1
+</t></pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[806,""],[101,"../../../../hol-light/printer.ml.html"],[87,"../../../../hol-light/iterate.ml.html"],[74,"../../../../hol-light/help.ml.html"],[85,"../../../../hol-light/int.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[105,"../../../../hol-light/realax.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[115,"../../../../hol-light/trivia.ml.html"]];window.HOLDOC_SYMBOLS=[[0,8,0],[1,726,66],[0,68,1],[2,1321,112],[0,130,2],[0,136,3],[0,141,4],[3,102,5],[0,148,5],[4,130,572],[5,146,271],[4,122,571],[6,1764,255],[5,842,281],[7,244,70],[7,429,74],[8,58,19],[4,95,569],[7,326,71]];window.HOLDOC_SETS=[[9,10],[11,12,13]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

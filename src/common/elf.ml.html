@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/elf.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/elf.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/elf.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (34)</summary><ul class="outline"><li class="k-value"><a href="#L12" title="get_int_le">get_int_le</a></li>
+<li class="k-value"><a href="#L23" title="get_signed_int64_le">get_signed_int64_le</a></li>
+<li class="k-value"><a href="#L30" title="load_file">load_file</a></li>
+<li class="k-value"><a href="#L38" title="get_list">get_list</a></li>
+<li class="k-value"><a href="#L41" title="get_int_list">get_int_list</a></li>
+<li class="k-value"><a href="#L43" title="get_string">get_string</a></li>
+<li class="k-value"><a href="#L48" title="is_elf">is_elf</a></li>
+<li class="k-value"><a href="#L49" title="is_elf_file">is_elf_file</a></li>
+<li class="k-value"><a href="#L105" title="elf32_layout">elf32_layout</a></li>
+<li class="k-value"><a href="#L132" title="elf64_layout">elf64_layout</a></li>
+<li class="k-value"><a href="#L158" title="get_elf_layout">get_elf_layout</a></li>
+<li class="k-value"><a href="#L168" title="load_elf_raw">load_elf_raw</a></li>
+<li class="k-value"><a href="#L344" title="load_elf_with_class">load_elf_with_class</a></li>
+<li class="k-value"><a href="#L360" title="load_elf">load_elf</a></li>
+<li class="k-value"><a href="#L363" title="load_elf32">load_elf32</a></li>
+<li class="k-value"><a href="#L366" title="load_elf64_raw">load_elf64_raw</a></li>
+<li class="k-value"><a href="#L367" title="load_elf32_raw">load_elf32_raw</a></li>
+<li class="k-value"><a href="#L369" title="load_elf_code">load_elf_code</a></li>
+<li class="k-value"><a href="#L374" title="load_elf32_code">load_elf32_code</a></li>
+<li class="k-value"><a href="#L384" title="is_macho">is_macho</a></li>
+<li class="k-value"><a href="#L387" title="load_macho">load_macho</a></li>
+<li class="k-value"><a href="#L654" title="load_macho_code">load_macho_code</a></li>
+<li class="k-value"><a href="#L661" title="load_elf_contents_x86">load_elf_contents_x86</a></li>
+<li class="k-value"><a href="#L667" title="load_elf_contents_arm">load_elf_contents_arm</a></li>
+<li class="k-value"><a href="#L700" title="load_elf_x86">load_elf_x86</a></li>
+<li class="k-value"><a href="#L717" title="load_elf_arm">load_elf_arm</a></li>
+<li class="k-value"><a href="#L741" title="app_term_of_int_fun">app_term_of_int_fun</a></li>
+<li class="k-value"><a href="#L741" title="term_of_int_fun">term_of_int_fun</a></li>
+<li class="k-value"><a href="#L741" title="term_of_list_int">term_of_list_int</a></li>
+<li class="k-value"><a href="#L767" title="term_of_bytes">term_of_bytes</a></li>
+<li class="k-value"><a href="#L769" title="term_of_array">term_of_array</a></li>
+<li class="k-value"><a href="#L771" title="array_of_bytes">array_of_bytes</a></li>
+<li class="k-value"><a href="#L774" title="define_word_list">define_word_list</a></li>
+<li class="k-value"><a href="#L784" title="term_of_relocs">term_of_relocs</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (5)</summary><ul><li><a href="../arm/proofs/base.ml.html">arm/proofs/base.ml</a></li><li><a href="../arm/proofs/decode.ml.html">arm/proofs/decode.ml</a></li><li><a href="../riscv/proofs/base.ml.html">riscv/proofs/base.ml</a></li><li><a href="../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li><li><a href="../x86/proofs/decode.ml.html">x86/proofs/decode.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="795"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* ELF and Mach-O object (.o) file reader                                    *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(*** get unsigned int from bs[a:a+n-1] (little-endian). Fail if the
+     integer is too large to be a nonnegative OCaml int (below 2^62) ***)</c>
+<k>let</k> <d s=0>get_int_le</d> (bs:<a s=1>bytes</a>) a n =
+  <k>if</k> <a href="#L12">n</a> &gt; 8 <k>then</k> failwith <g>"get_int_le: n too big"</g> <k>else</k>
+  <k>if</k> <a href="#L12">n</a> = 8 &amp;&amp; Char.code (Bytes.get <a href="#L12">bs</a> (<a href="#L12">a</a>+7)) &gt;= 64
+  <k>then</k> failwith <g>"get_int_le: too large for a nonnegative OCaml int"</g> <k>else</k>
+  <k>let</k> <k>rec</k> fn a n =
+    <k>if</k> <a href="#L16">n</a> = 0 <k>then</k> 0 <k>else</k>
+    Char.code (Bytes.get <a href="#L12">bs</a> <a href="#L16">a</a>) <k>lor</k> (<a href="#L16">fn</a> (<a href="#L16">a</a>+1) (<a href="#L16">n</a>-1) <k>lsl</k> 8)
+  <k>in</k> <a href="#L16">fn</a> <a href="#L12">a</a> <a href="#L12">n</a>;;
+
+<c>(*** get signed (two's complement) int from bs[a:a+7] (little-endian).
+     Fail if it is outside the OCaml int range [-2^62,2^62) ***)</c>
+<k>let</k> <d s=2>get_signed_int64_le</d> (bs:<a s=1>bytes</a>) a =
+  <k>let</k> top = Char.code (Bytes.get <a href="#L23">bs</a> (<a href="#L23">a</a>+7)) <k>in</k>
+  <k>if</k> <a href="#L24">top</a> &gt;= 64 &amp;&amp; <a href="#L24">top</a> &lt; 192
+  <k>then</k> failwith <g>"get_signed_int64_le: does not fit in OCaml int (63 bits)"</g>
+  <k>else</k> (<k>if</k> <a href="#L24">top</a> &gt;= 128 <k>then</k> <a href="#L24">top</a> - 256 <k>else</k> <a href="#L24">top</a>) <k>lsl</k> 56 <k>lor</k> <a s=0>get_int_le</a> <a href="#L23">bs</a> <a href="#L23">a</a> 7;;
+
+<c>(*** load the whole file at path f ***)</c>
+<k>let</k> <d s=3>load_file</d> (f:string): <a s=1>bytes</a> =
+  <k>let</k> ic = open_in <a href="#L30">f</a> <k>in</k>
+  <k>let</k> n = in_channel_length <a href="#L31">ic</a> <k>in</k>
+  <k>let</k> s = Bytes.create <a href="#L32">n</a> <k>in</k>
+  really_input <a href="#L31">ic</a> <a href="#L33">s</a> 0 <a href="#L32">n</a>;
+  close_in <a href="#L31">ic</a>;
+  <a href="#L33">s</a>;;
+
+<k>let</k> <k>rec</k> <d s=4>get_list</d> bs a n: char list =
+  <k>if</k> <a href="#L38">n</a> = 0 <k>then</k> [] <k>else</k> Bytes.get <a href="#L38">bs</a> <a href="#L38">a</a> :: <a s=4>get_list</a> <a href="#L38">bs</a> (<a href="#L38">a</a>+1) (<a href="#L38">n</a>-1);;
+
+<k>let</k> <d s=5>get_int_list</d> bs a n: int list = <a s=6>map</a> Char.code (<a s=4>get_list</a> <a href="#L41">bs</a> <a href="#L41">a</a> <a href="#L41">n</a>);;
+
+<k>let</k> <d s=7>get_string</d> bs (a:int): string =
+  <k>let</k> <k>rec</k> len a n = <k>if</k> Bytes.get <a href="#L43">bs</a> <a href="#L44">a</a> = '\x00' <k>then</k> <a href="#L44">n</a> <k>else</k> <a href="#L44">len</a> (<a href="#L44">a</a>+1) (<a href="#L44">n</a>+1) <k>in</k>
+  Bytes.sub_string <a href="#L43">bs</a> <a href="#L43">a</a> (<a href="#L44">len</a> <a href="#L43">a</a> 0);;
+
+
+<k>let</k> <d s=8>is_elf</d> (file:<a s=1>bytes</a>) = <a s=4>get_list</a> <a href="#L48">file</a> 0x0 4 = ['\x7f'; 'E'; 'L'; 'F'];;
+<k>let</k> <d s=9>is_elf_file</d> (filename:string) = <a s=8>is_elf</a> (<a s=3>load_file</a> <a href="#L49">filename</a>);;
+
+<c>(* ELF data layouts and constants follow the System V Generic ABI:
+
+   ELF header and class-dependent types:
+     https://gabi.xinuos.com/elf/02-eheader.html
+   Section headers and section types:
+     https://gabi.xinuos.com/elf/03-sheader.html
+   Symbol table entries:
+     https://gabi.xinuos.com/elf/05-symtab.html
+   REL and RELA relocation entries:
+     https://gabi.xinuos.com/elf/06-reloc.html
+*)</c>
+<k>type</k> elf_class =
+  | Elf32
+  | Elf64;;
+
+<k>type</k> elf_symbol = {
+  elf_symbol_name: string;
+  elf_symbol_value: int;
+  elf_symbol_size: int;
+  elf_symbol_type: int;
+  elf_symbol_section_index: int;
+  elf_symbol_section_name: string
+};;
+
+<k>type</k> elf_relocation = {
+  elf_relocation_type: int;
+  elf_relocation_offset: int;
+  elf_relocation_symbol: elf_symbol;
+  elf_relocation_addend: int
+};;
+
+<k>type</k> elf_layout = {
+  elf_layout_ident_class: int;
+  elf_layout_header_shoff: int * int;
+  elf_layout_header_shentsize: int;
+  elf_layout_header_shnum: int;
+  elf_layout_header_shstrndx: int;
+  elf_layout_section_header_size: int;
+  elf_layout_section_offset: int * int;
+  elf_layout_section_size: int * int;
+  elf_layout_section_link: int;
+  elf_layout_section_entsize: int * int;
+  elf_layout_symbol_entry_size: int;
+  elf_layout_symbol_info: int;
+  elf_layout_symbol_shndx: int;
+  elf_layout_symbol_value: int * int;
+  elf_layout_symbol_size: int * int;
+  elf_layout_relocation_entry_size: int;
+  elf_layout_read_relocation_offset: <a s=1>bytes</a> -&gt; int -&gt; int;
+  elf_layout_read_relocation_type: <a s=1>bytes</a> -&gt; int -&gt; int;
+  elf_layout_read_relocation_symbol: <a s=1>bytes</a> -&gt; int -&gt; int;
+  elf_layout_read_relocation_addend: <a s=1>bytes</a> -&gt; int -&gt; int
+};;
+
+<k>let</k> <d s=10>elf32_layout</d>:elf_layout = {
+  elf_layout_ident_class = 1;
+  elf_layout_header_shoff = 0x20,4;
+  elf_layout_header_shentsize = 0x2e;
+  elf_layout_header_shnum = 0x30;
+  elf_layout_header_shstrndx = 0x32;
+  elf_layout_section_header_size = 40;
+  elf_layout_section_offset = 0x10,4;
+  elf_layout_section_size = 0x14,4;
+  elf_layout_section_link = 0x18;
+  elf_layout_section_entsize = 0x24,4;
+  elf_layout_symbol_entry_size = 16;
+  elf_layout_symbol_info = 12;
+  elf_layout_symbol_shndx = 14;
+  elf_layout_symbol_value = 4,4;
+  elf_layout_symbol_size = 8,4;
+  elf_layout_relocation_entry_size = 12;
+  elf_layout_read_relocation_offset = (<k>fun</k> file off -&gt; <a s=0>get_int_le</a> <a href="#L122">file</a> <a href="#L122">off</a> 4);
+  elf_layout_read_relocation_type = (<k>fun</k> file off -&gt;
+    <a s=0>get_int_le</a> <a href="#L123">file</a> (<a href="#L123">off</a> + 4) 4 <k>land</k> 0xff);
+  elf_layout_read_relocation_symbol = (<k>fun</k> file off -&gt;
+    <a s=0>get_int_le</a> <a href="#L125">file</a> (<a href="#L125">off</a> + 4) 4 <k>lsr</k> 8);
+  elf_layout_read_relocation_addend = (<k>fun</k> file off -&gt;
+    <k>let</k> n = <a s=0>get_int_le</a> <a href="#L127">file</a> (<a href="#L127">off</a> + 8) 4 <k>in</k>
+    <k>if</k> <a href="#L128">n</a> <k>land</k> 0x80000000 = 0 <k>then</k> <a href="#L128">n</a> <k>else</k> <a href="#L128">n</a> - 0x100000000)
+};;
+
+<k>let</k> <d s=11>elf64_layout</d>:elf_layout = {
+  elf_layout_ident_class = 2;
+  elf_layout_header_shoff = 0x28,8;
+  elf_layout_header_shentsize = 0x3a;
+  elf_layout_header_shnum = 0x3c;
+  elf_layout_header_shstrndx = 0x3e;
+  elf_layout_section_header_size = 64;
+  elf_layout_section_offset = 0x18,8;
+  elf_layout_section_size = 0x20,8;
+  elf_layout_section_link = 0x28;
+  elf_layout_section_entsize = 0x38,8;
+  elf_layout_symbol_entry_size = 24;
+  elf_layout_symbol_info = 4;
+  elf_layout_symbol_shndx = 6;
+  elf_layout_symbol_value = 8,8;
+  elf_layout_symbol_size = 16,8;
+  elf_layout_relocation_entry_size = 24;
+  elf_layout_read_relocation_offset = (<k>fun</k> file off -&gt; <a s=0>get_int_le</a> <a href="#L149">file</a> <a href="#L149">off</a> 8);
+  elf_layout_read_relocation_type = (<k>fun</k> file off -&gt;
+    <a s=0>get_int_le</a> <a href="#L150">file</a> (<a href="#L150">off</a> + 0x8) 4);
+  elf_layout_read_relocation_symbol = (<k>fun</k> file off -&gt;
+    <a s=0>get_int_le</a> <a href="#L152">file</a> (<a href="#L152">off</a> + 0xc) 4);
+  elf_layout_read_relocation_addend = (<k>fun</k> file off -&gt;
+    <a s=2>get_signed_int64_le</a> <a href="#L154">file</a> (<a href="#L154">off</a> + 0x10))
+};;
+
+<k>let</k> <d s=12>get_elf_layout</d> = <k>function</k>
+  | Elf32 -&gt; <a s=10>elf32_layout</a>
+  | Elf64 -&gt; <a s=11>elf64_layout</a>;;
+
+<c>(*** Read the class-independent parts of an ELF relocatable object. Only an
+     exact .rela.text/SHT_RELA relocation section is returned; any SHT_REL
+     section is rejected and other relocation sections are ignored. The raw
+     records retain symbol values and section information so a backend can
+     validate offsets and apply instruction-specific relocations without
+     re-parsing ELF32 or ELF64 structures. ***)</c>
+<k>let</k> <d s=13>load_elf_raw</d> (elf_class:elf_class) (arch:int) (file:<a s=1>bytes</a>):
+      <a s=1>bytes</a> *
+      (string * <a s=1>bytes</a>) list *
+      elf_relocation list =
+  <k>let</k> layout = <a s=12>get_elf_layout</a> <a href="#L168">elf_class</a> <k>in</k>
+
+  <k>if</k> not (<a s=8>is_elf</a> <a href="#L168">file</a>) <k>then</k> failwith <g>"not an ELF file"</g> <k>else</k>
+  <k>if</k> <a s=5>get_int_list</a> <a href="#L168">file</a> 0x4 5 &lt;&gt;
+       [layout.elf_layout_ident_class;1;1;0;0]
+  <k>then</k> failwith <g>"not a supported ELF filetype"</g> <k>else</k>
+  <k>if</k> <a s=0>get_int_le</a> <a href="#L168">file</a> 0x12 2 &lt;&gt; <a href="#L168">arch</a> <k>then</k>
+    failwith (<g>"unexpected ELF architecture: "</g> ^
+      Printf.sprintf <g>"%x"</g> (<a s=0>get_int_le</a> <a href="#L168">file</a> 0x12 2)) <k>else</k>
+
+  <k>let</k> shoff_offset,shoff_size = layout.elf_layout_header_shoff <k>in</k>
+  <k>let</k> shoff = <a s=0>get_int_le</a> <a href="#L168">file</a> <a href="#L182">shoff_offset</a> shoff_size
+  <k>and</k> shentsize = <a s=0>get_int_le</a> <a href="#L168">file</a> layout.elf_layout_header_shentsize 2
+  <k>and</k> shnum = <a s=0>get_int_le</a> <a href="#L168">file</a> layout.elf_layout_header_shnum 2
+  <k>and</k> shstrndx = <a s=0>get_int_le</a> <a href="#L168">file</a> layout.elf_layout_header_shstrndx 2 <k>in</k>
+  <k>if</k> <a href="#L184">shentsize</a> &lt; layout.elf_layout_section_header_size <k>then</k>
+    failwith <g>"ELF section header is too small"</g> <k>else</k>
+  <k>let</k> section_headers = Array.init <a href="#L185">shnum</a> (<k>fun</k> i -&gt;
+    Bytes.sub <a href="#L168">file</a> (<a href="#L183">shoff</a> + <a href="#L189">i</a> * <a href="#L184">shentsize</a>) <a href="#L184">shentsize</a>) <k>in</k>
+
+  <k>let</k> section_offset sec_header =
+    <k>let</k> off,len = layout.elf_layout_section_offset <k>in</k>
+    <a s=0>get_int_le</a> <a href="#L192">sec_header</a> <a href="#L193">off</a> len
+  <k>and</k> section_len sec_header =
+    <k>let</k> off,len = layout.elf_layout_section_size <k>in</k>
+    <a s=0>get_int_le</a> <a href="#L195">sec_header</a> <a href="#L196">off</a> len
+  <k>and</k> section_type sec_header = <a s=0>get_int_le</a> <a href="#L198">sec_header</a> 0x4 4
+  <k>and</k> section_link sec_header =
+    <a s=0>get_int_le</a> <a href="#L199">sec_header</a> layout.elf_layout_section_link 4
+  <k>and</k> section_entsize sec_header =
+    <k>let</k> off,len = layout.elf_layout_section_entsize <k>in</k>
+    <a s=0>get_int_le</a> <a href="#L201">sec_header</a> <a href="#L202">off</a> len <k>in</k>
+
+  <k>let</k> section_contents sec_header =
+    Bytes.sub <a href="#L168">file</a> (<a href="#L192">section_offset</a> <a href="#L205">sec_header</a>) (<a href="#L195">section_len</a> <a href="#L205">sec_header</a>) <k>in</k>
+  <k>if</k> <a href="#L186">shstrndx</a> = 0xffff <k>then</k> failwith <g>"no section header string table"</g> <k>else</k>
+  <k>if</k> <a href="#L186">shstrndx</a> &gt;= Array.length <a href="#L189">section_headers</a> <k>then</k>
+    failwith <g>"bad section header string table index"</g> <k>else</k>
+  <k>let</k> shstrtab = <a href="#L205">section_contents</a> section_headers.(<a href="#L186">shstrndx</a>) <k>in</k>
+  <k>let</k> section_name sec_header =
+    <a s=7>get_string</a> <a href="#L210">shstrtab</a> (<a s=0>get_int_le</a> <a href="#L211">sec_header</a> 0 4) <k>in</k>
+  <k>let</k> section_name_at idx =
+    <k>if</k> <a href="#L213">idx</a> &lt; Array.length <a href="#L189">section_headers</a>
+    <k>then</k> <a href="#L211">section_name</a> section_headers.(<a href="#L213">idx</a>)
+    <k>else</k> <g>""</g> <k>in</k>
+  <k>let</k> find_section_index name ty =
+    <k>let</k> <k>rec</k> find_index i =
+      <k>if</k> <a href="#L218">i</a> = Array.length <a href="#L189">section_headers</a> <k>then</k>
+        failwith (<g>"missing ELF section: "</g> ^ <a href="#L217">name</a>) <k>else</k>
+      <k>let</k> header = section_headers.(<a href="#L218">i</a>) <k>in</k>
+      <k>if</k> <a href="#L211">section_name</a> <a href="#L221">header</a> = <a href="#L217">name</a> <k>then</k>
+        <k>if</k> <a href="#L198">section_type</a> <a href="#L221">header</a> = <a href="#L217">ty</a> <k>then</k> <a href="#L218">i</a>
+        <k>else</k> failwith <g>"unexpected section type"</g>
+      <k>else</k> <a href="#L218">find_index</a> (<a href="#L218">i</a> + 1) <k>in</k>
+    <a href="#L218">find_index</a> 0 <k>in</k>
+  <k>let</k> find_section name ty =
+    section_headers.(<a href="#L217">find_section_index</a> <a href="#L227">name</a> <a href="#L227">ty</a>) <k>in</k>
+
+  Array.iter (<k>fun</k> header -&gt;
+    <k>if</k> <a href="#L198">section_type</a> <a href="#L230">header</a> = 9 <c>(* SHT_REL *)</c> <k>then</k>
+      failwith <g>"ELF SHT_REL relocations are not supported; use SHT_RELA"</g>)
+    <a href="#L189">section_headers</a>;
+
+  <k>let</k> text = <a href="#L205">section_contents</a> (<a href="#L227">find_section</a> <g>".text"</g> 1 <c>(* SHT_PROGBITS *)</c>) <k>in</k>
+  <k>let</k> rodata_index = <a s=14>catch</a> (<a href="#L217">find_section_index</a> <g>".rodata"</g>) 1 <k>in</k>
+  <k>let</k> symtab_index = <a s=14>catch</a> (<a href="#L217">find_section_index</a> <g>".symtab"</g>) 2 <k>in</k>
+  <k>let</k> symtab_header = <a s=15>option_map</a> (<k>fun</k> i -&gt; section_headers.(<a href="#L238">i</a>)) <a href="#L237">symtab_index</a> <k>in</k>
+  <k>let</k> symtab_contents = <a s=15>option_map</a> <a href="#L205">section_contents</a> <a href="#L238">symtab_header</a> <k>in</k>
+  <k>let</k> symtab_entry_size =
+    <k>match</k> <a href="#L238">symtab_header</a> <k>with</k>
+    | None -&gt; layout.elf_layout_symbol_entry_size
+    | Some header -&gt;
+      <k>let</k> n = <a href="#L201">section_entsize</a> <a href="#L243">header</a> <k>in</k>
+      <k>if</k> <a href="#L244">n</a> = 0 <k>then</k> layout.elf_layout_symbol_entry_size
+      <k>else</k> <k>if</k> <a href="#L244">n</a> &lt; layout.elf_layout_symbol_entry_size <k>then</k>
+        failwith <g>"ELF symbol entry is too small"</g>
+      <k>else</k> <a href="#L244">n</a> <k>in</k>
+  <k>let</k> symbol_string_table =
+    <k>match</k> <a href="#L238">symtab_header</a> <k>with</k>
+    | None -&gt; <a href="#L251">None</a>
+    | Some header -&gt;
+      <k>let</k> idx = <a href="#L199">section_link</a> <a href="#L252">header</a> <k>in</k>
+      <k>if</k> <a href="#L253">idx</a> &gt;= Array.length <a href="#L189">section_headers</a> <k>then</k>
+        failwith <g>"bad symbol string table index"</g> <k>else</k>
+      <k>let</k> strtab_header = section_headers.(<a href="#L253">idx</a>) <k>in</k>
+      <k>if</k> <a href="#L198">section_type</a> <a href="#L256">strtab_header</a> &lt;&gt; 3 <k>then</k>
+        failwith <g>"symbol table does not reference a string table"</g> <k>else</k>
+      <a href="#L252">Some</a> (<a href="#L205">section_contents</a> <a href="#L256">strtab_header</a>) <k>in</k>
+  <k>let</k> symbol_count =
+    <k>match</k> <a href="#L239">symtab_contents</a> <k>with</k>
+    | None -&gt; 0
+    | Some symtab -&gt;
+      <k>if</k> Bytes.length <a href="#L263">symtab</a> <k>mod</k> <a href="#L240">symtab_entry_size</a> &lt;&gt; 0 <k>then</k>
+        failwith <g>"bad ELF symbol table size"</g> <k>else</k>
+      Bytes.length <a href="#L263">symtab</a> / <a href="#L240">symtab_entry_size</a> <k>in</k>
+  <k>let</k> symbol symtab_idx =
+    <k>if</k> <a href="#L267">symtab_idx</a> &lt; 0 || <a href="#L260">symbol_count</a> &lt;= <a href="#L267">symtab_idx</a> <k>then</k>
+      failwith <g>"bad ELF symbol index"</g> <k>else</k>
+    <k>let</k> symtab = <a s=16>option_get</a> <a href="#L239">symtab_contents</a> <k>in</k>
+    <k>let</k> base = <a href="#L267">symtab_idx</a> * <a href="#L240">symtab_entry_size</a> <k>in</k>
+    <k>let</k> value_off,value_len = layout.elf_layout_symbol_value
+    <k>and</k> size_off,size_len = layout.elf_layout_symbol_size <k>in</k>
+    <k>let</k> name_index = <a s=0>get_int_le</a> <a href="#L270">symtab</a> <a href="#L271">base</a> 4 <k>in</k>
+    <k>let</k> section_index =
+      <a s=0>get_int_le</a> <a href="#L270">symtab</a> (<a href="#L271">base</a> + layout.elf_layout_symbol_shndx) 2 <k>in</k>
+    {
+      elf_symbol_name =
+        (<k>match</k> <a href="#L249">symbol_string_table</a> <k>with</k>
+         | None -&gt; <g>""</g>
+         | Some strings -&gt; <a s=7>get_string</a> <a href="#L281">strings</a> <a href="#L274">name_index</a>);
+      elf_symbol_value = <a s=0>get_int_le</a> <a href="#L270">symtab</a> (<a href="#L271">base</a> + <a href="#L272">value_off</a>) value_len;
+      elf_symbol_size = <a s=0>get_int_le</a> <a href="#L270">symtab</a> (<a href="#L271">base</a> + <a href="#L273">size_off</a>) size_len;
+      elf_symbol_type =
+        <a s=0>get_int_le</a> <a href="#L270">symtab</a> (<a href="#L271">base</a> + layout.elf_layout_symbol_info) 1 <k>land</k> 0xf;
+      elf_symbol_section_index = <a href="#L275">section_index</a>;
+      elf_symbol_section_name = <a href="#L213">section_name_at</a> <a href="#L275">section_index</a>
+    } <k>in</k>
+
+  <k>let</k> rodata =
+    <k>match</k> <a href="#L236">rodata_index</a>,<a href="#L239">symtab_contents</a> <k>with</k>
+    | Some idx,Some _ -&gt;
+      <k>let</k> contents = <a href="#L205">section_contents</a> section_headers.(<a href="#L292">idx</a>) <k>in</k>
+      <k>let</k> entries = ref [] <k>in</k>
+      <k>for</k> i = 0 <k>to</k> <a href="#L260">symbol_count</a> - 1 <k>do</k>
+        <k>let</k> sym = <a href="#L267">symbol</a> <a href="#L295">i</a> <k>in</k>
+        <k>if</k> sym.elf_symbol_type = 1 &amp;&amp;
+           sym.elf_symbol_section_index = <a href="#L292">idx</a>
+        <k>then</k>
+          <k>let</k> data = Bytes.sub <a href="#L293">contents</a> sym.elf_symbol_value
+            sym.elf_symbol_size <k>in</k>
+          <a href="#L294">entries</a> := (sym.elf_symbol_name,<a href="#L300">data</a>)::!<a href="#L294">entries</a>
+      <k>done</k>;
+      !<a href="#L294">entries</a> @ [<g>"WHOLE_READONLY"</g>,<a href="#L293">contents</a>]
+    | _ -&gt; [] <k>in</k>
+
+  <k>let</k> relocations =
+    <k>match</k> <a s=14>catch</a> (<a href="#L227">find_section</a> <g>".rela.text"</g>) 4 <c>(* SHT_RELA *)</c> <k>with</k>
+    | None -&gt; []
+    | Some rel_sec -&gt;
+      <k>let</k> linked_symtab = <a href="#L199">section_link</a> <a href="#L310">rel_sec</a> <k>in</k>
+      (<k>match</k> <a href="#L237">symtab_index</a> <k>with</k>
+       | Some idx <k>when</k> <a href="#L253">idx</a> = <a href="#L311">linked_symtab</a> -&gt; ()
+       | Some _ -&gt;
+         failwith <g>"relocation section references another symbol table"</g>
+       | None -&gt; failwith <g>"relocation section has no symbol table"</g>);
+      <k>let</k> entry_size =
+        <k>let</k> n = <a href="#L201">section_entsize</a> <a href="#L310">rel_sec</a> <k>in</k>
+        <k>if</k> <a href="#L318">n</a> = 0 <k>then</k> layout.elf_layout_relocation_entry_size
+        <k>else</k> <k>if</k> <a href="#L318">n</a> &lt; layout.elf_layout_relocation_entry_size <k>then</k>
+          failwith <g>"ELF relocation entry is too small"</g>
+        <k>else</k> <a href="#L318">n</a> <k>in</k>
+      <k>let</k> rel_size = <a href="#L195">section_len</a> <a href="#L310">rel_sec</a> <k>in</k>
+      <k>if</k> <a href="#L323">rel_size</a> <k>mod</k> <a href="#L317">entry_size</a> &lt;&gt; 0 <k>then</k>
+        failwith <g>"bad ELF relocation section size"</g> <k>else</k>
+      <k>let</k> rel_pos = <a href="#L192">section_offset</a> <a href="#L310">rel_sec</a> <k>in</k>
+      <k>let</k> rel_end = <a href="#L326">rel_pos</a> + <a href="#L323">rel_size</a> <k>in</k>
+      <k>let</k> <k>rec</k> read_relocations off =
+        <k>if</k> <a href="#L328">off</a> = <a href="#L327">rel_end</a> <k>then</k> [] <k>else</k>
+        {
+          elf_relocation_type =
+            layout.elf_layout_read_relocation_type <a href="#L168">file</a> <a href="#L328">off</a>;
+          elf_relocation_offset =
+            layout.elf_layout_read_relocation_offset <a href="#L168">file</a> <a href="#L328">off</a>;
+          elf_relocation_symbol =
+            <a href="#L267">symbol</a> (layout.elf_layout_read_relocation_symbol <a href="#L168">file</a> <a href="#L328">off</a>);
+          elf_relocation_addend =
+            layout.elf_layout_read_relocation_addend <a href="#L168">file</a> <a href="#L328">off</a>
+        }::<a href="#L328">read_relocations</a> (<a href="#L328">off</a> + <a href="#L317">entry_size</a>) <k>in</k>
+      <a href="#L328">read_relocations</a> <a href="#L326">rel_pos</a> <k>in</k>
+
+  <a href="#L235">text</a>,<a href="#L290">rodata</a>,<a href="#L307">relocations</a>;;
+
+<k>let</k> <d s=17>load_elf_with_class</d> elf_class arch reloc_type file =
+  <k>let</k> text,rodata,relocations = <a s=13>load_elf_raw</a> <a href="#L344">elf_class</a> <a href="#L344">arch</a> <a href="#L344">file</a> <k>in</k>
+  <a href="#L345">text</a>,rodata,
+  <a s=6>map</a> (<k>fun</k> relocation -&gt;
+    <k>let</k> symbol = relocation.elf_relocation_symbol <k>in</k>
+    <a href="#L344">reloc_type</a> relocation.elf_relocation_type,
+    (relocation.elf_relocation_offset,
+     (<k>if</k> symbol.elf_symbol_type = 3 &amp;&amp;
+         symbol.elf_symbol_section_name = <g>".rodata"</g>
+      <k>then</k> <g>"WHOLE_READONLY"</g>
+      <k>else</k> symbol.elf_symbol_name),
+     relocation.elf_relocation_addend))
+    relocations;;
+
+<c>(*** Compatibility entry point for the existing AArch64 and x86-64
+     backends. ***)</c>
+<k>let</k> <d s=18>load_elf</d> arch reloc_type file =
+  <a s=17>load_elf_with_class</a> Elf64 <a href="#L360">arch</a> <a href="#L360">reloc_type</a> <a href="#L360">file</a>;;
+
+<k>let</k> <d s=19>load_elf32</d> arch reloc_type file =
+  <a s=17>load_elf_with_class</a> Elf32 <a href="#L363">arch</a> <a href="#L363">reloc_type</a> <a href="#L363">file</a>;;
+
+<k>let</k> <d s=20>load_elf64_raw</d> arch file = <a s=13>load_elf_raw</a> Elf64 <a href="#L366">arch</a> <a href="#L366">file</a>;;
+<k>let</k> <d s=21>load_elf32_raw</d> arch file = <a s=13>load_elf_raw</a> Elf32 <a href="#L367">arch</a> <a href="#L367">file</a>;;
+
+<k>let</k> <d s=22>load_elf_code</d> arch file =
+  <k>let</k> code,_,_ = <a s=18>load_elf</a> <a href="#L369">arch</a>
+    (<k>fun</k> _ -&gt; failwith <g>"ELF contains relocations"</g>) <a href="#L369">file</a> <k>in</k>
+  <a href="#L370">code</a>;;
+
+<k>let</k> <d s=23>load_elf32_code</d> arch file =
+  <k>let</k> code,_,_ = <a s=19>load_elf32</a> <a href="#L374">arch</a>
+    (<k>fun</k> _ -&gt; failwith <g>"ELF contains relocations"</g>) <a href="#L374">file</a> <k>in</k>
+  <a href="#L375">code</a>;;
+
+
+<c>(*** load_macho reads an object file, and returns the "__text" section bytes
+    Reference: OS X ABI Mach-O File Format Reference
+***)</c>
+
+<k>let</k> <d s=24>is_macho</d> (file:<a s=1>bytes</a>) =
+  <a s=4>get_list</a> <a href="#L384">file</a> 0x0 4 = ['\207'; '\250'; '\237'; '\254'];;
+
+<k>let</k> <d s=25>load_macho</d> (cputype:int) (reloc_type:int -&gt; '<a s=26>a</a>) (file:<a s=1>bytes</a>):
+    <a s=1>bytes</a> * <c>(* __text *)</c>
+    (string * <a s=1>bytes</a>) list <c>(* read-only data list *)</c> *
+    ('<a s=26>a</a> * (int * string * int)) list <c>(* relocation info *)</c> =
+
+  <c>(* The magic number (64-bit). *)</c>
+  <k>if</k> not (<a s=24>is_macho</a> <a href="#L387">file</a>) <k>then</k> failwith <g>"not a Mach-O file"</g> <k>else</k>
+
+  <c>(* CPU type. 0x00000007 for x86, 0x0000000C for ARM. 0x01000000 bit
+     set if 64-bit *)</c>
+  <k>if</k> <a s=0>get_int_le</a> <a href="#L387">file</a> 0x4 4 &lt;&gt; <a href="#L387">cputype</a> <k>then</k>
+    failwith <g>"unexpected CPU type"</g> <k>else</k>
+  <k>let</k> is_x86_64 = (<a href="#L387">cputype</a> = 0x01000007) <k>in</k>
+
+  <c>(* Get the Mach-O header. It is 32 bytes. *)</c>
+  <c>(* Throw away CPU subtype and flags *)</c>
+  <k>let</k> num_load_commands = <a s=0>get_int_le</a> <a href="#L387">file</a> 16 4 <k>and</k>
+      size_load_commands = <a s=0>get_int_le</a> <a href="#L387">file</a> 20 4 <k>and</k>
+      filetype = <a s=0>get_int_le</a> <a href="#L387">file</a> 12 4 <k>in</k>
+  <k>if</k> <a href="#L405">filetype</a> &lt;&gt; 0x00000001 <k>then</k> failwith <g>"Not a relocatable object file"</g> <k>else</k>
+
+  <c>(* Now, read the following load commands *)</c>
+  <k>let</k> curr_file_offset = ref 0x20 <k>in</k>
+  <c>(* a list of (section name, file offset, size, address). In a relocatable
+     object the sections are laid out in one address space, with alignment
+     gaps between them, so a symbol's offset in its section is its address
+     minus the address of that section, not of the previous ones. *)</c>
+  <k>let</k> sections = ref [] <k>in</k>
+  <c>(* a list of struct nlist_64:
+     (symbol name(string), n_type, n_sect, n_desc, n_value) *)</c>
+  <k>let</k> raw_symbols = ref [] <k>in</k>
+  <c>(* a list of struct relocation_info:
+     (section idx, r_address, r_data, r_symbolnum, r_pcrel, r_length, r_extern, r_type) list. *)</c>
+  <k>let</k> raw_reloc_entries = ref [] <k>in</k>
+
+  <k>for</k> i = 0 <k>to</k> <a href="#L403">num_load_commands</a> - 1 <k>do</k>
+    <k>let</k> cmd_type = <a s=0>get_int_le</a> <a href="#L387">file</a> !<a href="#L409">curr_file_offset</a> 4 <k>and</k>
+        cmd_size = <a s=0>get_int_le</a> <a href="#L387">file</a> (4 + !<a href="#L409">curr_file_offset</a>) 4 <k>in</k>
+    <k>let</k> next_file_offset = <a href="#L424">cmd_size</a> + !<a href="#L409">curr_file_offset</a> <k>in</k>
+
+    (<k>begin</k> <k>match</k> <a href="#L423">cmd_type</a> <k>with</k>
+    | 0x00000019 -&gt; <k>begin</k> <c>(* Segment load (64 bit) *)</c>
+      <c>(* Command name: LC_SEGMENT_64
+         C struct: segment_command_64 *)</c>
+
+      <c>(* Read the following struct section_64[]. *)</c>
+      <k>let</k> num_sections = <a s=0>get_int_le</a> <a href="#L387">file</a> (64 + !<a href="#L409">curr_file_offset</a>) 4 <k>in</k>
+      <c>(* each section info consumes 80 bytes *)</c>
+
+      <k>for</k> j = 0 <k>to</k> <a href="#L433">num_sections</a> - 1 <k>do</k>
+        <k>let</k> ofs = 72<c>(*size of load command *)</c> + 80<c>(*size of section info*)</c> * <a href="#L436">j</a> +
+                  !<a href="#L409">curr_file_offset</a> <k>in</k>
+        <k>let</k> section_name = <a s=7>get_string</a> <a href="#L387">file</a> <a href="#L437">ofs</a> <k>in</k>
+        <k>let</k> section_addr = <a s=0>get_int_le</a> <a href="#L387">file</a> (32 + <a href="#L437">ofs</a>) 8 <k>in</k>
+        <k>let</k> file_offset = <a s=0>get_int_le</a> <a href="#L387">file</a> (48 + <a href="#L437">ofs</a>) 4 <k>in</k>
+        <k>let</k> section_size = <a s=0>get_int_le</a> <a href="#L387">file</a> (40 + <a href="#L437">ofs</a>) 8 <k>in</k>
+        <a href="#L414">sections</a> := !<a href="#L414">sections</a> @
+          [(<a href="#L439">section_name</a>,<a href="#L441">file_offset</a>,<a href="#L442">section_size</a>,<a href="#L440">section_addr</a>)];
+
+        <c>(* Read struct relocation_info[]. *)</c>
+        <c>(* file offset and count of relocation entries *)</c>
+        <k>let</k> reloc_ofs = <a s=0>get_int_le</a> <a href="#L387">file</a> (56 + <a href="#L437">ofs</a>) 4 <k>in</k>
+        <k>let</k> num_reloc_entries = <a s=0>get_int_le</a> <a href="#L387">file</a> (60 + <a href="#L437">ofs</a>) 4 <k>in</k>
+        <k>for</k> k = 0 <k>to</k> <a href="#L449">num_reloc_entries</a> - 1 <k>do</k>
+          <k>let</k> ofs = <a href="#L448">reloc_ofs</a> + <a href="#L450">k</a> * 8 <k>in</k>
+          <k>let</k> r_address = <a s=0>get_int_le</a> <a href="#L387">file</a> (<a href="#L451">ofs</a>) 4 <k>in</k>
+          <k>let</k> r_data = <a s=0>get_int_le</a> <a href="#L387">file</a> (4 + <a href="#L451">ofs</a>) 4 <k>in</k>
+          <k>let</k> r_symbolnum = <a href="#L453">r_data</a> <k>land</k> 0xFFFFFF <k>in</k>
+          <k>let</k> r_pcrel = (<a href="#L453">r_data</a> <k>lsr</k> 24) <k>land</k> 1 <k>in</k>
+          <k>let</k> r_length = (<a href="#L453">r_data</a> <k>lsr</k> 25) <k>land</k> 3 <k>in</k>
+          <k>let</k> r_extern = (<a href="#L453">r_data</a> <k>lsr</k> 27) <k>land</k> 1 <k>in</k>
+          <k>let</k> r_type = (<a href="#L453">r_data</a> <k>lsr</k> 28) <k>in</k>
+
+          <a href="#L420">raw_reloc_entries</a> := !<a href="#L420">raw_reloc_entries</a> @
+              [<a s=27>length</a> !<a href="#L414">sections</a> - 1, <a href="#L452">r_address</a>, <a href="#L453">r_data</a>, <a href="#L454">r_symbolnum</a>, <a href="#L455">r_pcrel</a>, <a href="#L456">r_length</a>, <a href="#L457">r_extern</a>, <a href="#L458">r_type</a>]
+        <k>done</k>
+      <k>done</k>
+      <k>end</k>
+    | 0x00000032 -&gt; <k>begin</k> <c>(* Minimum OS version *)</c>
+      <k>end</k>
+    | 0x00000002 -&gt; <k>begin</k> <c>(* __LINKEDIT Symbol table *)</c>
+      <c>(* Command name: LC_SYMTAB
+         C struct: symtab_command *)</c>
+      <k>let</k> nlist_ofs = <a s=0>get_int_le</a> <a href="#L387">file</a> (8 + !<a href="#L409">curr_file_offset</a>) 4 <k>in</k>
+      <k>let</k> num_symbols = <a s=0>get_int_le</a> <a href="#L387">file</a> (12 + !<a href="#L409">curr_file_offset</a>) 4 <k>in</k>
+      <k>let</k> string_table_ofs = <a s=0>get_int_le</a> <a href="#L387">file</a> (16 + !<a href="#L409">curr_file_offset</a>) 4 <k>in</k>
+      <k>let</k> string_table_sz = <a s=0>get_int_le</a> <a href="#L387">file</a> (20 + !<a href="#L409">curr_file_offset</a>) 4 <k>in</k>
+
+      <c>(* Iterate each symbol table entry *)</c>
+      <k>for</k> j = 0 <k>to</k> <a href="#L471">num_symbols</a> - 1 <k>do</k>
+        <c>(* struct nlist_64 *)</c>
+        <k>let</k> nlist_j = <a href="#L470">nlist_ofs</a> + 16 * <a href="#L476">j</a> <k>in</k>
+        <k>let</k> strtable_idx = <a s=0>get_int_le</a> <a href="#L387">file</a> <a href="#L478">nlist_j</a> 4 <k>in</k>
+        <k>let</k> symbol_name = <a s=7>get_string</a> <a href="#L387">file</a> (<a href="#L472">string_table_ofs</a> + <a href="#L479">strtable_idx</a>) <k>in</k>
+        <k>let</k> n_type = <a s=0>get_int_le</a> <a href="#L387">file</a> (4 + <a href="#L478">nlist_j</a>) 1 <k>in</k>
+        <k>let</k> n_sect = <a s=0>get_int_le</a> <a href="#L387">file</a> (5 + <a href="#L478">nlist_j</a>) 1 <k>in</k>
+        <k>let</k> n_desc = <a s=0>get_int_le</a> <a href="#L387">file</a> (6 + <a href="#L478">nlist_j</a>) 2 <k>in</k>
+        <k>let</k> n_value = <a s=0>get_int_le</a> <a href="#L387">file</a> (8 + <a href="#L478">nlist_j</a>) 8 <k>in</k>
+
+        <a href="#L417">raw_symbols</a> := !<a href="#L417">raw_symbols</a> @ [<a href="#L480">symbol_name</a>, <a href="#L481">n_type</a>, <a href="#L482">n_sect</a>, <a href="#L483">n_desc</a>, <a href="#L484">n_value</a>]
+      <k>done</k>
+      <k>end</k>
+    | 0x0000000b -&gt; <k>begin</k> <c>(* __LINKEDIT Symbol table information *)</c>
+      <k>end</k>
+    | _ -&gt; failwith (<g>"Unknown load command: "</g> ^ (string_of_int <a href="#L423">cmd_type</a>) ^
+            <g>" (file byte offset: "</g> ^ (string_of_int !<a href="#L409">curr_file_offset</a>) ^ <g>")"</g>)
+    <k>end</k>;
+    <a href="#L409">curr_file_offset</a> := <a href="#L425">next_file_offset</a>)
+  <k>done</k>;
+
+  <c>(* Helper functions *)</c>
+  <c>(* n_sect and the section numbers of non-external relocations count the
+     sections of all segments from 1, in the order of the load commands. *)</c>
+  <k>let</k> section_of_number n =
+    <k>if</k> <a href="#L500">n</a> &lt; 1 || <a href="#L500">n</a> &gt; <a s=27>length</a> !<a href="#L414">sections</a> <k>then</k> failwith <g>"bad Mach-O section number"</g>
+    <k>else</k> <a s=28>el</a> (<a href="#L500">n</a> - 1) !<a href="#L414">sections</a> <k>in</k>
+  <k>let</k> section_name_of_number n =
+    <k>let</k> name,_,_,_ = <a href="#L500">section_of_number</a> <a href="#L503">n</a> <k>in</k> <a href="#L504">name</a> <k>in</k>
+  <k>let</k> find_section_number (name:string): int =
+    <k>let</k> <k>rec</k> go i = <k>function</k>
+      | [] -&gt; failwith (<g>"Could not find a \""</g> ^ <a href="#L505">name</a> ^ <g>"\" section"</g>)
+      | (secname,_,_,_)::rest -&gt;
+        <k>if</k> <a href="#L508">secname</a> = <a href="#L505">name</a> <k>then</k> <a href="#L506">i</a> <k>else</k> <a href="#L506">go</a> (<a href="#L506">i</a> + 1) <a href="#L508">rest</a> <k>in</k>
+    <a href="#L506">go</a> 1 !<a href="#L414">sections</a> <k>in</k>
+  <k>let</k> section_bytes n =
+    <k>let</k> _,file_offset,size,_ = <a href="#L500">section_of_number</a> <a href="#L511">n</a> <k>in</k>
+    Bytes.sub <a href="#L387">file</a> file_offset size <k>in</k>
+  <c>(* The bytes [start_ofs,end_ofs) of section n, offsets in the section *)</c>
+  <k>let</k> section_sub n start_ofs end_ofs =
+    <k>let</k> _,file_offset,size,_ = <a href="#L500">section_of_number</a> <a href="#L515">n</a> <k>in</k>
+    <k>if</k> <a href="#L515">start_ofs</a> &lt; 0 || <a href="#L515">end_ofs</a> &lt; <a href="#L515">start_ofs</a> || size &lt; <a href="#L515">end_ofs</a> <k>then</k>
+      failwith <g>"Mach-O symbol outside its section"</g>
+    <k>else</k> Bytes.sub <a href="#L387">file</a> (file_offset + <a href="#L515">start_ofs</a>) (<a href="#L515">end_ofs</a> - <a href="#L515">start_ofs</a>) <k>in</k>
+  <c>(* C-level names get a leading underscore in Mach-O. The x86 proofs use
+     the same names as for ELF, so they are restored for x86-64; the ARM
+     proofs accept both forms. *)</c>
+  <k>let</k> unmangle name =
+    <k>if</k> <a href="#L399">is_x86_64</a> &amp;&amp; String.length <a href="#L523">name</a> &gt; 0 &amp;&amp; name.[0] = '_'
+    <k>then</k> String.sub <a href="#L523">name</a> 1 (String.length <a href="#L523">name</a> - 1)
+    <k>else</k> <a href="#L523">name</a> <k>in</k>
+  <k>let</k> const_section = <a s=14>catch</a> <a href="#L505">find_section_number</a> <g>"__const"</g> <k>in</k>
+
+  <c>(* Get the readonly symbols from raw_symbols:
+     (symbol name, section number, offset in that section) *)</c>
+  <k>let</k> const_symbols = ref [] <k>in</k>
+  List.iter (<k>fun</k> symbol_name, n_type, n_sect, n_desc, n_value -&gt;
+    <k>if</k> <a href="#L532">n_type</a> = 0xe <c>(* N_SECT: The symbol is defined in a section at n_sect *)</c> &amp;&amp;
+      <a href="#L532">n_sect</a> != 0 &amp;&amp; (<a href="#L532">n_sect</a> - 1) &lt; List.length !<a href="#L414">sections</a> &amp;&amp;
+      <a href="#L503">section_name_of_number</a> <a href="#L532">n_sect</a> = <g>"__const"</g> &amp;&amp;
+      <c>(* Some symbols starting with "ltmp" are auto-generated. They are ignored by
+        tools like:
+        https://github.com/microsoft/llvm-mctoll/blob/master/MachODump.cpp#L228 *)</c>
+      not (<a s=29>starts_with</a> <g>"ltmp"</g> <a href="#L532">symbol_name</a>)
+    <k>then</k> <k>begin</k>
+      <k>let</k> _,_,_,addr = <a href="#L500">section_of_number</a> <a href="#L532">n_sect</a> <k>in</k>
+      <a href="#L531">const_symbols</a> := !<a href="#L531">const_symbols</a> @ [(<a href="#L532">symbol_name</a>, <a href="#L532">n_sect</a>, <a href="#L532">n_value</a> - addr)]
+    <k>end</k>) !<a href="#L417">raw_symbols</a>;
+
+  <c>(* Sort the readonly symbols by their addresses.
+     This is to 'infer' the sizes of each symbol. Mach-O symbol table does not
+     have symbol sizes: each symbol extends to the next symbol in the same
+     section, or to the end of the section. *)</c>
+  <a href="#L531">const_symbols</a> := <a s=30>sort</a> (<k>fun</k> (_,_,ofs1) (_,_,ofs2) -&gt; <a href="#L549">ofs1</a> &lt; <a href="#L549">ofs2</a>)
+      !<a href="#L531">const_symbols</a>;
+
+  <c>(* For x86-64, the __text bytes with the implicit addends of relocated
+     fields cleared, as in an ELF object with RELA relocations *)</c>
+  <k>let</k> text_number = <a href="#L505">find_section_number</a> <g>"__text"</g> <k>in</k>
+  <k>let</k> text = <a href="#L511">section_bytes</a> <a href="#L554">text_number</a> <k>in</k>
+
+  <c>(* 3. Relocation entries, computed first since x86-64 updates the text *)</c>
+  <k>let</k> relocations =
+   <k>if</k> <a href="#L399">is_x86_64</a> <k>then</k>
+    <c>(* Only the relocations of __text matter (as for .rela.text in ELF); the
+       others are for unwind information. The supported one is
+       X86_64_RELOC_SIGNED (type 1), a 32-bit RIP-relative displacement
+       whose field holds the implicit addend. A reference to a local symbol
+       in __const, or a non-external reference to __const, is expressed
+       relative to the whole section (WHOLE_READONLY), as GNU as does for
+       ELF. The addend is normalized to the ELF R_X86_64_PC32 convention, so
+       that it is relative to the start of the field. *)</c>
+    <k>let</k> _,_,_,text_addr = <a href="#L500">section_of_number</a> <a href="#L554">text_number</a> <k>in</k>
+    <k>let</k> res = ref [] <k>in</k>
+    List.iter (<k>fun</k> section_idx, r_address, r_data, r_symbolnum, r_pcrel, r_length, r_extern, r_type -&gt;
+      <k>if</k> <a href="#L570">section_idx</a> + 1 &lt;&gt; <a href="#L554">text_number</a> <k>then</k> () <k>else</k>
+      <k>if</k> <a href="#L570">r_type</a> &lt;&gt; 1 <k>then</k>
+        <a href="#L569">res</a> := !<a href="#L569">res</a> @ [<a href="#L387">reloc_type</a> <a href="#L570">r_type</a>, (<a href="#L570">r_address</a>, <g>""</g>, 0)]
+      <k>else</k> <k>if</k> <a href="#L570">r_pcrel</a> &lt;&gt; 1 || <a href="#L570">r_length</a> &lt;&gt; 2 <k>then</k>
+        failwith <g>"unexpected X86_64_RELOC_SIGNED relocation form"</g>
+      <k>else</k>
+        <k>let</k> field = <a s=0>get_int_le</a> <a href="#L555">text</a> <a href="#L570">r_address</a> 4 <k>in</k>
+        <k>let</k> implicit_addend =
+          <k>if</k> <a href="#L577">field</a> &gt;= 0x80000000 <k>then</k> <a href="#L577">field</a> - 0x100000000 <k>else</k> <a href="#L577">field</a> <k>in</k>
+        <k>let</k> name,addend =
+          <k>if</k> <a href="#L570">r_extern</a> = 1 <k>then</k>
+            <k>let</k> symbol_name,n_type,n_sect,_,n_value =
+              <k>if</k> <a href="#L570">r_symbolnum</a> &lt; <a s=27>length</a> !<a href="#L417">raw_symbols</a>
+              <k>then</k> <a s=28>el</a> <a href="#L570">r_symbolnum</a> !<a href="#L417">raw_symbols</a>
+              <k>else</k> failwith <g>"bad Mach-O symbol index"</g> <k>in</k>
+            <k>if</k> n_type = 0xe <c>(* N_SECT, not N_EXT *)</c> &amp;&amp;
+               <a href="#L527">const_section</a> = Some n_sect <k>then</k>
+              <k>let</k> _,_,_,addr = <a href="#L500">section_of_number</a> n_sect <k>in</k>
+              <g>"WHOLE_READONLY"</g>, n_value - addr + <a href="#L578">implicit_addend</a> - 4
+            <k>else</k> <a href="#L523">unmangle</a> <a href="#L582">symbol_name</a>, <a href="#L578">implicit_addend</a> - 4
+          <k>else</k> <k>if</k> <a href="#L527">const_section</a> = Some <a href="#L570">r_symbolnum</a> <k>then</k>
+            <k>let</k> _,_,_,addr = <a href="#L500">section_of_number</a> <a href="#L570">r_symbolnum</a> <k>in</k>
+            <g>"WHOLE_READONLY"</g>,
+            text_addr + <a href="#L570">r_address</a> + 4 + <a href="#L578">implicit_addend</a> - addr - 4
+          <k>else</k> failwith <g>"unsupported non-external Mach-O relocation"</g> <k>in</k>
+        Bytes.fill <a href="#L555">text</a> <a href="#L570">r_address</a> 4 '\000';
+        <a href="#L569">res</a> := !<a href="#L569">res</a> @ [<a href="#L387">reloc_type</a> <a href="#L570">r_type</a>, (<a href="#L570">r_address</a>, <a href="#L580">name</a>, addend)])
+      !<a href="#L420">raw_reloc_entries</a>;
+    <a s=30>sort</a> (<k>fun</k> (_,(i1,_,_)) (_,(i2,_,_)) -&gt; <a href="#L599">i1</a> &lt; <a href="#L599">i2</a>) !<a href="#L569">res</a>
+   <k>else</k>
+    <k>let</k> res = ref [] <k>in</k>
+    List.iter (<k>fun</k> section_idx, r_address, r_data, r_symbolnum, r_pcrel, r_length, r_extern, r_type -&gt;
+      <k>if</k> <a href="#L602">r_type</a> = 10 <k>then</k>
+        <c>(* ARM64_RELOC_ADDEND "Must be followed by ARM64_RELOC_PAGE21 or
+           ARM64_RELOC_PAGEOFF12" (per llvm/include/llvm/BinaryFormat/MachO.h)*)</c>
+        <k>let</k> relty,(addr,symbolname,addend) = <a s=31>last</a> !<a href="#L601">res</a> <k>in</k>
+        <k>if</k> addend &lt;&gt; 0 <k>then</k>
+          failwith <g>"ARM64_RELOC_ADDEND but previous addend nonzero!"</g>
+        <k>else</k>
+          <k>let</k> new_addend = <a href="#L602">r_symbolnum</a> <k>in</k>
+          <a href="#L601">res</a> := (<a s=32>butlast</a> !<a href="#L601">res</a>) @ [<a href="#L606">relty</a>,(addr,symbolname,<a href="#L610">new_addend</a>)]
+
+      <k>else</k> <k>if</k> <a href="#L602">r_type</a> = 0 || <a href="#L602">r_type</a> = 1 <k>then</k>
+        <c>(* 0: ARM64_RELOC_UNSIGNED.
+           1: ARM64_RELOC_SUBTRACTOR.
+           These relocation entry types are used by CFI. *)</c>
+        ()
+
+      <k>else</k>
+        <k>let</k> symbolname,_,_,_,_ = List.nth !<a href="#L417">raw_symbols</a> <a href="#L602">r_symbolnum</a> <k>in</k>
+        <a href="#L601">res</a> := !<a href="#L601">res</a> @ [<a href="#L387">reloc_type</a> <a href="#L602">r_type</a>,
+          (<a href="#L602">r_address</a>, <a href="#L620">symbolname</a>,
+           0 <c>(* corresponds to "addend" in ELF relocation entry. This will be
+                filled by the following ARM64_RELOC_ADDEND if exists. *)</c>)]
+      )
+      <c>(* order of raw_reloc_entries matters because ARM64_RELOC_ADDEND
+         depends on it. *)</c>
+      (<a s=33>rev</a> !<a href="#L420">raw_reloc_entries</a>);
+    <c>(* sort the result *)</c>
+    <a s=30>sort</a> (<k>fun</k> (_,(i1,_,_)) (_,(i2,_,_)) -&gt; <a href="#L630">i1</a> &lt; <a href="#L630">i2</a>) !<a href="#L601">res</a> <k>in</k>
+
+  <c>(* 1. The __text section data *)</c>
+  <a href="#L555">text</a>,
+
+  <c>(* 2. The readonly constants for each symbol, followed by "WHOLE_READONLY" and
+        its whole byte contents *)</c>
+  (<k>let</k> syms = !<a href="#L531">const_symbols</a> <k>in</k>
+   <k>let</k> <k>rec</k> consts = <k>function</k>
+     | [] -&gt; []
+     | (sname,sect,ofs)::rest -&gt;
+       <k>let</k> _,_,size,_ = <a href="#L500">section_of_number</a> <a href="#L640">sect</a> <k>in</k>
+       <k>let</k> ofs_end =
+         <k>match</k> <a s=34>filter</a> (<k>fun</k> (_,sect',_) -&gt; <a href="#L643">sect'</a> = <a href="#L640">sect</a>) <a href="#L640">rest</a> <k>with</k>
+         | (_,_,ofs')::_ -&gt; <a href="#L644">ofs'</a>
+         | [] -&gt; size <k>in</k>
+       (<a href="#L523">unmangle</a> sname, <a href="#L515">section_sub</a> sect ofs <a href="#L642">ofs_end</a>)::<a href="#L638">consts</a> <a href="#L508">rest</a> <k>in</k>
+   <a href="#L638">consts</a> <a href="#L637">syms</a> @
+   (<k>match</k> <a href="#L527">const_section</a> <k>with</k>
+    | Some n -&gt; [<g>"WHOLE_READONLY"</g>, <a href="#L511">section_bytes</a> <a href="#L649">n</a>]
+    | None -&gt; [])),
+
+  <a href="#L558">relocations</a>;;
+
+<k>let</k> <d s=35>load_macho_code</d> arch file =
+  <k>let</k> code,_,_ = <a s=25>load_macho</a> <a href="#L654">arch</a>
+    (<k>fun</k> _ -&gt; failwith <g>"MachO contains relocations"</g>) <a href="#L654">file</a> <k>in</k>
+  <a href="#L655">code</a>;;
+
+<c>(*** TODO: rename these to "load_obj_contents_*" or something else
+     because they can also recognize the Mach-O format ***)</c>
+<k>let</k> <d s=36>load_elf_contents_x86</d> path =
+  <k>let</k> file = <a s=3>load_file</a> <a href="#L661">path</a> <k>in</k>
+  <k>if</k> <a s=24>is_macho</a> <a href="#L662">file</a> <k>then</k> <a s=35>load_macho_code</a> 0x01000007 <a href="#L662">file</a> <c>(* x86, 64-bit *)</c>
+  <k>else</k> <k>if</k> <a s=8>is_elf</a> <a href="#L662">file</a> <k>then</k> <a s=22>load_elf_code</a> 62 <a href="#L662">file</a> <c>(* x86-64 *)</c>
+  <k>else</k> failwith <g>"Neither ELF nor Mach-O"</g>;;
+
+<k>let</k> <d s=37>load_elf_contents_arm</d> path =
+  <k>let</k> file = <a s=3>load_file</a> <a href="#L667">path</a> <k>in</k>
+  <k>if</k> <a s=24>is_macho</a> <a href="#L668">file</a> <k>then</k> <a s=35>load_macho_code</a> 0x0100000C <a href="#L668">file</a> <c>(* ARM, 64-bit *)</c>
+  <k>else</k> <k>if</k> <a s=8>is_elf</a> <a href="#L668">file</a> <k>then</k> <a s=22>load_elf_code</a> 183 <a href="#L668">file</a> <c>(* ARM AARCH64 *)</c>
+  <k>else</k> failwith <g>"Neither ELF nor Mach-O"</g>;;
+
+
+<c>(* s2n-bignum data structure for representing relocations.
+  The full list can be found from
+  https://github.com/lattera/glibc/blob/master/elf/elf.h#L2731.
+
+  For Arm, their meanings can be found from 5.7.3. Relocation types in
+  https://github.com/ARM-software/abi-aa/blob/main/aaelf64/aaelf64.rst#5733relocation-operations.
+
+  For x86, their meanings can be found from
+  https://refspecs.linuxbase.org/elf/x86_64-abi-0.99.pdf.
+
+  The naming of these constructors follow those of ELF, but they are
+  reused for the Mach-O format.
+*)</c>
+
+<k>type</k> x86_reloc =
+  | X86_64_pc32;;
+
+<k>type</k> arm_reloc =
+  | Arm_condbr19 <c>(* conditional branches *)</c>
+  | Arm_call26 <c>(* BL *)</c>
+  | Arm_adr_prel_lo21 <c>(* ADR *)</c>
+  | Arm_adr_prel_pg_hi21 <c>(* ADRP; this is ARM64_RELOC_PAGE21 in Mach-O *)</c>
+  | Arm_add_abs_lo12_nc <c>(* ADD; this is ARM64_RELOC_PAGEOFF12 in Mach-O  *)</c>;;
+<c>(* Note: there is no ARM64_RELOC_ADDEND in this list! It is immediately
+   processed by load_macho. *)</c>
+
+<k>let</k> <d s=38>load_elf_x86</d> (bs:<a s=1>bytes</a>) =
+  <k>if</k> <a s=24>is_macho</a> <a href="#L700">bs</a> <k>then</k>
+      <a s=25>load_macho</a> 0x01000007 (<k>function</k>
+      <c>(* See the full list from:
+        https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/MachO.h *)</c>
+      | 1 <c>(* X86_64_RELOC_SIGNED *)</c> -&gt; X86_64_pc32
+      | n -&gt; failwith (sprintf <g>"unexpected relocation type: %d"</g> <a href="#L706">n</a>))
+      <a href="#L700">bs</a>
+  <k>else</k>
+    <a s=18>load_elf</a> (62 <c>(* x86-64 *)</c>)
+      (<k>function</k>
+      <c>(* See the full list from:
+         https://refspecs.linuxbase.org/elf/x86_64-abi-0.99.pdf *)</c>
+      | 2 <c>(* R_X86_64_PC32 *)</c> -&gt; X86_64_pc32
+      | n -&gt; failwith (sprintf <g>"unexpected relocation type: %d"</g> <a href="#L714">n</a>))
+      <a href="#L700">bs</a>;;
+
+<k>let</k> <d s=39>load_elf_arm</d> (bs:<a s=1>bytes</a>):
+    <a s=1>bytes</a><c>(*.text*)</c> *
+    (string * <a s=1>bytes</a>) list * (arm_reloc * (int * string * int)) list =
+  <k>if</k> <a s=24>is_macho</a> <a href="#L717">bs</a> <k>then</k>
+    <a s=25>load_macho</a> 0x0100000C (<k>function</k>
+      <c>(* See the full list from:
+         https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/MachO.h *)</c>
+      | 3 <c>(* ARM64_RELOC_PAGE21 *)</c> -&gt; Arm_adr_prel_pg_hi21
+      | 4 <c>(* ARM64_RELOC_PAGEOFF12 *)</c> -&gt; Arm_add_abs_lo12_nc
+      | n -&gt; failwith (sprintf <g>"unexpected relocation type: %d"</g> <a href="#L726">n</a>))
+      <a href="#L717">bs</a>
+  <k>else</k>
+    <a s=18>load_elf</a> (183 <c>(* ARM AARCH64 *)</c>)
+      (<k>function</k>
+      <c>(* See the full list from:
+          https://github.com/lattera/glibc/blob/master/elf/elf.h#L2731 *)</c>
+      | 274 <c>(* R_AARCH64_ADR_PREL_LO21 *)</c> -&gt; Arm_adr_prel_lo21
+      | 275 <c>(* R_AARCH64_ADR_PREL_PG_HI21  *)</c> -&gt; Arm_adr_prel_pg_hi21
+      | 277 <c>(* R_AARCH64_ADD_ABS_LO12_NC  *)</c> -&gt; Arm_add_abs_lo12_nc
+      | 280 <c>(* R_AARCH64_CONDBR19 *)</c> -&gt; Arm_condbr19
+      | 283 <c>(* R_AARCH64_CALL26 *)</c> -&gt; Arm_call26
+      | n -&gt; failwith (sprintf <g>"unexpected relocation type: %d"</g> <a href="#L738">n</a>))
+      <a href="#L717">bs</a>;;
+
+<k>let</k> <d s=40>term_of_list_int</d>,<d s=41>app_term_of_int_fun</d>,<d s=42>term_of_int_fun</d> =
+  <k>let</k> word = <t>`<a s=43>word</a>:<a s=44>num</a>-&gt;<a s=45>byte</a>`</t>
+  <k>and</k> nil = <t>`NIL:<a s=45>byte</a> <a s=46>list</a>`</t>
+  <k>and</k> cons = <t>`CONS:<a s=45>byte</a>-&gt;<a s=45>byte</a> <a s=46>list</a>-&gt;<a s=45>byte</a> <a s=46>list</a>`</t> <k>in</k>
+  <k>let</k> cons_word n e =
+    <a s=47>mk_comb</a> (<a s=47>mk_comb</a> (<a href="#L744">cons</a>, <a s=47>mk_comb</a> (<a href="#L742">word</a>, <a s=48>mk_numeral</a> (<a s=49>num</a> <a href="#L745">n</a>))), <a href="#L745">e</a>) <k>in</k>
+  <k>let</k> app_term_of_int_fun f start end_ =
+    <k>let</k> <k>rec</k> go n e =
+      <k>if</k> <a href="#L748">n</a> = <a href="#L747">start</a> <k>then</k> <a href="#L748">e</a> <k>else</k>
+      <k>let</k> n' = <a href="#L748">n</a> - 1 <k>in</k>
+      <a href="#L748">go</a> <a href="#L750">n'</a> (<a href="#L745">cons_word</a> (<a href="#L747">f</a> <a href="#L750">n'</a>) <a href="#L748">e</a>) <k>in</k>
+    <a href="#L748">go</a> <a href="#L747">end_</a> <k>in</k>
+  <a s=50>C</a> (<a s=51>itlist</a> <a href="#L745">cons_word</a>) <a href="#L743">nil</a>, <a href="#L747">app_term_of_int_fun</a>,
+  <k>fun</k> f start end_ -&gt; <a href="#L747">app_term_of_int_fun</a> <a href="#L754">f</a> <a href="#L754">start</a> <a href="#L754">end_</a> <a href="#L743">nil</a>;;
+
+<c>(* # term_of_int_fun (fun i -&gt; i * 2) 10 20;;
+
+  - : term =
+  `[word 20; word 22; word 24; word 26; word 28; word 30; word 32; word 34;
+    word 36; word 38]`
+
+  # app_term_of_int_fun (fun x -&gt; x+10) 1 5 `[word 0; word 1]:byte list`;;
+
+  - : term = `[word 11; word 12; word 13; word 14; word 0; word 1]`
+*)</c>
+
+<k>let</k> <d s=52>term_of_bytes</d> bs =
+  <a s=42>term_of_int_fun</a> (Char.code <a s=53>o</a> Bytes.get <a href="#L767">bs</a>) 0 (Bytes.length <a href="#L767">bs</a>);;
+<k>let</k> <d s=54>term_of_array</d> bs =
+  <a s=42>term_of_int_fun</a> (Array.get <a href="#L769">bs</a>) 0 (Array.length <a href="#L769">bs</a>);;
+<k>let</k> <d s=55>array_of_bytes</d> bs =
+  Array.init (Bytes.length <a href="#L771">bs</a>) (Char.code <a s=53>o</a> Bytes.get <a href="#L771">bs</a>);;
+
+<k>let</k> <d s=56>define_word_list</d> name tm =
+  <k>try</k> <m c=0>new_definition</m> (<a s=84>mk_eq</a> (<a s=85>mk_var</a> (<a href="#L774">name</a>,<t>`:<a s=45>byte</a> <a s=46>list</a>`</t>),<a href="#L774">tm</a>))
+  <k>with</k> Failure _ -&gt;
+    <m c=0>new_definition</m> (<a s=84>mk_eq</a> (<a s=86>mk_mconst</a> (<a href="#L774">name</a>,<t>`:<a s=45>byte</a> <a s=46>list</a>`</t>),<a href="#L774">tm</a>));;
+
+<c>(* term_of_relocs returns:
+  (a list of HOL Light variables that are used to represent addresses of
+   relocatable symbols,
+   a symbolic byte list in term type)
+*)</c>
+<k>let</k> <d s=87>term_of_relocs</d> reloc_fn (bstext,constants,rels) =
+  <k>let</k> <k>rec</k> go = <k>function</k>
+  | [], start -&gt;
+    [], <a s=42>term_of_int_fun</a> (Char.code <a s=53>o</a> Bytes.get <a href="#L784">bstext</a>) <a href="#L786">start</a> (Bytes.length <a href="#L784">bstext</a>)
+  | (ty,(off,sym,(add:int)))::ls, start -&gt;
+    <k>let</k> sym = <a s=85>mk_var</a>(<a href="#L788">sym</a>,<t>`:<a s=44>num</a>`</t>) <k>in</k>
+    <k>let</k> n, app = <a href="#L784">reloc_fn</a>(<a href="#L784">bstext</a>,<a href="#L788">ty</a>,<a href="#L788">off</a>,<a href="#L789">sym</a>,<a href="#L788">add</a>) <k>in</k>
+    <k>let</k> args, e = <a href="#L785">go</a> (<a href="#L788">ls</a>, <a href="#L788">off</a>+<a href="#L790">n</a>) <k>in</k>
+    <a s=88>insert</a> <a href="#L789">sym</a> <a href="#L791">args</a>,
+    <a s=41>app_term_of_int_fun</a> (Char.code <a s=53>o</a> Bytes.get <a href="#L784">bstext</a>) <a href="#L788">start</a> <a href="#L788">off</a> (app <a s=89>e</a>) <k>in</k>
+  <k>let</k> args, e = <a href="#L785">go</a> (<a href="#L784">rels</a>, 0) <k>in</k>
+  <t>`pc:<a s=44>num</a>`</t> :: <a href="#L794">args</a>, <a s=89>e</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[541,""],[536,"components.ml.html"],[88,"../../hol-light/lib.ml.html"],[546,"for_hollight.ml.html"],[99,"../../hol-light/parser.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[97,"../../hol-light/nums.ml.html"],[83,"../../hol-light/ind_types.ml.html"],[72,"../../hol-light/fusion.ml.html"],[59,"../../hol-light/bignum_zarith.ml.html"],[69,"../../hol-light/drule.ml.html"],[98,"../../hol-light/pair.ml.html"],[703,"../tools/sail/proofs/arm-memory-model-loader.ml.html"],[771,"../tools/sail/proofs/x86-aes.ml.html"],[775,"../tools/sail/proofs/x86-avx2.ml.html"],[780,"../tools/sail/proofs/x86-avx512.ml.html"],[781,"../tools/sail/proofs/x86-bit.ml.html"],[783,"../tools/sail/proofs/x86-count.ml.html"],[786,"../tools/sail/proofs/x86-memory.ml.html"],[787,"../tools/sail/proofs/x86-move.ml.html"],[790,"../tools/sail/proofs/x86-pext.ml.html"],[797,"../tools/sail/proofs/x86-select.ml.html"],[800,"../tools/sail/proofs/x86-sse.ml.html"],[801,"../tools/sail/proofs/x86-stack.ml.html"],[803,"../tools/sail/proofs/x86-vector.ml.html"],[58,"../../hol-light/basics.ml.html"],[112,"../../hol-light/tactics.ml.html"]];window.HOLDOC_SYMBOLS=[[0,12,0],[1,1479,163],[0,23,1],[0,30,2],[0,38,3],[0,41,4],[2,48,12],[0,43,5],[0,48,6],[0,49,7],[0,105,8],[0,132,9],[0,158,10],[0,168,11],[3,17,1],[3,24,3],[3,23,2],[0,344,12],[0,360,13],[0,363,14],[0,366,15],[0,367,16],[0,369,17],[0,374,18],[0,384,19],[0,387,20],[4,76,12],[2,210,37],[2,67,15],[3,43,7],[2,345,62],[2,55,13],[2,61,14],[2,70,16],[2,215,38],[0,654,21],[0,661,22],[0,667,23],[0,700,24],[0,717,25],[0,741,26],[0,741,27],[0,741,28],[5,535,956],[6,62,38],[5,419,1036],[7,976,92],[8,269,27],[6,211,26],[9,154,47],[2,24,5],[2,118,23],[0,767,29],[2,28,7],[0,769,30],[0,771,31],[0,774,32],[10,575,19],[11,150,27],[12,26,4],[13,24,3],[13,28,4],[14,17,2],[14,21,3],[15,17,2],[15,21,3],[16,26,3],[16,30,4],[17,43,3],[17,47,4],[18,92,2],[18,96,3],[19,26,3],[19,30,4],[20,23,3],[20,27,4],[21,33,3],[21,37,4],[22,22,2],[22,26,3],[23,56,2],[23,60,3],[24,16,2],[24,20,3],[8,657,72],[8,257,24],[25,209,22],[0,784,33],[2,279,49],[26,934,119]];window.HOLDOC_SETS=[[57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

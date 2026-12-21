@@ -1,0 +1,1 @@
+HOLDOC.defs(723,[["value","SAIL_HL_ARM_VECTOR_ADDSUB_WIDEN_TAC","","tools/sail/proofs/arm-vector-addsub-widen.ml:10"],["value","SAIL_HL_ARM_VECTOR_ADDSUB_WIDEN_CLAIM","","tools/sail/proofs/arm-vector-addsub-widen.ml:28"],["value","SAIL_HL_ARM_VECTOR_ADDSUB_WIDEN_CLAIMS","","tools/sail/proofs/arm-vector-addsub-widen.ml:41"]]);

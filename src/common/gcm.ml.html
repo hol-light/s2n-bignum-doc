@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/gcm.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/gcm.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/gcm.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (21)</summary><ul class="outline"><li class="k-definition"><a href="#L31" title="inc32">inc32</a></li>
+<li class="k-constant"><a href="#L32" title="inc32">inc32</a></li>
+<li class="k-value"><a href="#L37" title="INC32_CONV">INC32_CONV</a></li>
+<li class="k-definition"><a href="#L50" title="gctr">gctr</a></li>
+<li class="k-constant"><a href="#L51" title="gctr">gctr</a></li>
+<li class="k-value"><a href="#L57" title="GCTR_STEP_CONV">GCTR_STEP_CONV</a></li>
+<li class="k-value"><a href="#L66" title="GCTR_CONV">GCTR_CONV</a></li>
+<li class="k-value"><a href="#L74" title="GCTR_STEP_FAST_CONV">GCTR_STEP_FAST_CONV</a></li>
+<li class="k-value"><a href="#L83" title="GCTR_FAST_CONV">GCTR_FAST_CONV</a></li>
+<li class="k-value"><a href="#L104" title="WORD_PMUL_128_CONV">WORD_PMUL_128_CONV</a></li>
+<li class="k-value"><a href="#L111" title="NIST_DOT_CONV">NIST_DOT_CONV</a></li>
+<li class="k-value"><a href="#L130" title="NIST_GHASH_STEP_CONV">NIST_GHASH_STEP_CONV</a></li>
+<li class="k-value"><a href="#L140" title="NIST_GHASH_CONV">NIST_GHASH_CONV</a></li>
+<li class="k-definition"><a href="#L149" title="gcm_ae">gcm_ae</a></li>
+<li class="k-constant"><a href="#L150" title="gcm_ae">gcm_ae</a></li>
+<li class="k-definition"><a href="#L169" title="gcm_ad">gcm_ad</a></li>
+<li class="k-constant"><a href="#L170" title="gcm_ad">gcm_ad</a></li>
+<li class="k-value"><a href="#L191" title="GCM_GROUND_CONV">GCM_GROUND_CONV</a></li>
+<li class="k-value"><a href="#L218" title="GCM_LETS_CONV">GCM_LETS_CONV</a></li>
+<li class="k-value"><a href="#L222" title="GCM_AE_CONV">GCM_AE_CONV</a></li>
+<li class="k-value"><a href="#L226" title="GCM_AD_CONV">GCM_AD_CONV</a></li></ul></details>
+<details open><summary>Loads (3)</summary><ul><li><a href="fips197.ml.html">common/fips197.ml</a></li><li><a href="ghash_nist_defs.ml.html">common/ghash_nist_defs.ml</a></li><li><a href="karatsuba_pmul.ml.html">common/karatsuba_pmul.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="../arm/proofs/utils/aes_gcm_spec.ml.html">arm/proofs/utils/aes_gcm_spec.ml</a></li><li><a href="gcm_kats.ml.html">common/gcm_kats.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="229"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* AES-GCM specification per NIST SP 800-38D.                                *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Defines inc32 (Sec 6.2), GCTR (Alg 3), GF(2^128) mul (Alg 1/Sec 6.3),     *)</c>
+<c>(* GHASH (Alg 2), GCM-AE (Alg 4), GCM-AD (Alg 5).                            *)</c>
+<c>(* Simplified to 96-bit IVs, full 128-bit blocks, and pre-expanded keys.     *)</c>
+<c>(* GCTR/GCM-AE/GCM-AD take the block cipher as a parameter, so the same      *)</c>
+<c>(* definitions serve AES-128 and AES-256 (from common/fips197.ml).           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The GF(2^128) multiply and GHASH fold are reused from                     *)</c>
+<c>(* common/ghash_nist_defs.ml (nist_dot, nist_ghash) rather than redefined    *)</c>
+<c>(* here, so there is a single definition of each in common/.  The            *)</c>
+<c>(* conversions evaluate the definitions on concrete blocks; the known-answer *)</c>
+<c>(* tests that use them are in common/gcm_kats.ml.                            *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="fips197.ml.html"><g>"common/fips197.ml"</g></a>;;
+<a s=0>needs</a> <a href="ghash_nist_defs.ml.html"><g>"common/ghash_nist_defs.ml"</g></a>;;
+<a s=0>needs</a> <a href="karatsuba_pmul.ml.html"><g>"common/karatsuba_pmul.ml"</g></a>;;
+
+<c>(* ========================================================================= *)</c>
+<c>(* inc32: increment the rightmost 32 bits of a 128-bit block (SP 800-38D     *)</c>
+<c>(* Section 6.2). The leftmost 96 bits are unchanged.                         *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=1>inc32</d> = <m c=0>new_definition</m>
+  <t>`<d s=4>inc32</d> (cb:128 <a s=5>word</a>) : 128 <a s=5>word</a> =
+    let top96:96 <a s=5>word</a> = <a s=6>word_subword</a> cb (32,96) in
+    let bot32:32 <a s=5>word</a> = <a s=6>word_subword</a> cb (0,32) in
+    <a s=7>word_join</a> top96 (<a s=8>word_add</a> bot32 (<a s=9>word</a> 1 : 32 <a s=5>word</a>)) : 128 <a s=5>word</a>`</t>;;
+
+<k>let</k> <d s=10>INC32_CONV</d> =
+  <a s=11>REWRITE_CONV</a> [<a s=1>inc32</a>] <a s=12>THENC</a>
+  <a s=13>TOP_DEPTH_CONV</a> <a s=14>let_CONV</a> <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* GCTR: NIST SP 800-38D Algorithm 3 (counter-mode encryption).              *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Operates on full 128-bit blocks. Partial last block handling is deferred  *)</c>
+<c>(* to the GCM-AE/AD layer. The block cipher enc is a parameter (instantiate  *)</c>
+<c>(* with aes128_cipher or aes256_cipher from fips197.ml).                     *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=19>gctr</d> = <a s=20>define</a>
+  <t>`<d s=21>gctr</d> (enc:(128 <a s=5>word</a>)-&gt;((128 <a s=5>word</a>) <a s=22>list</a>)-&gt;(128 <a s=5>word</a>))
+        (ks:(128 <a s=5>word</a>) <a s=22>list</a>) (icb:128 <a s=5>word</a>) ([] : (128 <a s=5>word</a>) <a s=22>list</a>) =
+     ([] : (128 <a s=5>word</a>) <a s=22>list</a>) <a s=23>/\</a>
+   <a s=21>gctr</a> enc ks icb (CONS x rest) =
+     CONS (<a s=24>word_xor</a> x (enc icb ks)) (<a s=21>gctr</a> enc ks (<a s=4>inc32</a> icb) rest)`</t>;;
+
+<k>let</k> <d s=25>GCTR_STEP_CONV</d> cipher_def ks_def =
+  <a s=26>ONCE_REWRITE_CONV</a> [<a s=19>gctr</a>] <a s=12>THENC</a>
+  <a s=11>REWRITE_CONV</a> [<a href="#L57">ks_def</a>] <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> (<a s=28>FIPS197_ENCRYPT_CONV</a> <a href="#L57">cipher_def</a> <a href="#L57">ks_def</a>) <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> <a s=16>WORD_RED_CONV</a> <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> (<a s=11>REWRITE_CONV</a> [<a s=1>inc32</a>] <a s=12>THENC</a>
+    <a s=13>TOP_DEPTH_CONV</a> <a s=14>let_CONV</a> <a s=12>THENC</a>
+    <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>));;
+
+<k>let</k> <k>rec</k> <d s=29>GCTR_CONV</d> cipher_def ks_def tm =
+  <k>try</k>
+    <k>let</k> th = <a s=25>GCTR_STEP_CONV</a> <a href="#L66">cipher_def</a> <a href="#L66">ks_def</a> <a href="#L66">tm</a> <k>in</k>
+    <k>let</k> rhs = <a s=30>rand</a> (<a s=31>concl</a> <a href="#L68">th</a>) <k>in</k>
+    (<k>try</k> <k>let</k> th2 = <a s=32>RAND_CONV</a> (<a s=29>GCTR_CONV</a> <a href="#L66">cipher_def</a> <a href="#L66">ks_def</a>) <a href="#L69">rhs</a> <k>in</k> <a s=33>TRANS</a> <a href="#L68">th</a> <a href="#L70">th2</a>
+     <k>with</k> _ -&gt; <a href="#L68">th</a>)
+  <k>with</k> _ -&gt; <a s=11>REWRITE_CONV</a> [<a s=19>gctr</a>] <a href="#L66">tm</a>;;
+
+<k>let</k> <d s=34>GCTR_STEP_FAST_CONV</d> cipher_def ks_def =
+  <a s=26>ONCE_REWRITE_CONV</a> [<a s=19>gctr</a>] <a s=12>THENC</a>
+  <a s=11>REWRITE_CONV</a> [<a href="#L74">ks_def</a>] <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> (<a s=35>FIPS197_ENCRYPT_FAST_CONV</a> <a href="#L74">cipher_def</a> <a href="#L74">ks_def</a>) <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> <a s=16>WORD_RED_CONV</a> <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> (<a s=11>REWRITE_CONV</a> [<a s=1>inc32</a>] <a s=12>THENC</a>
+    <a s=13>TOP_DEPTH_CONV</a> <a s=14>let_CONV</a> <a s=12>THENC</a>
+    <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>));;
+
+<k>let</k> <k>rec</k> <d s=36>GCTR_FAST_CONV</d> cipher_def ks_def tm =
+  <k>try</k>
+    <k>let</k> th = <a s=34>GCTR_STEP_FAST_CONV</a> <a href="#L83">cipher_def</a> <a href="#L83">ks_def</a> <a href="#L83">tm</a> <k>in</k>
+    <k>let</k> rhs = <a s=30>rand</a> (<a s=31>concl</a> <a href="#L85">th</a>) <k>in</k>
+    (<k>try</k> <k>let</k> th2 = <a s=32>RAND_CONV</a> (<a s=36>GCTR_FAST_CONV</a> <a href="#L83">cipher_def</a> <a href="#L83">ks_def</a>) <a href="#L86">rhs</a> <k>in</k>
+     <a s=33>TRANS</a> <a href="#L85">th</a> <a href="#L87">th2</a>
+     <k>with</k> _ -&gt; <a href="#L85">th</a>)
+  <k>with</k> _ -&gt; <a s=11>REWRITE_CONV</a> [<a s=19>gctr</a>] <a href="#L83">tm</a>;;
+
+<c>(* ========================================================================= *)</c>
+<c>(* GF(2^128) multiplication: NIST SP 800-38D Section 6.3.                    *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Multiplication in GF(2^128) with irreducible polynomial                   *)</c>
+<c>(* P(x) = x^128 + x^7 + x^2 + x + 1.                                         *)</c>
+<c>(*                                                                           *)</c>
+<c>(* NIST uses reflected bit ordering (bit 0 = MSB = coefficient of x^0):      *)</c>
+<c>(* bit-reverse inputs, carry-less multiply, reduce mod P(x), bit-reverse     *)</c>
+<c>(* the result. This is exactly nist_dot from common/ghash_nist_defs.ml, so   *)</c>
+<c>(* we reuse it here instead of defining a separate constant.                 *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=37>WORD_PMUL_128_CONV</d> =
+  <k>let</k> karatsuba = <a s=38>REWRITE_RULE</a> [<a s=39>LET_DEF</a>; <a s=40>LET_END_DEF</a>] <a s=41>PMUL_KARATSUBA</a> <k>in</k>
+  <a s=42>REWR_CONV</a> <a href="#L105">karatsuba</a> <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>) <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> <a s=43>WORD_PMUL_CONV</a> <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>);;
+
+<k>let</k> <d s=44>NIST_DOT_CONV</d> =
+  <a s=11>REWRITE_CONV</a> [<a s=45>nist_dot</a>; <a s=46>bit_reflect128</a>; <a s=47>ghash_reduce</a>; <a s=48>ghash_reduce1</a>] <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>) <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> <a s=37>WORD_PMUL_128_CONV</a> <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>) <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> <a s=43>WORD_PMUL_CONV</a> <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>) <a s=12>THENC</a>
+  <a s=49>TRY_CONV</a>(<a s=27>ONCE_DEPTH_CONV</a> <a s=43>WORD_PMUL_CONV</a> <a s=12>THENC</a>
+           <a s=15>DEPTH_CONV</a> (<a s=16>WORD_RED_CONV</a> <a s=17>ORELSEC</a> <a s=18>NUM_RED_CONV</a>));;
+
+<c>(* ========================================================================= *)</c>
+<c>(* GHASH: NIST SP 800-38D Algorithm 2.                                       *)</c>
+<c>(*                                                                           *)</c>
+<c>(* GHASH(H, X_1 || ... || X_m) iterates nist_dot:                            *)</c>
+<c>(*   Y_0 = 0, Y_i = nist_dot(Y_{i-1} XOR X_i, H).                            *)</c>
+<c>(* This is nist_ghash from common/ghash_nist_defs.ml, reused here.           *)</c>
+<c>(* Conversions for stepping it on concrete blocks live here.                 *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=50>NIST_GHASH_STEP_CONV</d> =
+  <a s=26>ONCE_REWRITE_CONV</a> [<a s=51>nist_ghash</a>] <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> <a s=16>WORD_RED_CONV</a> <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> <a s=44>NIST_DOT_CONV</a>;;
+
+<c>(* Fold a whole block list by repeating NIST_GHASH_STEP_CONV until no progress.
+   CHANGED_CONV makes the step fail once the term is fully reduced (the base
+   case nist_ghash h acc [] -&gt; acc, then a bare word), so REPEATC terminates.
+   (An earlier `STEP THENC TRY_CONV NIST_GHASH_CONV` form looped forever: the
+   step conv never fails, so the TRY_CONV recursion never stopped.) *)</c>
+<k>let</k> <d s=52>NIST_GHASH_CONV</d> = <a s=53>REPEATC</a> (<a s=54>CHANGED_CONV</a> <a s=50>NIST_GHASH_STEP_CONV</a>);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* GCM-AE: NIST SP 800-38D Algorithm 4 (authenticated encryption).           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Simplified to 96-bit IV, full 128-bit blocks, and 128-bit tag.            *)</c>
+<c>(* Key schedule is pre-expanded. Returns (ciphertext, tag).                  *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=55>gcm_ae</d> = <m c=0>new_definition</m>
+ <t>`<d s=56>gcm_ae</d> (enc:(128 <a s=5>word</a>)-&gt;((128 <a s=5>word</a>) <a s=22>list</a>)-&gt;(128 <a s=5>word</a>))
+         (ks:(128 <a s=5>word</a>) <a s=22>list</a>) (iv:96 <a s=5>word</a>)
+         (P:(128 <a s=5>word</a>) <a s=22>list</a>) (A:(128 <a s=5>word</a>) <a s=22>list</a>) =
+  let H = enc (<a s=9>word</a> 0) ks in
+  let J0 : 128 <a s=5>word</a> = <a s=7>word_join</a> iv (<a s=9>word</a> 1 : 32 <a s=5>word</a>) in
+  let C = <a s=21>gctr</a> enc ks (<a s=4>inc32</a> J0) P in
+  let len_block : 128 <a s=5>word</a> =
+    <a s=7>word_join</a> (<a s=9>word</a> (128 <m c=1>*</m> <a s=59>LENGTH</a> A) : 64 <a s=5>word</a>)
+              (<a s=9>word</a> (128 <m c=1>*</m> <a s=59>LENGTH</a> C) : 64 <a s=5>word</a>) in
+  let S = <a s=60>nist_ghash</a> H (<a s=9>word</a> 0) (<a s=61>APPEND</a> A (<a s=61>APPEND</a> C [len_block])) in
+  let tag = <a s=24>word_xor</a> S (enc J0 ks) in
+  (C, tag)`</t>;;
+
+<c>(* ========================================================================= *)</c>
+<c>(* GCM-AD: NIST SP 800-38D Algorithm 5 (authenticated decryption).           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Returns SOME plaintext if tag verifies, NONE otherwise.                   *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=62>gcm_ad</d> = <m c=0>new_definition</m>
+ <t>`<d s=63>gcm_ad</d> (enc:(128 <a s=5>word</a>)-&gt;((128 <a s=5>word</a>) <a s=22>list</a>)-&gt;(128 <a s=5>word</a>))
+         (ks:(128 <a s=5>word</a>) <a s=22>list</a>) (iv:96 <a s=5>word</a>)
+         (C:(128 <a s=5>word</a>) <a s=22>list</a>) (A:(128 <a s=5>word</a>) <a s=22>list</a>) (tag:128 <a s=5>word</a>) =
+  let H = enc (<a s=9>word</a> 0) ks in
+  let J0 : 128 <a s=5>word</a> = <a s=7>word_join</a> iv (<a s=9>word</a> 1 : 32 <a s=5>word</a>) in
+  let P = <a s=21>gctr</a> enc ks (<a s=4>inc32</a> J0) C in
+  let len_block : 128 <a s=5>word</a> =
+    <a s=7>word_join</a> (<a s=9>word</a> (128 <m c=1>*</m> <a s=59>LENGTH</a> A) : 64 <a s=5>word</a>)
+              (<a s=9>word</a> (128 <m c=1>*</m> <a s=59>LENGTH</a> C) : 64 <a s=5>word</a>) in
+  let S = <a s=60>nist_ghash</a> H (<a s=9>word</a> 0) (<a s=61>APPEND</a> A (<a s=61>APPEND</a> C [len_block])) in
+  let tag' = <a s=24>word_xor</a> S (enc J0 ks) in
+  if tag' = tag then SOME P else NONE`</t>;;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Evaluation of gcm_ae and gcm_ad on concrete arguments: the bound terms    *)</c>
+<c>(* of the definitions' lets are evaluated in order (the cipher with the fast *)</c>
+<c>(* conversion, GCTR block by block, GHASH by NIST_GHASH_CONV) and then       *)</c>
+<c>(* substituted.  cipher_def is aes128_cipher or aes256_cipher, and ks_def    *)</c>
+<c>(* the definition of the key schedule constant used.                         *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=64>GCM_GROUND_CONV</d> cipher_def ks_def =
+  <k>let</k> encc = <a s=35>FIPS197_ENCRYPT_FAST_CONV</a> <a href="#L191">cipher_def</a> <a href="#L191">ks_def</a>
+  <k>and</k> gctrc = <a s=36>GCTR_FAST_CONV</a> <a href="#L191">cipher_def</a> <a href="#L191">ks_def</a> <k>in</k>
+  <k>let</k> cipher_tm = <a s=65>repeat</a> <a s=66>rator</a> (<a s=67>lhs</a>(snd(<a s=68>strip_forall</a>(<a s=31>concl</a> <a href="#L191">cipher_def</a>))))
+  <k>and</k> ks_tm = <a s=67>lhs</a>(<a s=31>concl</a> <a href="#L191">ks_def</a>) <k>in</k>
+  <k>let</k> enc_conv tm =
+    <k>match</k> <a href="#L196">tm</a> <k>with</k>
+      Comb(Comb(c,x),k) <k>when</k> c = <a href="#L194">cipher_tm</a> &amp;&amp; k = <a href="#L195">ks_tm</a> &amp;&amp; <a s=69>frees</a> x = [] -&gt;
+        <a href="#L192">encc</a> <a href="#L196">tm</a>
+    | _ -&gt; failwith <g>"enc_conv"</g> <k>in</k>
+  <k>let</k> gctr_conv tm =
+    <k>match</k> <a s=70>strip_comb</a> <a href="#L201">tm</a> <k>with</k>
+      Const(<g>"gctr"</g>,_),[_;_;_;_] <k>when</k> <a s=69>frees</a> <a href="#L201">tm</a> = [] -&gt;
+        (<a s=71>RATOR_CONV</a>(<a s=32>RAND_CONV</a>(<a s=49>TRY_CONV</a> <a s=10>INC32_CONV</a>)) <a s=12>THENC</a> <a href="#L193">gctrc</a>) <a href="#L201">tm</a>
+    | _ -&gt; failwith <g>"gctr_conv"</g> <k>in</k>
+  <k>let</k> ghash_conv tm =
+    <k>match</k> <a s=70>strip_comb</a> <a href="#L206">tm</a> <k>with</k>
+      Const(<g>"nist_ghash"</g>,_),[_;_;_] <k>when</k> <a s=69>frees</a> <a href="#L206">tm</a> = [] -&gt;
+        (<a s=11>REWRITE_CONV</a>[<a s=72>APPEND</a>] <a s=12>THENC</a> <a s=52>NIST_GHASH_CONV</a>) <a href="#L206">tm</a>
+    | _ -&gt; failwith <g>"ghash_conv"</g> <k>in</k>
+  <a s=11>REWRITE_CONV</a>[<a s=73>LENGTH</a>] <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=18>NUM_RED_CONV</a> <a s=17>ORELSEC</a> <a s=16>WORD_RED_CONV</a>) <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> <a href="#L201">gctr_conv</a> <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> <a href="#L196">enc_conv</a> <a s=12>THENC</a>
+  <a s=27>ONCE_DEPTH_CONV</a> <a href="#L206">ghash_conv</a> <a s=12>THENC</a>
+  <a s=15>DEPTH_CONV</a> (<a s=18>NUM_RED_CONV</a> <a s=17>ORELSEC</a> <a s=16>WORD_RED_CONV</a>);;
+
+<k>let</k> <k>rec</k> <d s=74>GCM_LETS_CONV</d> conv tm =
+  <k>if</k> <a s=75>is_let</a> <a href="#L218">tm</a> <k>then</k> (<a s=32>RAND_CONV</a> <a href="#L218">conv</a> <a s=12>THENC</a> <a s=14>let_CONV</a> <a s=12>THENC</a> <a s=74>GCM_LETS_CONV</a> <a href="#L218">conv</a>) <a href="#L218">tm</a>
+  <k>else</k> <a href="#L218">conv</a> <a href="#L218">tm</a>;;
+
+<k>let</k> <d s=76>GCM_AE_CONV</d> cipher_def ks_def =
+  <a s=11>REWRITE_CONV</a>[<a s=55>gcm_ae</a>] <a s=12>THENC</a>
+  <a s=74>GCM_LETS_CONV</a> (<a s=64>GCM_GROUND_CONV</a> <a href="#L222">cipher_def</a> <a href="#L222">ks_def</a>);;
+
+<k>let</k> <d s=77>GCM_AD_CONV</d> cipher_def ks_def =
+  <a s=11>REWRITE_CONV</a>[<a s=62>gcm_ad</a>] <a s=12>THENC</a>
+  <a s=74>GCM_LETS_CONV</a> (<a s=64>GCM_GROUND_CONV</a> <a href="#L226">cipher_def</a> <a href="#L226">ks_def</a>) <a s=12>THENC</a>
+  <a s=11>REWRITE_CONV</a>[<a s=78>COND_CLAUSES</a>];;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[547,""],[69,"../../hol-light/drule.ml.html"],[98,"../../hol-light/pair.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[109,"../../hol-light/simp.ml.html"],[70,"../../hol-light/equal.ml.html"],[62,"../../hol-light/calc_num.ml.html"],[68,"../../hol-light/define.ml.html"],[83,"../../hol-light/ind_types.ml.html"],[60,"../../hol-light/bool.ml.html"],[544,"fips197.ml.html"],[72,"../../hol-light/fusion.ml.html"],[555,"karatsuba_pmul.ml.html"],[552,"ghash_nist_defs.ml.html"],[550,"ghash.ml.html"],[85,"../../hol-light/int.ml.html"],[57,"../../hol-light/arith.ml.html"],[89,"../../hol-light/lists.ml.html"],[88,"../../hol-light/lib.ml.html"],[58,"../../hol-light/basics.ml.html"],[66,"../../hol-light/class.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,31,0],[2,575,19],[3,150,27],[1,32,17],[4,397,1034],[4,3900,1010],[4,3836,1009],[4,2165,981],[4,535,956],[1,37,1],[5,627,41],[6,101,14],[6,217,34],[3,486,57],[6,215,32],[4,8256,912],[6,107,15],[7,1473,39],[1,50,2],[8,960,40],[1,51,18],[9,976,92],[10,98,68],[4,2125,980],[1,57,3],[5,633,43],[6,214,31],[11,370,33],[1,66,4],[12,410,41],[12,492,52],[6,139,22],[12,501,54],[1,74,5],[11,459,44],[1,83,6],[1,104,7],[5,644,46],[3,17,0],[3,20,1],[13,152,8],[5,22,0],[4,8088,903],[1,111,8],[14,81,7],[14,20,0],[15,493,44],[15,394,41],[6,127,20],[1,130,9],[14,90,8],[1,140,10],[6,116,18],[6,121,19],[1,149,11],[1,150,19],[16,130,572],[17,146,271],[18,43,153],[14,91,13],[18,35,151],[1,169,12],[1,170,20],[1,191,13],[19,104,22],[12,405,40],[6,24,1],[20,332,44],[12,295,32],[20,106,12],[6,133,21],[18,34,3],[18,42,5],[1,218,14],[20,439,66],[1,222,15],[1,226,16],[21,319,42]];window.HOLDOC_SETS=[[2,3],[57,58]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

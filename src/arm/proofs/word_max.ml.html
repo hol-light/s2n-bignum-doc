@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/word_max.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/word_max.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/word_max.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="word_max_mc">word_max_mc</a></li>
+<li class="k-value"><a href="#L22" title="WORD_MAX_EXEC">WORD_MAX_EXEC</a></li>
+<li class="k-theorem"><a href="#L28" title="WORD_MAX_CORRECT">WORD_MAX_CORRECT</a></li>
+<li class="k-theorem"><a href="#L43" title="WORD_MAX_SUBROUTINE_CORRECT">WORD_MAX_SUBROUTINE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="base.ml.html">arm/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="53"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Finding maximum of two 64-bit words.                                      *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "arm/generic/word_max.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>word_max_mc</d> = <a s=2>define_assert_from_elf</a> <g>"word_max_mc"</g> <g>"arm/generic/word_max.o"</g>
+[
+  0xeb01001f;       <c>(* arm_CMP X0 X1 *)</c>
+  0x9a812000;       <c>(* arm_CSEL X0 X0 X1 Condition_CS *)</c>
+  0xd65f03c0        <c>(* arm_RET X30 *)</c>
+];;
+
+<k>let</k> <d s=3>WORD_MAX_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=1>word_max_mc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness proof.                                                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=5>WORD_MAX_CORRECT</d> = <a s=6>prove</a>
+ (<t>`<a s=7>!</a><v>a</v> <v>b</v> <v>pc</v>.
+        <a s=8>ensures</a> <a s=9>arm</a>
+          (\<v>s</v>. <a s=10>aligned_bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc</v>) word_max_mc <a s=12>/\</a>
+               <a s=13>read</a> PC <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a>
+               <a s=14>C_ARGUMENTS</a> [<v>a</v>; <v>b</v>] <v>s</v>)
+          (\<v>s</v>. <a s=13>read</a> PC <v>s</v> = <a s=11>word</a>(<v>pc</v> <m c=0>+</m> 0x8) <a s=12>/\</a>
+               <a s=17>C_RETURN</a> <v>s</v> = <a s=18>word_umax</a> <v>a</v> <v>b</v>)
+          (<a s=19>MAYCHANGE</a> [PC; <a s=20>X0</a>] ,,
+           <a s=19>MAYCHANGE</a> <a s=21>SOME_FLAGS</a> ,, <a s=19>MAYCHANGE</a> [events])`</t>,
+  <a s=22>MAP_EVERY</a> <a s=23>X_GEN_TAC</a> [<t>`a:<a s=24>int64</a>`</t>; <t>`b:<a s=24>int64</a>`</t>; <t>`pc:<a s=25>num</a>`</t>] <a s=26>THEN</a>
+  <a s=27>REWRITE_TAC</a>[<a s=28>C_ARGUMENTS</a>; <a s=29>C_RETURN</a>; <a s=30>SOME_FLAGS</a>] <a s=26>THEN</a>
+  <a s=31>ARM_SIM_TAC</a> <a s=3>WORD_MAX_EXEC</a> (1<a s=32>--</a>2) <a s=26>THEN</a> <a s=33>POP_ASSUM_LIST</a>(<a s=34>K</a> <a s=35>ALL_TAC</a>) <a s=26>THEN</a>
+  <a s=27>REWRITE_TAC</a>[<a s=36>GSYM</a> <a s=37>VAL_EQ</a>; <a s=38>VAL_WORD_UMAX</a>] <a s=26>THEN</a> <a s=39>ASM_ARITH_TAC</a>);;
+
+<k>let</k> <d s=40>WORD_MAX_SUBROUTINE_CORRECT</d> = <a s=6>prove</a>
+ (<t>`<a s=7>!</a><v>a</v> <v>b</v> <v>pc</v> <v>returnaddress</v>.
+        <a s=8>ensures</a> <a s=9>arm</a>
+          (\<v>s</v>. <a s=10>aligned_bytes_loaded</a> <v>s</v> (<a s=11>word</a> <v>pc</v>) word_max_mc <a s=12>/\</a>
+               <a s=13>read</a> PC <v>s</v> = <a s=11>word</a> <v>pc</v> <a s=12>/\</a>
+               <a s=13>read</a> <a s=41>X30</a> <v>s</v> = <v>returnaddress</v> <a s=12>/\</a>
+               <a s=14>C_ARGUMENTS</a> [<v>a</v>; <v>b</v>] <v>s</v>)
+          (\<v>s</v>. <a s=13>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=12>/\</a>
+               <a s=17>C_RETURN</a> <v>s</v> = <a s=18>word_umax</a> <v>a</v> <v>b</v>)
+          (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=42>ARM_ADD_RETURN_NOSTACK_TAC</a> <a s=3>WORD_MAX_EXEC</a> <a s=5>WORD_MAX_CORRECT</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[512,""],[370,"decode.ml.html"],[128,"arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"instruction.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[97,"../../../hol-light/nums.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[70,"../../../hol-light/equal.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,2162,75],[1,22,1],[3,79,6],[1,28,2],[4,907,115],[5,244,70],[6,1248,209],[3,138,84],[7,91,28],[8,535,956],[5,98,68],[9,76,51],[10,593,749],[11,105,570],[12,49,270],[10,625,750],[8,2556,987],[6,631,204],[10,95,584],[10,580,748],[4,192,19],[4,472,62],[8,422,1039],[13,62,38],[4,134,8],[14,666,55],[10,592,196],[10,624,197],[10,579,195],[3,577,49],[15,188,33],[4,267,36],[15,22,4],[4,177,14],[16,373,43],[8,644,112],[8,2561,398],[11,2192,494],[1,43,3],[10,125,614],[3,946,67]];window.HOLDOC_SETS=[[15,16]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+HOLDOC.defs(590,[["value","scalar_forms","","tools/sail/backend/x86.ml:29"],["value","scalar_name","","tools/sail/backend/x86.ml:36"],["value","scalar_parameters","","tools/sail/backend/x86.ml:40"],["value","bank_geometry","","tools/sail/backend/x86.ml:107"],["value","cuts","","tools/sail/backend/x86.ml:144"]]);

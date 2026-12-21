@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/proofs/bignum_ctd.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/proofs/bignum_ctd.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/proofs/bignum_ctd.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (10)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="bignum_ctd_mc">bignum_ctd_mc</a></li>
+<li class="k-value"><a href="#L34" title="bignum_ctd_tmc">bignum_ctd_tmc</a></li>
+<li class="k-value"><a href="#L36" title="BIGNUM_CTD_EXEC">BIGNUM_CTD_EXEC</a></li>
+<li class="k-theorem"><a href="#L42" title="BIGNUM_CTD_CORRECT">BIGNUM_CTD_CORRECT</a></li>
+<li class="k-theorem"><a href="#L167" title="BIGNUM_CTD_NOIBT_SUBROUTINE_CORRECT">BIGNUM_CTD_NOIBT_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L182" title="BIGNUM_CTD_SUBROUTINE_CORRECT">BIGNUM_CTD_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L201" title="bignum_ctd_windows_mc">bignum_ctd_windows_mc</a></li>
+<li class="k-value"><a href="#L204" title="bignum_ctd_windows_tmc">bignum_ctd_windows_tmc</a></li>
+<li class="k-theorem"><a href="#L206" title="BIGNUM_CTD_NOIBT_WINDOWS_SUBROUTINE_CORRECT">BIGNUM_CTD_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L226" title="BIGNUM_CTD_WINDOWS_SUBROUTINE_CORRECT">BIGNUM_CTD_WINDOWS_SUBROUTINE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="244"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Counting trailing zero digits in a bignum.                                *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "x86/generic/bignum_ctd.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>bignum_ctd_mc</d> = <a s=2>define_assert_from_elf</a> <g>"bignum_ctd_mc"</g> <g>"x86/generic/bignum_ctd.o"</g>
+[
+  0xf3; 0x0f; 0x1e; 0xfa;  <c>(* ENDBR64 *)</c>
+  0x48; 0x31; 0xc0;        <c>(* XOR (% rax) (% rax) *)</c>
+  0x48; 0x85; 0xff;        <c>(* TEST (% rdi) (% rdi) *)</c>
+  0x74; 0x1d;              <c>(* JE (Imm8 (word 29)) *)</c>
+  0x48; 0x89; 0xfa;        <c>(* MOV (% rdx) (% rdi) *)</c>
+  0x48; 0xff; 0xc2;        <c>(* INC (% rdx) *)</c>
+  0x48; 0x8b; 0x44; 0xfe; 0xf8;
+                           <c>(* MOV (% rax) (Memop Quadword (%%%% (rsi,3,rdi,-- &amp;8))) *)</c>
+  0x48; 0x85; 0xc0;        <c>(* TEST (% rax) (% rax) *)</c>
+  0x48; 0x0f; 0x45; 0xd7;  <c>(* CMOVNE (% rdx) (% rdi) *)</c>
+  0x48; 0xff; 0xcf;        <c>(* DEC (% rdi) *)</c>
+  0x75; 0xef;              <c>(* JNE (Imm8 (word 239)) *)</c>
+  0x48; 0xff; 0xca;        <c>(* DEC (% rdx) *)</c>
+  0x48; 0x89; 0xd0;        <c>(* MOV (% rax) (% rdx) *)</c>
+  0xc3                     <c>(* RET *)</c>
+];;
+
+<k>let</k> <d s=3>bignum_ctd_tmc</d> = <a s=4>define_trimmed</a> <g>"bignum_ctd_tmc"</g> <a s=1>bignum_ctd_mc</a>;;
+
+<k>let</k> <d s=5>BIGNUM_CTD_EXEC</d> = <a s=6>X86_MK_CORE_EXEC_RULE</a> <a s=3>bignum_ctd_tmc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness proof.                                                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=7>BIGNUM_CTD_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>k</v> <v>a</v> <v>x</v> <v>pc</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+         (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) (<a s=14>BUTLAST</a> bignum_ctd_tmc) <a s=15>/\</a>
+              <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+              <a s=17>C_ARGUMENTS</a> [<v>k</v>;<v>a</v>] <v>s</v> <a s=15>/\</a>
+              <a s=18>bignum_from_memory</a>(<v>a</v>,<a s=19>val</a> <v>k</v>) <v>s</v> = <v>x</v>)
+         (\<v>s'</v>. <a s=16>read</a> RIP <v>s'</v> = <a s=13>word</a> (<v>pc</v> <m c=0>+</m> 0x25) <a s=15>/\</a>
+               <a s=22>C_RETURN</a> <v>s'</v> = if <v>x</v> = 0 then <v>k</v> else <a s=13>word</a>(<a s=23>index</a> 2 <v>x</v> DIV 64))
+         (<a s=24>MAYCHANGE</a> [RIP; <a s=25>RDI</a>; <a s=26>RDX</a>; <a s=27>RAX</a>] ,,
+          <a s=24>MAYCHANGE</a> <a s=28>SOME_FLAGS</a> ,, <a s=24>MAYCHANGE</a> [events])`</t>,
+  <a s=29>W64_GEN_TAC</a> <t>`k:<a s=30>num</a>`</t> <a s=31>THEN</a>
+  <a s=32>MAP_EVERY</a> <a s=33>X_GEN_TAC</a> [<t>`a:<a s=34>int64</a>`</t>; <t>`x:<a s=30>num</a>`</t>; <t>`pc:<a s=30>num</a>`</t>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=36>C_ARGUMENTS</a>; <a s=37>C_RETURN</a>; <a s=38>SOME_FLAGS</a>] <a s=31>THEN</a>
+  <a s=39>BIGNUM_RANGE_TAC</a> <g>"k"</g> <g>"x"</g> <a s=31>THEN</a>
+
+  <a s=40>ASM_CASES_TAC</a> <t>`k = 0`</t> <a s=41>THENL</a>
+   [<a s=42>UNDISCH_TAC</a> <t>`x <m c=1>&lt;</m> 2 <a s=46>EXP</a> (64 <m c=2>*</m> k)`</t> <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[<a s=50>MULT_CLAUSES</a>; <a s=51>EXP</a>; <a s=52>ARITH_RULE</a> <t>`x <m c=1>&lt;</m> 1 &lt;=&gt; x = 0`</t>] <a s=31>THEN</a>
+    <a s=53>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=35>REWRITE_TAC</a>[<a href="#L61">th</a>]) <a s=31>THEN</a>
+    <a s=54>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=31>THEN</a> <a s=55>X86_STEPS_TAC</a> <a s=5>BIGNUM_CTD_EXEC</a> (1<a s=56>--</a>3) <a s=31>THEN</a>
+    <a s=57>ENSURES_FINAL_STATE_TAC</a> <a s=31>THEN</a> <a s=49>ASM_REWRITE_TAC</a>[];
+    <a s=58>ALL_TAC</a>] <a s=31>THEN</a>
+
+  <a s=59>ENSURES_WHILE_PDOWN_TAC</a> <t>`k:<a s=30>num</a>`</t> <t>`pc <m c=0>+</m> 0xe`</t> <t>`pc <m c=0>+</m> 0x1d`</t>
+   <t>`\<v>i</v> <v>s</v>. (<a s=18>bignum_from_memory</a> (a,k) <v>s</v> = x <a s=15>/\</a>
+           <a s=16>read</a> <a s=25>RDI</a> <v>s</v> = <a s=13>word</a> <v>i</v> <a s=15>/\</a>
+           <a s=16>read</a> <a s=60>RSI</a> <v>s</v> = a <a s=15>/\</a>
+           <a s=18>bignum_from_memory</a>
+            (<a s=61>word_add</a> a (<a s=13>word</a>(8 <m c=2>*</m> <v>i</v>)),
+             <a s=19>val</a>(<a s=62>word_sub</a> (<a s=16>read</a> <a s=26>RDX</a> <v>s</v>) (<a s=13>word</a> 1)) <m c=3>-</m> <v>i</v>) <v>s</v> = 0 <a s=15>/\</a>
+           (<a s=19>val</a>(<a s=62>word_sub</a> (<a s=16>read</a> <a s=26>RDX</a> <v>s</v>) (<a s=13>word</a> 1)) = k <a s=66>\/</a>
+            <a s=19>val</a>(<a s=62>word_sub</a> (<a s=16>read</a> <a s=26>RDX</a> <v>s</v>) (<a s=13>word</a> 1)) <m c=1>&lt;</m> k <a s=15>/\</a>
+            <a s=67>~</a>(<a s=68>bigdigit</a> x (<a s=19>val</a>(<a s=62>word_sub</a> (<a s=16>read</a> <a s=26>RDX</a> <v>s</v>) (<a s=13>word</a> 1))) = 0))) <a s=15>/\</a>
+          (<a s=16>read</a> <a s=69>ZF</a> <v>s</v> &lt;=&gt; <v>i</v> = 0)`</t> <a s=31>THEN</a>
+  <a s=49>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a> <a s=70>REPEAT</a> <a s=71>CONJ_TAC</a> <a s=41>THENL</a>
+   [<a s=35>REWRITE_TAC</a>[<a s=72>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=31>THEN</a>
+    <a s=54>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=31>THEN</a> <a s=55>X86_STEPS_TAC</a> <a s=5>BIGNUM_CTD_EXEC</a> (1<a s=56>--</a>5) <a s=31>THEN</a>
+    <a s=57>ENSURES_FINAL_STATE_TAC</a> <a s=31>THEN</a> <a s=49>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=73>WORD_RULE</a> <t>`<a s=62>word_sub</a> (<a s=61>word_add</a> x y) y = x`</t>] <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[<a s=74>GSYM</a> <a s=72>BIGNUM_FROM_MEMORY_BYTES</a>; <a s=75>SUB_REFL</a>] <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=76>BIGNUM_FROM_MEMORY_TRIVIAL</a>];
+    <a s=58>ALL_TAC</a>; <c>(*** Main loop invariant ***)</c>
+    <a s=33>X_GEN_TAC</a> <t>`j:<a s=30>num</a>`</t> <a s=31>THEN</a> <a s=77>STRIP_TAC</a> <a s=31>THEN</a> <a s=78>VAL_INT64_TAC</a> <t>`j:<a s=30>num</a>`</t> <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[<a s=72>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=31>THEN</a>
+    <a s=79>GHOST_INTRO_TAC</a> <t>`i:<a s=34>int64</a>`</t> <t>`<a s=16>read</a> <a s=26>RDX</a>`</t> <a s=31>THEN</a>
+    <a s=54>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=31>THEN</a> <a s=55>X86_STEPS_TAC</a> <a s=5>BIGNUM_CTD_EXEC</a> [1] <a s=31>THEN</a>
+    <a s=57>ENSURES_FINAL_STATE_TAC</a> <a s=31>THEN</a> <a s=49>ASM_REWRITE_TAC</a>[];
+    <a s=35>REWRITE_TAC</a>[<a s=50>MULT_CLAUSES</a>; <a s=80>SUB_0</a>; <a s=81>WORD_ADD_0</a>] <a s=31>THEN</a>
+    <a s=79>GHOST_INTRO_TAC</a> <t>`i:<a s=30>num</a>`</t> <t>`\<v>s</v>. <a s=19>val</a>(<a s=62>word_sub</a> (<a s=16>read</a> <a s=26>RDX</a> <v>s</v>) (<a s=13>word</a> 1))`</t> <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=82>VAL_WORD_GALOIS</a>; <a s=83>DIMINDEX_64</a>] <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=73>WORD_RULE</a>
+    <t>`<a s=62>word_sub</a> x (<a s=13>word</a> 1) = <a s=13>word</a> i &lt;=&gt; x = <a s=13>word</a>(i <m c=0>+</m> 1)`</t>] <a s=31>THEN</a>
+    <a s=84>GLOBALIZE_PRECONDITION_TAC</a> <a s=31>THEN</a>
+    <a s=78>VAL_INT64_TAC</a> <t>`i:<a s=30>num</a>`</t> <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[<a s=72>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=31>THEN</a>
+    <a s=54>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=31>THEN</a> <a s=55>X86_STEPS_TAC</a> <a s=5>BIGNUM_CTD_EXEC</a> (1<a s=56>--</a>3) <a s=31>THEN</a>
+    <a s=57>ENSURES_FINAL_STATE_TAC</a> <a s=31>THEN</a> <a s=49>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=73>WORD_RULE</a> <t>`<a s=62>word_sub</a> (<a s=13>word</a> (i <m c=0>+</m> 1)) (<a s=13>word</a> 1) = <a s=13>word</a> i`</t>] <a s=31>THEN</a>
+    <a s=85>FIRST_X_ASSUM</a>(<a s=86>DISJ_CASES_THEN</a> <a s=87>MP_TAC</a>) <a s=41>THENL</a>
+     [<a s=53>DISCH_THEN</a> <a s=88>SUBST_ALL_TAC</a> <a s=31>THEN</a>
+      <a s=89>COND_CASES_TAC</a> <a s=41>THENL</a> [<a s=49>ASM_REWRITE_TAC</a>[]; <a s=90>ASM_MESON_TAC</a>[]];
+      <a s=77>STRIP_TAC</a>] <a s=31>THEN</a>
+    <a s=91>ABBREV_TAC</a> <t>`d = <a s=68>bigdigit</a> x i`</t> <a s=31>THEN</a>
+    <a s=92>SUBGOAL_THEN</a> <t>`x = 2 <a s=46>EXP</a> (64 <m c=2>*</m> i) <m c=2>*</m> <a s=93>highdigits</a> x i <m c=0>+</m> <a s=94>lowdigits</a> x i`</t>
+    <a s=95>SUBST1_TAC</a> <a s=41>THENL</a> [<a s=35>REWRITE_TAC</a>[<a s=96>HIGH_LOW_DIGITS</a>]; <a s=58>ALL_TAC</a>] <a s=31>THEN</a>
+    <a s=97>ONCE_REWRITE_TAC</a>[<a s=98>HIGHDIGITS_STEP</a>] <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[<a s=99>ADD_EQ_0</a>; <a s=100>MULT_EQ_0</a>; <a s=101>EXP_EQ_0</a>; <a s=102>ARITH_EQ</a>] <a s=31>THEN</a>
+    <a s=103>EXPAND_TAC</a> <g>"x"</g> <a s=31>THEN</a> <a s=35>REWRITE_TAC</a>[<a s=74>GSYM</a> <a s=72>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=104>lowdigits</a>; <a s=105>BIGNUM_FROM_MEMORY_MOD</a>] <a s=31>THEN</a>
+    <a s=106>ASM_SIMP_TAC</a>[<a s=52>ARITH_RULE</a> <t>`i <m c=1>&lt;</m> k <a s=107>==&gt;</a> <a s=108>MIN</a> k i = i`</t>] <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[<a s=72>BIGNUM_FROM_MEMORY_BYTES</a>; <a s=109>ADD_CLAUSES</a>] <a s=31>THEN</a>
+    <a s=106>ASM_SIMP_TAC</a>[<a s=110>INDEX_MUL</a>; <a s=111>INDEX_EXP</a>; <a s=112>PRIME_2</a>; <a s=113>INDEX_REFL</a>; <a s=114>ARITH_LE</a>;
+                 <a s=99>ADD_EQ_0</a>; <a s=100>MULT_EQ_0</a>; <a s=101>EXP_EQ_0</a>; <a s=102>ARITH_EQ</a>; <a s=50>MULT_CLAUSES</a>] <a s=31>THEN</a>
+    <a s=115>AP_TERM_TAC</a> <a s=31>THEN</a> <a s=116>SIMP_TAC</a>[<a s=117>DIV_MULT_ADD</a>; <a s=102>ARITH_EQ</a>] <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=52>ARITH_RULE</a> <t>`i = i <m c=0>+</m> n DIV 64 &lt;=&gt; n <m c=1>&lt;</m> 64`</t>] <a s=31>THEN</a>
+    <a s=118>W</a>(<a s=87>MP_TAC</a> <a s=119>o</a> <a s=120>PART_MATCH</a> (<a s=121>lhand</a> <a s=119>o</a> <a s=122>rand</a>) (<a s=123>CONJUNCT1</a> <a s=124>INDEX_MULT_ADD</a>) <a s=119>o</a>
+        <a s=121>lhand</a> <a s=119>o</a> snd) <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a> <a s=125>MATCH_MP_TAC</a>(<a s=52>ARITH_RULE</a>
+     <t>`y <m c=1>&lt;</m> 64 <a s=107>==&gt;</a> (y <m c=1>&lt;</m> 64 <a s=107>==&gt;</a> x = y) <a s=107>==&gt;</a> x <m c=1>&lt;</m> 64`</t>) <a s=31>THEN</a>
+    <a s=125>MATCH_MP_TAC</a> <a s=126>INDEX_LT</a> <a s=31>THEN</a> <a s=49>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+    <a s=103>EXPAND_TAC</a> <g>"d"</g> <a s=31>THEN</a> <a s=35>REWRITE_TAC</a>[<a s=127>BIGDIGIT_BOUND</a>]] <a s=31>THEN</a>
+
+  <a s=33>X_GEN_TAC</a> <t>`j:<a s=30>num</a>`</t> <a s=31>THEN</a> <a s=77>STRIP_TAC</a> <a s=31>THEN</a> <a s=78>VAL_INT64_TAC</a> <t>`j:<a s=30>num</a>`</t> <a s=31>THEN</a>
+  <a s=78>VAL_INT64_TAC</a> <t>`j <m c=0>+</m> 1`</t> <a s=31>THEN</a>
+  <a s=128>ASSUME_TAC</a>(<a s=73>WORD_RULE</a>
+   <t>`<a s=9>!</a><v>j</v>. <a s=62>word_sub</a> (<a s=13>word</a> (<v>j</v> <m c=0>+</m> 1)) (<a s=13>word</a> 1):<a s=34>int64</a> = <a s=13>word</a> <v>j</v>`</t>) <a s=31>THEN</a>
+  <a s=79>GHOST_INTRO_TAC</a> <t>`i:<a s=30>num</a>`</t> <t>`\<v>s</v>. <a s=19>val</a>(<a s=62>word_sub</a> (<a s=16>read</a> <a s=26>RDX</a> <v>s</v>) (<a s=13>word</a> 1))`</t> <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=82>VAL_WORD_GALOIS</a>; <a s=83>DIMINDEX_64</a>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=73>WORD_RULE</a>
+  <t>`<a s=62>word_sub</a> x (<a s=13>word</a> 1) = <a s=13>word</a> i &lt;=&gt; x = <a s=13>word</a>(i <m c=0>+</m> 1)`</t>] <a s=31>THEN</a>
+  <a s=84>GLOBALIZE_PRECONDITION_TAC</a> <a s=31>THEN</a>
+  <a s=78>VAL_INT64_TAC</a> <t>`i:<a s=30>num</a>`</t> <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=72>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=31>THEN</a>
+  <a s=54>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=31>THEN</a>
+  <a s=92>SUBGOAL_THEN</a>
+   <t>`<a s=16>read</a>(memory <a s=129>:&gt;</a>
+         <a s=130>bytes64</a>(<a s=61>word_add</a> a (<a s=13>word</a> (8 <m c=2>*</m> (j <m c=0>+</m> 1) <m c=0>+</m> 18446744073709551608)))) s0 =
+    <a s=13>word</a>(<a s=68>bigdigit</a> x j)`</t>
+  <a s=128>ASSUME_TAC</a> <a s=41>THENL</a>
+   [<a s=35>REWRITE_TAC</a>[<a s=131>WORD_INDEX_WRAP</a>] <a s=31>THEN</a> <a s=103>EXPAND_TAC</a> <g>"x"</g> <a s=31>THEN</a>
+    <a s=35>REWRITE_TAC</a>[<a s=74>GSYM</a> <a s=72>BIGNUM_FROM_MEMORY_BYTES</a>;
+                <a s=132>BIGDIGIT_BIGNUM_FROM_MEMORY</a>] <a s=31>THEN</a>
+    <a s=49>ASM_REWRITE_TAC</a>[<a s=133>WORD_VAL</a>];
+    <a s=58>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=55>X86_STEPS_TAC</a> <a s=5>BIGNUM_CTD_EXEC</a> (1<a s=56>--</a>4) <a s=31>THEN</a>
+  <a s=57>ENSURES_FINAL_STATE_TAC</a> <a s=31>THEN</a> <a s=49>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+  <a s=116>SIMP_TAC</a>[<a s=134>WORD_SUB_0</a>; <a s=135>VAL_WORD_EQ</a>; <a s=83>DIMINDEX_64</a>; <a s=127>BIGDIGIT_BOUND</a>] <a s=31>THEN</a>
+  <a s=40>ASM_CASES_TAC</a> <t>`<a s=68>bigdigit</a> x j = 0`</t> <a s=31>THEN</a> <a s=49>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=74>GSYM</a> <a s=72>BIGNUM_FROM_MEMORY_BYTES</a>; <a s=75>SUB_REFL</a>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=76>BIGNUM_FROM_MEMORY_TRIVIAL</a>; <a s=73>WORD_RULE</a>
+   <t>`<a s=13>word</a>(i <m c=0>+</m> 1):<a s=34>int64</a> = <a s=13>word</a>(k <m c=0>+</m> 1) &lt;=&gt; <a s=13>word</a> i:<a s=34>int64</a> = <a s=13>word</a> k`</t>] <a s=31>THEN</a>
+  <a s=106>ASM_SIMP_TAC</a>[<a s=136>WORD_EQ_IMP</a>; <a s=83>DIMINDEX_64</a>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=76>BIGNUM_FROM_MEMORY_TRIVIAL</a>] <a s=31>THEN</a>
+  <a s=97>ONCE_REWRITE_TAC</a>[<a s=137>BIGNUM_FROM_MEMORY_EXPAND</a>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=138>SUB_EQ_0</a>] <a s=31>THEN</a> <a s=89>COND_CASES_TAC</a> <a s=31>THEN</a>
+  <a s=49>ASM_REWRITE_TAC</a>[<a s=139>VAL_WORD_0</a>; <a s=109>ADD_CLAUSES</a>; <a s=100>MULT_EQ_0</a>; <a s=101>EXP_EQ_0</a>; <a s=102>ARITH_EQ</a>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=73>WORD_RULE</a>
+   <t>`<a s=61>word_add</a> (<a s=61>word_add</a> a (<a s=13>word</a> (8 <m c=2>*</m> j))) (<a s=13>word</a> 8) =
+    <a s=61>word_add</a> a (<a s=13>word</a> (8 <m c=2>*</m> (j <m c=0>+</m> 1)))`</t>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=52>ARITH_RULE</a> <t>`m <m c=3>-</m> n <m c=3>-</m> 1 = m <m c=3>-</m> (n <m c=0>+</m> 1)`</t>] <a s=31>THEN</a>
+  <a s=140>RULE_ASSUM_TAC</a>(<a s=141>REWRITE_RULE</a>[<a s=131>WORD_INDEX_WRAP</a>]) <a s=31>THEN</a>
+  <a s=49>ASM_REWRITE_TAC</a>[<a s=72>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=31>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=139>VAL_WORD_0</a>; <a s=109>ADD_CLAUSES</a>; <a s=50>MULT_CLAUSES</a>]);;
+
+<k>let</k> <d s=142>BIGNUM_CTD_NOIBT_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>k</v> <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+         (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) bignum_ctd_tmc <a s=15>/\</a>
+              <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+              <a s=16>read</a> <a s=143>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+               <a s=16>read</a> (memory <a s=129>:&gt;</a> <a s=130>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+              <a s=17>C_ARGUMENTS</a> [<v>k</v>;<v>a</v>] <v>s</v> <a s=15>/\</a>
+              <a s=18>bignum_from_memory</a>(<v>a</v>,<a s=19>val</a> <v>k</v>) <v>s</v> = <v>x</v>)
+         (\<v>s'</v>. <a s=16>read</a> RIP <v>s'</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=143>RSP</a> <v>s'</v> = <a s=61>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+               <a s=22>C_RETURN</a> <v>s'</v> = if <v>x</v> = 0 then <v>k</v> else <a s=13>word</a>(<a s=23>index</a> 2 <v>x</v> DIV 64))
+         (<a s=24>MAYCHANGE</a> [<a s=143>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=144>X86_PROMOTE_RETURN_NOSTACK_TAC</a> <a s=3>bignum_ctd_tmc</a> <a s=7>BIGNUM_CTD_CORRECT</a>);;
+
+<k>let</k> <d s=145>BIGNUM_CTD_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>k</v> <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+         (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) bignum_ctd_mc <a s=15>/\</a>
+              <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+              <a s=16>read</a> <a s=143>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+               <a s=16>read</a> (memory <a s=129>:&gt;</a> <a s=130>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+              <a s=17>C_ARGUMENTS</a> [<v>k</v>;<v>a</v>] <v>s</v> <a s=15>/\</a>
+              <a s=18>bignum_from_memory</a>(<v>a</v>,<a s=19>val</a> <v>k</v>) <v>s</v> = <v>x</v>)
+         (\<v>s'</v>. <a s=16>read</a> RIP <v>s'</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=143>RSP</a> <v>s'</v> = <a s=61>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+               <a s=22>C_RETURN</a> <v>s'</v> = if <v>x</v> = 0 then <v>k</v> else <a s=13>word</a>(<a s=23>index</a> 2 <v>x</v> DIV 64))
+         (<a s=24>MAYCHANGE</a> [<a s=143>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=146>MATCH_ACCEPT_TAC</a>(<a s=147>ADD_IBT_RULE</a> <a s=142>BIGNUM_CTD_NOIBT_SUBROUTINE_CORRECT</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness of Windows ABI version.                                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=148>bignum_ctd_windows_mc</d> = <a s=149>define_from_elf</a>
+   <g>"bignum_ctd_windows_mc"</g> <g>"x86/generic/bignum_ctd.obj"</g>;;
+
+<k>let</k> <d s=150>bignum_ctd_windows_tmc</d> = <a s=4>define_trimmed</a> <g>"bignum_ctd_windows_tmc"</g> <a s=148>bignum_ctd_windows_mc</a>;;
+
+<k>let</k> <d s=151>BIGNUM_CTD_NOIBT_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>k</v> <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=152>ALL</a> (<a s=153>nonoverlapping</a> (<a s=62>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16))
+            [(<a s=13>word</a> <v>pc</v>,<a s=154>LENGTH</a> bignum_ctd_windows_tmc); (<v>a</v>,8 <m c=2>*</m> <a s=19>val</a> <v>k</v>)]
+        <a s=107>==&gt;</a> <a s=10>ensures</a> <a s=11>x86</a>
+             (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) bignum_ctd_windows_tmc <a s=15>/\</a>
+                  <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+                  <a s=16>read</a> <a s=143>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+                   <a s=16>read</a> (memory <a s=129>:&gt;</a> <a s=130>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                  <a s=155>WINDOWS_C_ARGUMENTS</a> [<v>k</v>;<v>a</v>] <v>s</v> <a s=15>/\</a>
+                  <a s=18>bignum_from_memory</a>(<v>a</v>,<a s=19>val</a> <v>k</v>) <v>s</v> = <v>x</v>)
+             (\<v>s'</v>. <a s=16>read</a> RIP <v>s'</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=143>RSP</a> <v>s'</v> = <a s=61>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+                   <a s=156>WINDOWS_C_RETURN</a> <v>s'</v> =
+                   if <v>x</v> = 0 then <v>k</v> else <a s=13>word</a>(<a s=23>index</a> 2 <v>x</v> DIV 64))
+             (<a s=24>MAYCHANGE</a> [<a s=143>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=24>MAYCHANGE</a> [memory <a s=129>:&gt;</a> bytes(<a s=62>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16)])`</t>,
+  <a s=157>WINDOWS_X86_WRAP_NOSTACK_TAC</a> <a s=150>bignum_ctd_windows_tmc</a> <a s=3>bignum_ctd_tmc</a>
+    <a s=7>BIGNUM_CTD_CORRECT</a>);;
+
+<k>let</k> <d s=158>BIGNUM_CTD_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>k</v> <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=152>ALL</a> (<a s=153>nonoverlapping</a> (<a s=62>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16))
+            [(<a s=13>word</a> <v>pc</v>,<a s=154>LENGTH</a> bignum_ctd_windows_mc); (<v>a</v>,8 <m c=2>*</m> <a s=19>val</a> <v>k</v>)]
+        <a s=107>==&gt;</a> <a s=10>ensures</a> <a s=11>x86</a>
+             (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) bignum_ctd_windows_mc <a s=15>/\</a>
+                  <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+                  <a s=16>read</a> <a s=143>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+                   <a s=16>read</a> (memory <a s=129>:&gt;</a> <a s=130>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                  <a s=155>WINDOWS_C_ARGUMENTS</a> [<v>k</v>;<v>a</v>] <v>s</v> <a s=15>/\</a>
+                  <a s=18>bignum_from_memory</a>(<v>a</v>,<a s=19>val</a> <v>k</v>) <v>s</v> = <v>x</v>)
+             (\<v>s'</v>. <a s=16>read</a> RIP <v>s'</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=143>RSP</a> <v>s'</v> = <a s=61>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+                   <a s=156>WINDOWS_C_RETURN</a> <v>s'</v> =
+                   if <v>x</v> = 0 then <v>k</v> else <a s=13>word</a>(<a s=23>index</a> 2 <v>x</v> DIV 64))
+             (<a s=24>MAYCHANGE</a> [<a s=143>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=24>MAYCHANGE</a> [memory <a s=129>:&gt;</a> bytes(<a s=62>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16)])`</t>,
+  <a s=146>MATCH_ACCEPT_TAC</a>(<a s=147>ADD_IBT_RULE</a> <a s=151>BIGNUM_CTD_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a>));;
+
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[848,""],[1066,"decode.ml.html"],[1192,"x86.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[89,"../../../hol-light/lists.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[534,"../../common/bignum.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[46,"../../../hol-light/Library/prime.ml.html"],[557,"../../common/misc.ml.html"],[97,"../../../hol-light/nums.ml.html"],[109,"../../../hol-light/simp.ml.html"],[66,"../../../hol-light/class.ml.html"],[105,"../../../hol-light/realax.ml.html"],[88,"../../../hol-light/lib.ml.html"],[70,"../../../hol-light/equal.ml.html"],[536,"../../common/components.ml.html"],[93,"../../../hol-light/meson.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[69,"../../../hol-light/drule.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[559,"../../common/overlap.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,4028,195],[1,34,1],[2,4053,198],[1,36,2],[3,6704,635],[1,42,3],[4,907,115],[5,244,70],[6,1248,209],[3,4456,1089],[7,21,27],[8,535,956],[9,54,156],[5,98,68],[10,76,51],[3,4476,1091],[11,392,103],[8,526,955],[12,105,570],[13,49,270],[3,4495,1092],[14,1188,289],[6,631,204],[3,135,674],[3,130,669],[3,128,667],[3,4466,1090],[15,1320,118],[16,62,38],[4,134,8],[4,192,19],[4,472,62],[8,422,1039],[17,666,55],[3,4475,458],[3,4494,459],[3,4465,457],[11,769,81],[18,165,18],[4,134,9],[4,458,60],[12,78,565],[19,1767,256],[13,278,274],[13,219,272],[12,130,572],[13,146,271],[17,675,59],[13,157,23],[13,218,34],[12,2159,492],[4,639,79],[6,1291,133],[3,6142,607],[20,188,33],[6,2327,165],[4,177,14],[6,1808,155],[3,134,673],[8,2165,981],[8,2262,982],[12,122,571],[19,1764,255],[13,842,281],[5,373,72],[5,429,74],[11,14,98],[3,114,663],[4,183,16],[4,538,67],[11,642,72],[8,3360,488],[21,373,43],[13,857,134],[11,404,53],[4,688,89],[22,3012,285],[6,2351,166],[13,845,131],[8,4630,600],[8,723,131],[8,56,10],[6,2399,169],[4,698,91],[4,636,78],[4,446,58],[4,407,54],[18,405,56],[23,979,70],[17,748,79],[4,705,92],[11,76,99],[11,79,100],[4,404,53],[11,81,11],[17,670,57],[11,95,13],[13,81,8],[13,188,29],[13,222,35],[24,161,15],[17,766,80],[11,78,10],[11,452,57],[17,738,76],[5,159,69],[13,295,278],[13,60,4],[14,1234,183],[14,1248,184],[14,608,110],[14,1332,190],[24,115,11],[4,392,50],[17,732,73],[13,1467,222],[20,26,6],[20,28,7],[25,447,15],[21,22,0],[26,410,41],[5,124,13],[14,1517,208],[4,582,73],[14,1222,181],[11,26,3],[4,249,32],[10,121,54],[22,1831,342],[15,491,49],[11,494,62],[8,571,99],[8,4670,608],[8,640,111],[8,676,120],[11,532,65],[13,869,137],[8,621,107],[4,276,39],[17,644,46],[1,167,4],[3,132,671],[3,6750,637],[1,182,5],[4,574,72],[3,7201,649],[1,201,6],[2,4025,194],[1,204,7],[1,206,8],[9,66,159],[27,680,78],[9,43,153],[3,4521,1096],[3,4543,1097],[3,6788,640],[1,226,9]];window.HOLDOC_SETS=[[20,21],[43,44,45],[47,48],[63,64,65]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

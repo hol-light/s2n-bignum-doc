@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/proofs/word_ctz.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/proofs/word_ctz.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/proofs/word_ctz.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (10)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="word_ctz_mc">word_ctz_mc</a></li>
+<li class="k-value"><a href="#L26" title="word_ctz_tmc">word_ctz_tmc</a></li>
+<li class="k-value"><a href="#L28" title="WORD_CTZ_EXEC">WORD_CTZ_EXEC</a></li>
+<li class="k-theorem"><a href="#L34" title="WORD_CTZ_CORRECT">WORD_CTZ_CORRECT</a></li>
+<li class="k-theorem"><a href="#L50" title="WORD_CTZ_NOIBT_SUBROUTINE_CORRECT">WORD_CTZ_NOIBT_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L64" title="WORD_CTZ_SUBROUTINE_CORRECT">WORD_CTZ_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L82" title="word_ctz_windows_mc">word_ctz_windows_mc</a></li>
+<li class="k-value"><a href="#L85" title="word_ctz_windows_tmc">word_ctz_windows_tmc</a></li>
+<li class="k-theorem"><a href="#L87" title="WORD_CTZ_NOIBT_WINDOWS_SUBROUTINE_CORRECT">WORD_CTZ_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L104" title="WORD_CTZ_WINDOWS_SUBROUTINE_CORRECT">WORD_CTZ_WINDOWS_SUBROUTINE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="119"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Counting trailing zeros in a well-defined way for a single word.          *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "x86/generic/word_ctz.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>word_ctz_mc</d> = <a s=2>define_assert_from_elf</a> <g>"word_ctz_mc"</g> <g>"x86/generic/word_ctz.o"</g>
+[
+  0xf3; 0x0f; 0x1e; 0xfa;  <c>(* ENDBR64 *)</c>
+  0x48; 0x0f; 0xbc; 0xc7;  <c>(* BSF (% rax) (% rdi) *)</c>
+  0xba; 0x40; 0x00; 0x00; 0x00;
+                           <c>(* MOV (% edx) (Imm32 (word 64)) *)</c>
+  0x48; 0x85; 0xff;        <c>(* TEST (% rdi) (% rdi) *)</c>
+  0x48; 0x0f; 0x44; 0xc2;  <c>(* CMOVE (% rax) (% rdx) *)</c>
+  0xc3                     <c>(* RET *)</c>
+];;
+
+<k>let</k> <d s=3>word_ctz_tmc</d> = <a s=4>define_trimmed</a> <g>"word_ctz_tmc"</g> <a s=1>word_ctz_mc</a>;;
+
+<k>let</k> <d s=5>WORD_CTZ_EXEC</d> = <a s=6>X86_MK_CORE_EXEC_RULE</a> <a s=3>word_ctz_tmc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness proof.                                                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=7>WORD_CTZ_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+          (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) (<a s=14>BUTLAST</a> word_ctz_tmc) <a s=15>/\</a>
+               <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+               <a s=17>C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+          (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a>(<v>pc</v> <m c=0>+</m> 0x10) <a s=15>/\</a>
+               <a s=20>C_RETURN</a> <v>s</v> = <a s=13>word</a>(<a s=21>word_ctz</a> <v>a</v>))
+          (<a s=22>MAYCHANGE</a> [RIP; <a s=23>RAX</a>; <a s=24>RDX</a>] ,,
+           <a s=22>MAYCHANGE</a> <a s=25>SOME_FLAGS</a> ,, <a s=22>MAYCHANGE</a> [events])`</t>,
+  <a s=26>MAP_EVERY</a> <a s=27>X_GEN_TAC</a> [<t>`a:<a s=28>int64</a>`</t>; <t>`pc:<a s=29>num</a>`</t>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=32>C_ARGUMENTS</a>; <a s=33>C_RETURN</a>; <a s=34>SOME_FLAGS</a>] <a s=30>THEN</a>
+  <a s=35>X86_SIM_TAC</a> <a s=5>WORD_CTZ_EXEC</a> (1<a s=36>--</a>4) <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=37>VAL_EQ_0</a>] <a s=30>THEN</a> <a s=38>COND_CASES_TAC</a> <a s=30>THEN</a>
+  <a s=39>ASM_REWRITE_TAC</a>[<a s=40>DIMINDEX_64</a>; <a s=41>WORD_CTZ_0</a>]);;
+
+<k>let</k> <d s=42>WORD_CTZ_NOIBT_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+          (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_ctz_tmc <a s=15>/\</a>
+               <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+               <a s=16>read</a> (memory <a s=44>:&gt;</a> <a s=45>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=17>C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+          (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <a s=46>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+               <a s=20>C_RETURN</a> <v>s</v> = <a s=13>word</a>(<a s=21>word_ctz</a> <v>a</v>))
+          (<a s=22>MAYCHANGE</a> [<a s=43>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=47>X86_PROMOTE_RETURN_NOSTACK_TAC</a> <a s=3>word_ctz_tmc</a> <a s=7>WORD_CTZ_CORRECT</a>);;
+
+<k>let</k> <d s=48>WORD_CTZ_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+          (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_ctz_mc <a s=15>/\</a>
+               <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+               <a s=16>read</a> (memory <a s=44>:&gt;</a> <a s=45>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=17>C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+          (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <a s=46>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+               <a s=20>C_RETURN</a> <v>s</v> = <a s=13>word</a>(<a s=21>word_ctz</a> <v>a</v>))
+          (<a s=22>MAYCHANGE</a> [<a s=43>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=49>MATCH_ACCEPT_TAC</a>(<a s=50>ADD_IBT_RULE</a> <a s=42>WORD_CTZ_NOIBT_SUBROUTINE_CORRECT</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness of Windows ABI version.                                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=51>word_ctz_windows_mc</d> = <a s=52>define_from_elf</a>
+   <g>"word_ctz_windows_mc"</g> <g>"x86/generic/word_ctz.obj"</g>;;
+
+<k>let</k> <d s=53>word_ctz_windows_tmc</d> = <a s=4>define_trimmed</a> <g>"word_ctz_windows_tmc"</g> <a s=51>word_ctz_windows_mc</a>;;
+
+<k>let</k> <d s=54>WORD_CTZ_NOIBT_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=55>nonoverlapping</a> (<a s=56>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16) (<a s=13>word</a> <v>pc</v>,<a s=57>LENGTH</a> word_ctz_windows_tmc)
+        <a s=58>==&gt;</a> <a s=10>ensures</a> <a s=11>x86</a>
+              (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_ctz_windows_tmc <a s=15>/\</a>
+                   <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+                   <a s=16>read</a> (memory <a s=44>:&gt;</a> <a s=45>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=59>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+              (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <a s=46>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+                   <a s=60>WINDOWS_C_RETURN</a> <v>s</v> = <a s=13>word</a>(<a s=21>word_ctz</a> <v>a</v>))
+              (<a s=22>MAYCHANGE</a> [<a s=43>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=22>MAYCHANGE</a> [memory <a s=44>:&gt;</a> bytes(<a s=56>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16)])`</t>,
+  <a s=61>WINDOWS_X86_WRAP_NOSTACK_TAC</a> <a s=53>word_ctz_windows_tmc</a> <a s=3>word_ctz_tmc</a>
+    <a s=7>WORD_CTZ_CORRECT</a>);;
+
+<k>let</k> <d s=62>WORD_CTZ_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=55>nonoverlapping</a> (<a s=56>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16) (<a s=13>word</a> <v>pc</v>,<a s=57>LENGTH</a> word_ctz_windows_mc)
+        <a s=58>==&gt;</a> <a s=10>ensures</a> <a s=11>x86</a>
+              (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_ctz_windows_mc <a s=15>/\</a>
+                   <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+                   <a s=16>read</a> (memory <a s=44>:&gt;</a> <a s=45>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=59>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+              (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=43>RSP</a> <v>s</v> = <a s=46>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+                   <a s=60>WINDOWS_C_RETURN</a> <v>s</v> = <a s=13>word</a>(<a s=21>word_ctz</a> <v>a</v>))
+              (<a s=22>MAYCHANGE</a> [<a s=43>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=22>MAYCHANGE</a> [memory <a s=44>:&gt;</a> bytes(<a s=56>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16)])`</t>,
+  <a s=49>MATCH_ACCEPT_TAC</a>(<a s=50>ADD_IBT_RULE</a> <a s=54>WORD_CTZ_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a>));;
+
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1185,""],[1066,"decode.ml.html"],[1192,"x86.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[89,"../../../hol-light/lists.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[97,"../../../hol-light/nums.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[66,"../../../hol-light/class.ml.html"],[536,"../../common/components.ml.html"],[559,"../../common/overlap.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,4028,195],[1,26,1],[2,4053,198],[1,28,2],[3,6704,635],[1,34,3],[4,907,115],[5,244,70],[6,1248,209],[3,4456,1089],[7,21,27],[8,535,956],[9,54,156],[5,98,68],[10,76,51],[3,4476,1091],[11,105,570],[12,49,270],[3,4495,1092],[8,5457,1013],[6,631,204],[3,128,667],[3,130,669],[3,4466,1090],[4,192,19],[4,472,62],[8,422,1039],[13,62,38],[4,134,8],[14,666,55],[3,4475,458],[3,4494,459],[3,4465,457],[3,6181,615],[15,188,33],[8,648,113],[16,405,56],[14,675,59],[8,56,10],[8,5471,728],[1,50,4],[3,132,671],[10,121,54],[17,1831,342],[8,2165,981],[3,6750,637],[1,64,5],[4,574,72],[3,7201,649],[1,82,6],[2,4025,194],[1,85,7],[1,87,8],[18,680,78],[8,2262,982],[9,43,153],[5,159,69],[3,4521,1096],[3,4543,1097],[3,6788,640],[1,104,9]];window.HOLDOC_SETS=[[18,19]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

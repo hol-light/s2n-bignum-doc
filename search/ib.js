@@ -1,0 +1,1 @@
+HOLDOC.shard("ib",[["IBT_WRAP_TAC","IBT_WRAP_TAC","value","src/x86/proofs/x86.ml.html#L7099","x86/proofs/x86.ml"],["IBT_WRAP_THM","IBT_WRAP_THM","theorem","src/x86/proofs/x86.ml.html#L7025","x86/proofs/x86.ml"]]);

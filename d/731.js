@@ -1,0 +1,1 @@
+HOLDOC.defs(731,[["value","SAIL_HL_ARM_VECTOR_DUPLICATE_VALUE_TAC","","tools/sail/proofs/arm-vector-duplicate-lemmas.ml:5"],["value","SAIL_HL_ARM_VECTOR_DUPLICATE_NORM","","tools/sail/proofs/arm-vector-duplicate-lemmas.ml:23"]]);

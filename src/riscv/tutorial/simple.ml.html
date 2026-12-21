@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>riscv/tutorial/simple.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">riscv/tutorial/simple.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/riscv/tutorial/simple.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (13)</summary><ul class="outline"><li class="k-value"><a href="#L13" title="simple_mc">simple_mc</a></li>
+<li class="k-value"><a href="#L17" title="SIMPLE_EXEC">SIMPLE_EXEC</a></li>
+<li class="k-value"><a href="#L20" title="pc_wrap_mc">pc_wrap_mc</a></li>
+<li class="k-value"><a href="#L23" title="PC_WRAP_EXEC">PC_WRAP_EXEC</a></li>
+<li class="k-theorem"><a href="#L25" title="PC_WRAP_STEP_CORRECT">PC_WRAP_STEP_CORRECT</a></li>
+<li class="k-value"><a href="#L39" title="PC_WRAP_CORRECT">PC_WRAP_CORRECT</a></li>
+<li class="k-theorem"><a href="#L47" title="SIMPLE_CORRECT">SIMPLE_CORRECT</a></li>
+<li class="k-value"><a href="#L67" title="carry_mc">carry_mc</a></li>
+<li class="k-value"><a href="#L71" title="CARRY_EXEC">CARRY_EXEC</a></li>
+<li class="k-theorem"><a href="#L73" title="CARRY_CORRECT">CARRY_CORRECT</a></li>
+<li class="k-value"><a href="#L97" title="divrem_mc">divrem_mc</a></li>
+<li class="k-value"><a href="#L101" title="DIVREM_EXEC">DIVREM_EXEC</a></li>
+<li class="k-theorem"><a href="#L103" title="DIVREM_CORRECT">DIVREM_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">riscv/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="125"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Prove simple properties of straight-line RV32IM arithmetic.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"riscv/proofs/base.ml"</g></a>;;
+
+<c>(* add a2,a0,a1; sub a2,a2,a1 *)</c>
+<k>let</k> <d s=1>simple_mc</d> = <a s=2>define_word_list</a> <g>"simple_mc"</g>
+ <t>`[<a s=3>word</a> 0x33; <a s=3>word</a> 0x06; <a s=3>word</a> 0xb5; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x33; <a s=3>word</a> 0x06; <a s=3>word</a> 0xb6; <a s=3>word</a> 0x40]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=6>SIMPLE_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=1>simple_mc</a>;;
+
+<c>(* addi zero,zero,0 at the final aligned RV32 address. *)</c>
+<k>let</k> <d s=8>pc_wrap_mc</d> = <a s=2>define_word_list</a> <g>"pc_wrap_mc"</g>
+ <t>`[<a s=3>word</a> 0x13; <a s=3>word</a> 0x00; <a s=3>word</a> 0x00; <a s=3>word</a> 0x00]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=9>PC_WRAP_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=8>pc_wrap_mc</a>;;
+
+<k>let</k> <d s=10>PC_WRAP_STEP_CORRECT</d> = <a s=11>prove</a>
+ (<t>`forall <v>pc</v>.
+    <a s=12>ensures</a> <a s=13>riscv</a>
+      (\<v>s</v>. <a s=14>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) pc_wrap_mc <a s=15>/\</a>
+           <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v>)
+      (\<v>s</v>. <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 4))
+      (<a s=19>MAYCHANGE</a> [PC])`</t>,
+  <a s=20>REWRITE_TAC</a>[fst <a s=9>PC_WRAP_EXEC</a>] <a s=21>THEN</a>
+  <a s=22>GEN_TAC</a> <a s=21>THEN</a>
+  <a s=23>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=21>THEN</a>
+  <a s=24>RISCV_STEPS_TAC</a> <a s=9>PC_WRAP_EXEC</a> [1] <a s=21>THEN</a>
+  <a s=25>ENSURES_FINAL_STATE_TAC</a> <a s=21>THEN</a>
+  <a s=26>ASM_REWRITE_TAC</a>[]);;
+
+<k>let</k> <d s=27>PC_WRAP_CORRECT</d> =
+  <k>let</k> pc_wrap = <a s=11>prove</a>
+   (<t>`(<a s=3>word</a> ((2 <a s=28>EXP</a> 32 <m c=1>-</m> 4) <m c=0>+</m> 4):<a s=32>int32</a>) = <a s=3>word</a> 0`</t>,
+    <a s=33>CONV_TAC</a> (<a s=34>LAND_CONV</a> (<a s=35>RAND_CONV</a> <a s=36>NUM_REDUCE_CONV</a>)) <a s=21>THEN</a>
+    <a s=33>CONV_TAC</a> <a s=37>WORD_REDUCE_CONV</a>) <k>in</k>
+  <a s=38>CONV_RULE</a> (<a s=39>ONCE_DEPTH_CONV</a> (<a s=40>REWR_CONV</a> <a href="#L40">pc_wrap</a>))
+    (<a s=41>SPEC</a> <t>`2 <a s=28>EXP</a> 32 <m c=1>-</m> 4`</t> <a s=10>PC_WRAP_STEP_CORRECT</a>);;
+
+<k>let</k> <d s=42>SIMPLE_CORRECT</d> = <a s=11>prove</a>
+ (<t>`forall <v>pc</v> <v>a</v> <v>b</v>.
+    <a s=12>ensures</a> <a s=13>riscv</a>
+      (\<v>s</v>. <a s=14>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) simple_mc <a s=15>/\</a>
+           <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=15>/\</a>
+           <a s=16>read</a> <a s=43>A0</a> <v>s</v> = <a s=3>word</a> <v>a</v> <a s=15>/\</a>
+           <a s=16>read</a> <a s=44>A1</a> <v>s</v> = <a s=3>word</a> <v>b</v>)
+      (\<v>s</v>. <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 8) <a s=15>/\</a>
+           <a s=16>read</a> <a s=45>A2</a> <v>s</v> = <a s=3>word</a> <v>a</v>)
+      (<a s=19>MAYCHANGE</a> [PC] ,, <a s=19>MAYCHANGE</a> [<a s=45>A2</a>])`</t>,
+  <a s=20>REWRITE_TAC</a>[fst <a s=6>SIMPLE_EXEC</a>] <a s=21>THEN</a>
+  <a s=46>REPEAT</a> <a s=22>GEN_TAC</a> <a s=21>THEN</a>
+  <a s=23>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=21>THEN</a>
+  <a s=24>RISCV_STEPS_TAC</a> <a s=6>SIMPLE_EXEC</a> (1<a s=47>--</a>2) <a s=21>THEN</a>
+  <a s=25>ENSURES_FINAL_STATE_TAC</a> <a s=21>THEN</a>
+  <a s=26>ASM_REWRITE_TAC</a>[] <a s=21>THEN</a>
+  <a s=33>CONV_TAC</a> <a s=48>WORD_RULE</a>);;
+
+<c>(* add a2,a0,a1; sltu a3,a2,a0. The sum wraps around exactly when it is
+   below an addend, so SLTU recovers the carry out of the addition. *)</c>
+<k>let</k> <d s=49>carry_mc</d> = <a s=2>define_word_list</a> <g>"carry_mc"</g>
+ <t>`[<a s=3>word</a> 0x33; <a s=3>word</a> 0x06; <a s=3>word</a> 0xb5; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0xb3; <a s=3>word</a> 0x36; <a s=3>word</a> 0xa6; <a s=3>word</a> 0x00]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=50>CARRY_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=49>carry_mc</a>;;
+
+<k>let</k> <d s=51>CARRY_CORRECT</d> = <a s=11>prove</a>
+ (<t>`forall <v>pc</v> (<v>a</v>:<a s=32>int32</a>) (<v>b</v>:<a s=32>int32</a>).
+    <a s=12>ensures</a> <a s=13>riscv</a>
+      (\<v>s</v>. <a s=14>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) carry_mc <a s=15>/\</a>
+           <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=15>/\</a>
+           <a s=16>read</a> <a s=43>A0</a> <v>s</v> = <v>a</v> <a s=15>/\</a>
+           <a s=16>read</a> <a s=44>A1</a> <v>s</v> = <v>b</v>)
+      (\<v>s</v>. <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 8) <a s=15>/\</a>
+           <a s=52>val</a>(<a s=16>read</a> <a s=45>A2</a> <v>s</v>) <m c=0>+</m> 2 <a s=28>EXP</a> 32 <m c=2>*</m> <a s=52>val</a>(<a s=16>read</a> <a s=55>A3</a> <v>s</v>) = <a s=52>val</a> <v>a</v> <m c=0>+</m> <a s=52>val</a> <v>b</v>)
+      (<a s=19>MAYCHANGE</a> [PC] ,, <a s=19>MAYCHANGE</a> [<a s=45>A2</a>; <a s=55>A3</a>])`</t>,
+  <a s=20>REWRITE_TAC</a>[fst <a s=50>CARRY_EXEC</a>] <a s=21>THEN</a>
+  <a s=46>REPEAT</a> <a s=22>GEN_TAC</a> <a s=21>THEN</a>
+  <a s=23>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=21>THEN</a>
+  <a s=24>RISCV_STEPS_TAC</a> <a s=50>CARRY_EXEC</a> (1<a s=47>--</a>2) <a s=21>THEN</a>
+  <a s=25>ENSURES_FINAL_STATE_TAC</a> <a s=21>THEN</a>
+  <a s=26>ASM_REWRITE_TAC</a>[] <a s=21>THEN</a>
+  <a s=56>MAP_EVERY</a> (<a s=57>MP_TAC</a> <a s=58>o</a> <a s=59>C</a> <a s=60>ISPEC</a> <a s=61>VAL_BOUND</a>) [<t>`a:<a s=32>int32</a>`</t>; <t>`b:<a s=32>int32</a>`</t>] <a s=21>THEN</a>
+  <a s=20>REWRITE_TAC</a>[<a s=62>VAL_WORD_ADD_CASES</a>; <a s=63>DIMINDEX_32</a>] <a s=21>THEN</a>
+  <a s=46>REPEAT</a> <a s=64>COND_CASES_TAC</a> <a s=21>THEN</a> <a s=20>REWRITE_TAC</a>[<a s=65>VAL_WORD_0</a>; <a s=66>VAL_WORD_1</a>] <a s=21>THEN</a>
+  <a s=67>ASM_ARITH_TAC</a>);;
+
+<c>(* divu a2,a0,a1; remu a3,a0,a1. The quotient and remainder recombine to the
+   dividend even for a zero divisor, where DIVU gives all ones and REMU gives
+   the dividend. Each division records its operands as a timing event. *)</c>
+<k>let</k> <d s=68>divrem_mc</d> = <a s=2>define_word_list</a> <g>"divrem_mc"</g>
+ <t>`[<a s=3>word</a> 0x33; <a s=3>word</a> 0x56; <a s=3>word</a> 0xb5; <a s=3>word</a> 0x02;
+   <a s=3>word</a> 0xb3; <a s=3>word</a> 0x76; <a s=3>word</a> 0xb5; <a s=3>word</a> 0x02]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=69>DIVREM_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=68>divrem_mc</a>;;
+
+<k>let</k> <d s=70>DIVREM_CORRECT</d> = <a s=11>prove</a>
+ (<t>`forall <v>pc</v> (<v>a</v>:<a s=32>int32</a>) (<v>b</v>:<a s=32>int32</a>) <v>e</v>.
+    <a s=12>ensures</a> <a s=13>riscv</a>
+      (\<v>s</v>. <a s=14>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) divrem_mc <a s=15>/\</a>
+           <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=15>/\</a>
+           <a s=16>read</a> <a s=43>A0</a> <v>s</v> = <v>a</v> <a s=15>/\</a>
+           <a s=16>read</a> <a s=44>A1</a> <v>s</v> = <v>b</v> <a s=15>/\</a>
+           <a s=16>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=16>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 8) <a s=15>/\</a>
+           <a s=52>val</a>(<a s=16>read</a> <a s=45>A2</a> <v>s</v>) <m c=2>*</m> <a s=52>val</a> <v>b</v> <m c=0>+</m> <a s=52>val</a>(<a s=16>read</a> <a s=55>A3</a> <v>s</v>) = <a s=52>val</a> <v>a</v> <a s=15>/\</a>
+           <a s=16>read</a> events <v>s</v> =
+           CONS (EventDIV (<a s=71>word_zx</a> <v>a</v>,<a s=71>word_zx</a> <v>b</v>))
+             (CONS (EventDIV (<a s=71>word_zx</a> <v>a</v>,<a s=71>word_zx</a> <v>b</v>)) <v>e</v>))
+      (<a s=19>MAYCHANGE</a> [PC] ,, <a s=19>MAYCHANGE</a> [<a s=45>A2</a>; <a s=55>A3</a>] ,, <a s=19>MAYCHANGE</a> [events])`</t>,
+  <a s=20>REWRITE_TAC</a>[fst <a s=69>DIVREM_EXEC</a>] <a s=21>THEN</a>
+  <a s=46>REPEAT</a> <a s=22>GEN_TAC</a> <a s=21>THEN</a>
+  <a s=23>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=21>THEN</a>
+  <a s=24>RISCV_STEPS_TAC</a> <a s=69>DIVREM_EXEC</a> (1<a s=47>--</a>2) <a s=21>THEN</a>
+  <a s=25>ENSURES_FINAL_STATE_TAC</a> <a s=21>THEN</a>
+  <a s=26>ASM_REWRITE_TAC</a>[] <a s=21>THEN</a>
+  <a s=64>COND_CASES_TAC</a> <a s=21>THEN</a>
+  <a s=26>ASM_REWRITE_TAC</a>[<a s=72>VAL_WORD_UDIV</a>; <a s=73>VAL_WORD_UMOD</a>; <a s=65>VAL_WORD_0</a>; <a s=74>MULT_CLAUSES</a>;
+                  <a s=75>ADD_CLAUSES</a>; <a s=76>DIVISION_SIMP</a>]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[579,""],[541,"../../common/elf.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[573,"../proofs/decode.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[575,"../proofs/riscv.ml.html"],[535,"../../common/code_loading.ml.html"],[60,"../../../hol-light/bool.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[109,"../../../hol-light/simp.ml.html"],[105,"../../../hol-light/realax.ml.html"],[70,"../../../hol-light/equal.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[574,"../proofs/instruction.ml.html"],[88,"../../../hol-light/lib.ml.html"],[66,"../../../hol-light/class.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,13,0],[2,774,32],[3,535,956],[3,419,1036],[4,976,92],[1,17,1],[5,496,9],[1,20,2],[1,23,3],[1,25,4],[6,907,115],[7,1248,209],[8,25,55],[9,91,28],[10,98,68],[11,76,51],[12,105,570],[13,49,270],[7,631,204],[14,666,55],[6,134,8],[6,518,65],[7,1291,133],[8,313,28],[7,2327,165],[14,675,59],[1,39,5],[13,219,272],[12,122,571],[15,1764,255],[13,842,281],[3,421,1038],[6,350,46],[16,145,23],[16,139,22],[17,1478,40],[3,8260,913],[16,344,40],[16,214,31],[14,22,0],[10,249,31],[1,47,6],[18,156,172],[18,157,173],[18,158,174],[6,183,16],[19,188,33],[3,3360,488],[1,67,7],[1,71,8],[1,73,9],[3,526,955],[12,130,572],[13,146,271],[18,159,175],[6,192,19],[6,446,58],[19,28,7],[19,24,5],[10,286,35],[3,685,122],[3,2172,337],[3,55,9],[20,405,56],[3,621,107],[3,625,108],[12,2192,494],[1,97,10],[1,101,11],[1,103,12],[3,3551,1004],[3,2536,393],[3,2547,395],[13,157,23],[13,60,4],[13,1100,168]];window.HOLDOC_SETS=[[17,18],[29,30,31],[53,54]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

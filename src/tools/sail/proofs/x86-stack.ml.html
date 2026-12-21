@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-stack.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-stack.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-stack.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (21)</summary><ul class="outline"><li class="k-value"><a href="#L54" title="sail_hl_stack_standard_new_definition">sail_hl_stack_standard_new_definition</a></li>
+<li class="k-module"><a href="#L55" title="Sail_hl_x86_stack_model">Sail_hl_x86_stack_model</a></li>
+<li class="k-value"><a href="#L56" title="Sail_hl_x86_stack_model.new_definition">new_definition</a></li>
+<li class="k-value"><a href="#L60" title="new_definition">new_definition</a></li>
+<li class="k-definition"><a href="#L64" title="sail_hl_x86_next_rip">sail_hl_x86_next_rip</a></li>
+<li class="k-constant"><a href="#L65" title="sail_hl_x86_next_rip">sail_hl_x86_next_rip</a></li>
+<li class="k-theorem"><a href="#L69" title="SAIL_HL_X86_NEXT_RIP_WRITE">SAIL_HL_X86_NEXT_RIP_WRITE</a></li>
+<li class="k-theorem"><a href="#L73" title="SAIL_HL_X86_SUBWORD_64">SAIL_HL_X86_SUBWORD_64</a></li>
+<li class="k-theorem"><a href="#L80" title="SAIL_HL_X86_WRITE_BYTES64">SAIL_HL_X86_WRITE_BYTES64</a></li>
+<li class="k-value"><a href="#L89" title="SAIL_HL_X86_STACK_ORDER_WRITES_CONV">SAIL_HL_X86_STACK_ORDER_WRITES_CONV</a></li>
+<li class="k-value"><a href="#L111" title="SAIL_HL_X86_STACK_TAC">SAIL_HL_X86_STACK_TAC</a></li>
+<li class="k-theorem"><a href="#L129" title="SAIL_HL_X86_LEAVE64_EQ">SAIL_HL_X86_LEAVE64_EQ</a></li>
+<li class="k-value"><a href="#L148" title="SAIL_HL_X86_PUSH_ROOTS">SAIL_HL_X86_PUSH_ROOTS</a></li>
+<li class="k-value"><a href="#L153" title="SAIL_HL_X86_POP_ROOTS">SAIL_HL_X86_POP_ROOTS</a></li>
+<li class="k-value"><a href="#L159" title="SAIL_HL_X86_STACK_CLAIM">SAIL_HL_X86_STACK_CLAIM</a></li>
+<li class="k-value"><a href="#L164" title="SAIL_HL_X86_PUSH_POP_CLAIMS">SAIL_HL_X86_PUSH_POP_CLAIMS</a></li>
+<li class="k-theorem"><a href="#L181" title="SAIL_HL_X86_PUSH64_I32_EQ">SAIL_HL_X86_PUSH64_I32_EQ</a></li>
+<li class="k-theorem"><a href="#L188" title="SAIL_HL_X86_PUSH64_I8_EQ">SAIL_HL_X86_PUSH64_I8_EQ</a></li>
+<li class="k-theorem"><a href="#L195" title="SAIL_HL_X86_CALL64_REL32_EQ">SAIL_HL_X86_CALL64_REL32_EQ</a></li>
+<li class="k-theorem"><a href="#L204" title="SAIL_HL_X86_RET64_EQ">SAIL_HL_X86_RET64_EQ</a></li>
+<li class="k-value"><a href="#L211" title="SAIL_HL_X86_STACK_CLAIMS">SAIL_HL_X86_STACK_CLAIMS</a></li></ul></details>
+<details open><summary>Loads (7)</summary><ul><li><a href="../generated/x86-stack.ml.html">tools/sail/generated/x86-stack.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../../../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li><li><a href="without-events.ml.html">tools/sail/proofs/without-events.ml</a></li><li><a href="report.ml.html">tools/sail/proofs/report.ml</a></li><li><a href="x86-scalar-lemmas.ml.html">tools/sail/proofs/x86-scalar-lemmas.ml</a></li><li><a href="fresh-model.ml.html">tools/sail/proofs/fresh-model.ml</a></li><li class="missing">tools/sail/_build/x86-stack.ml</li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="223"></pre><pre class="src"><c>(* Stack instructions in long mode with no operand-size override:
+   LEAVE, PUSH r64, POP r64, PUSH imm32, PUSH imm8, CALL rel32 and RET.
+
+   Each statement compares a generated Sail relation with the s2n-bignum
+   function of the same instruction, on the complete state except the
+   event trace: registers, flags and memory. The generated relations keep
+   Sail's original bodies, including its push and pop helpers.
+   read_mem_data and read_mem_linear(n, a, PT_Read) are interpreted as a
+   total little-endian load and write_mem_linear as a total store. Paging,
+   permissions, faults and debug breakpoints are not compared.
+
+   Forms.
+   - LEAVE64 is compared with x86_LEAVE.
+   - PUSH64_R0..R7 and POP64_R0..R7 take the REX.B bit b:1 word. Register
+     number word_join b (word k:3 word) is compared with x86_PUSH or
+     x86_POP on the 64-bit register of that number, for either value of
+     b. POP RSP is covered: both sides write RSP first and the
+     destination second.
+   - PUSH64_I32 and PUSH64_I8 are compared with x86_PUSH of
+     rvalue(word_sx imm), as Sail sign-extends the immediate to 64 bits.
+   - CALL64_REL32 and RET64 are compared with x86_CALL and x86_RET.
+
+   Next RIP. Sail's fetch loop executes an instruction and then sets
+   RIP to the register next_rip if it holds a value, else to decode_pos,
+   the address after the instruction. s2n-bignum has already set RIP to
+   that address when an instruction runs. So the statements bind
+   decode_pos to RIP, and bind next_rip to sail_hl_x86_next_rip. This
+   component reads as None (INL one). Writing None leaves the state
+   unchanged, as the loop would fall through to decode_pos. Writing
+   Some x (INR x) sets RIP to x.
+
+   Vendor. CALL and RET carry the component reg_vendor, which Sail reads
+   only if a 0x66 prefix is present. These roots fix that prefix to
+   absent, so the statements quantify over every vendor component and
+   the proofs never use it.
+
+   Events. s2n-bignum records an EventLoad for a pop, an EventStore for a
+   push and an EventJump for CALL and RET. Sail records no events. So
+   every statement compares both relations through
+   sail_hl_without_events, which empties the event list of the final
+   states. Every other state component is still compared.
+
+   One tactic serves all forms. It unfolds the root and the s2n-bignum
+   function, evaluates the decoder on the fixed prefix fields, turns
+   Sail's bytes64 store into a bytes store, resolves reads over the
+   writes before them, and sorts independent writes into one order
+   (events, memory, registers, other). The two sides then agree. *)</c>
+<a s=0>needs</a> <a href="../../../x86/proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="without-events.ml.html"><g>"tools/sail/proofs/without-events.ml"</g></a>;;
+<a s=0>needs</a> <a href="report.ml.html"><g>"tools/sail/proofs/report.ml"</g></a>;;
+<a s=0>needs</a> <a href="x86-scalar-lemmas.ml.html"><g>"tools/sail/proofs/x86-scalar-lemmas.ml"</g></a>;;
+<a s=0>needs</a> <a href="fresh-model.ml.html"><g>"tools/sail/proofs/fresh-model.ml"</g></a>;;
+
+<k>let</k> <d s=1>sail_hl_stack_standard_new_definition</d> = <m c=0>new_definition</m>;;
+<k>module</k> <d s=5>Sail_hl_x86_stack_model</d> = <k>struct</k>
+<k>let</k> <d s=6>new_definition</d> = <a s=7>Sail_hl_fresh_model</a>.<a s=8>new_definition</a>;;
+<a s=9>loadt</a> <g>"tools/sail/_build/x86-stack.ml"</g>;;
+<k>end</k>;;
+<k>open</k> <a s=5>Sail_hl_x86_stack_model</a>;;
+<k>let</k> <d s=4>new_definition</d> = <a s=1>sail_hl_stack_standard_new_definition</a>;;
+
+<c>(* next_rip as a component: the read gives None, a write of None leaves
+   the state alone and a write of Some x sets RIP to x. *)</c>
+<k>let</k> <d s=10>sail_hl_x86_next_rip</d> = <m c=1>new_definition</m>
+ <t>`<d s=11>sail_hl_x86_next_rip</d>:(x86state,<a s=12>1</a><m c=2>+</m>64 <a s=15>word</a>)<a s=16>component</a> =
+    component((\<v>s</v>. INL <a s=17>one</a>),
+              (\<v>v</v> <v>s</v>. if <v>v</v> = INL <a s=17>one</a> then <v>s</v> else <a s=18>write</a> RIP (<a s=19>OUTR</a> <v>v</v>) <v>s</v>))`</t>;;
+
+<k>let</k> <d s=20>SAIL_HL_X86_NEXT_RIP_WRITE</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>x</v>:64 <a s=15>word</a>. <a s=22>!</a><v>s</v>. <a s=18>write</a> <a s=11>sail_hl_x86_next_rip</a> (INR <v>x</v>) <v>s</v> = <a s=18>write</a> RIP <v>x</v> <v>s</v>`</t>,
+  <a s=23>REWRITE_TAC</a>[<a s=10>sail_hl_x86_next_rip</a>; <a s=24>write</a>; <a s=25>distinctness</a> <g>"sum"</g>; <a s=26>OUTR</a>]);;
+
+<k>let</k> <d s=27>SAIL_HL_X86_SUBWORD_64</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>x</v>:64 <a s=15>word</a>. <a s=28>word_subword</a> <v>x</v> (0,64) = <v>x</v>`</t>,
+  <a s=29>GEN_TAC</a> <a s=30>THEN</a> <a s=31>MATCH_MP_TAC</a> <a s=32>WORD_SUBWORD_TRIVIAL</a> <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=33>DIMINDEX_64</a>; <a s=34>LE_REFL</a>]);;
+
+<c>(* Sail stores a 64-bit word through bytes64; s2n-bignum stores its
+   value through bytes. *)</c>
+<k>let</k> <d s=35>SAIL_HL_X86_WRITE_BYTES64</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>a</v>:<a s=36>int64</a> x s. <a s=18>write</a> (memory <a s=37>:&gt;</a> <a s=38>bytes64</a> <v>a</v>) x s =
+                 <a s=18>write</a> (memory <a s=37>:&gt;</a> bytes(<v>a</v>,8)) (<a s=39>val</a> x) s`</t>,
+  <a s=23>REWRITE_TAC</a>[<a s=40>bytes64</a>; <a s=41>WRITE_COMPONENT_COMPOSE</a>; <a s=42>asword</a>; <a s=43>through</a>; <a s=24>write</a>]);;
+
+<c>(* Sort adjacent independent writes so that events come innermost, then
+   memory, then registers, then the rest. A swap needs a kernel proof
+   that the two components are orthogonal; two registers with symbolic
+   numbers are left in place. *)</c>
+<k>let</k> <d s=44>SAIL_HL_X86_STACK_ORDER_WRITES_CONV</d> =
+  <k>let</k> register = <t>`registers <a s=37>:&gt;</a> <a s=45>element</a> (d:4 <a s=15>word</a>)`</t> <k>in</k>
+  <k>let</k> rank component =
+    <k>if</k> <a href="#L91">component</a> = <t>`events`</t> <k>then</k> 0
+    <k>else</k> <k>if</k> (<k>try</k> <a s=46>lhand</a> <a href="#L91">component</a> = <t>`memory`</t> <k>with</k> Failure _ -&gt; <k>false</k>) <k>then</k> 1
+    <k>else</k> <k>if</k> <a s=47>can</a> (<a s=48>term_match</a> [] <a href="#L90">register</a>) <a href="#L91">component</a> <k>then</k> 2
+    <k>else</k> 3 <k>in</k>
+  <k>let</k> rule = <a s=49>PART_MATCH</a> (<a s=46>lhand</a> <a s=50>o</a> <a s=51>rand</a>) <a s=52>SAIL_HL_X86_WRITE_COMMUTE</a> <k>in</k>
+  <k>fun</k> tm -&gt;
+    <k>let</k> _, args = <a s=53>strip_comb</a> <a href="#L97">tm</a> <k>in</k>
+    <k>let</k> outer, inner = <k>match</k> args <k>with</k>
+      | [c; _; body] -&gt;
+          (<k>match</k> <a s=53>strip_comb</a> <a href="#L100">body</a> <k>with</k>
+           | Const(<g>"write"</g>,_), [d; _; _] -&gt; <a href="#L100">c</a>,<a href="#L102">d</a>
+           | _ -&gt; failwith <g>"x86 write ordering"</g>)
+      | _ -&gt; failwith <g>"x86 write ordering"</g> <k>in</k>
+    <k>if</k> <a href="#L91">rank</a> <a href="#L99">outer</a> &gt;= <a href="#L91">rank</a> inner <k>then</k> failwith <g>"x86 writes already ordered"</g>;
+    <k>let</k> th = <a href="#L96">rule</a> <a href="#L97">tm</a> <k>in</k>
+    <a s=54>MP</a> <a href="#L106">th</a> (<a s=55>ORTHOGONAL_COMPONENTS_CONV</a> (<a s=46>lhand</a>(<a s=56>concl</a> <a href="#L106">th</a>)));;
+
+<c>(* [roots] unfolds the generated relation. [extras] unfolds s2n-bignum's
+   function and anything else that one form needs. *)</c>
+<k>let</k> <d s=57>SAIL_HL_X86_STACK_TAC</d> roots extras =
+  <a s=58>REPEAT</a> <a s=29>GEN_TAC</a> <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>(<a s=59>sail_hl_without_events</a> :: <a href="#L111">roots</a> @ <a href="#L111">extras</a> @
+    [<a s=20>SAIL_HL_X86_NEXT_RIP_WRITE</a>; <a s=27>SAIL_HL_X86_SUBWORD_64</a>;
+     <a s=35>SAIL_HL_X86_WRITE_BYTES64</a>; <a s=60>assign</a>; <a s=61>seq</a>;
+     <a s=62>LET_DEF</a>; <a s=63>LET_END_DEF</a>; <a s=64>RSP</a>; <a s=65>RBP</a>; <a s=66>GPR64</a>; <a s=67>FST</a>; <a s=68>SND</a>;
+     <a s=69>GSYM</a> <a s=70>WORD_IWORD</a>; <a s=71>WORD_VAL</a>; <a s=72>NUM_OF_INT_OF_NUM</a>; <a s=73>WORD_ZX_TRIVIAL</a>]) <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>DIMINDEX_CONV</a>) <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a> <a s=77>WORD_REDUCE_CONV</a> <a s=30>THEN</a> <a s=74>CONV_TAC</a> <a s=78>INT_REDUCE_CONV</a> <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=79>WORD_ADD_0</a>] <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=80>UNWIND_THM1</a>] <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=81>NUM_DIV_CONV</a>) <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=40>bytes64</a>; <a s=82>READ_COMPONENT_COMPOSE</a>; <a s=42>asword</a>; <a s=43>through</a>; <a s=83>read</a>] <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=84>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=85>TOP_DEPTH_CONV</a> <a s=44>SAIL_HL_X86_STACK_ORDER_WRITES_CONV</a>) <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=86>COMPONENT_WRITE_OVER_WRITE_CONV</a>) <a s=30>THEN</a>
+  (<a s=87>REFL_TAC</a> <a s=88>ORELSE</a> <a s=89>PRINT_GOAL_TAC</a>);;
+
+<k>let</k> <d s=90>SAIL_HL_X86_LEAVE64_EQ</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>s</v> <v>t</v>:x86state.
+     <a s=91>sail_hl_without_events</a> events <a s=92>sail_hl_X86_5fLEAVE64</a> <v>s</v> <v>t</v> &lt;=&gt;
+     <a s=91>sail_hl_without_events</a> events <a s=93>x86_LEAVE</a> <v>s</v> <v>t</v>`</t>,
+  <a s=58>REPEAT</a> <a s=29>GEN_TAC</a> <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=59>sail_hl_without_events</a>; <m c=3>sail_hl_X86_5fLEAVE64</m>; <a s=96>x86_LEAVE</a>; <a s=60>assign</a>; <a s=61>seq</a>;
+              <a s=62>LET_DEF</a>; <a s=63>LET_END_DEF</a>; <a s=64>RSP</a>; <a s=65>RBP</a>; <a s=66>GPR64</a>; <a s=67>FST</a>; <a s=68>SND</a>;
+              <a s=69>GSYM</a> <a s=70>WORD_IWORD</a>; <a s=71>WORD_VAL</a>; <a s=72>NUM_OF_INT_OF_NUM</a>;
+              <a s=73>WORD_ZX_TRIVIAL</a>] <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>DIMINDEX_CONV</a>) <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a> <a s=77>WORD_REDUCE_CONV</a> <a s=30>THEN</a> <a s=74>CONV_TAC</a> <a s=78>INT_REDUCE_CONV</a> <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=79>WORD_ADD_0</a>] <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=84>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=80>UNWIND_THM1</a>; <a s=40>bytes64</a>; <a s=82>READ_COMPONENT_COMPOSE</a>] <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=85>TOP_DEPTH_CONV</a> <a s=97>SAIL_HL_X86_EVENTS_INWARD_CONV</a>) <a s=30>THEN</a>
+  <a s=74>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=86>COMPONENT_WRITE_OVER_WRITE_CONV</a>) <a s=30>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=42>asword</a>; <a s=43>through</a>; <a s=83>read</a>] <a s=30>THEN</a>
+  (<a s=87>REFL_TAC</a> <a s=88>ORELSE</a> <a s=89>PRINT_GOAL_TAC</a>));;
+
+<k>let</k> <d s=98>SAIL_HL_X86_PUSH_ROOTS</d> =
+  [<m c=4>sail_hl_X86_5fPUSH64_5fR0</m>; <m c=5>sail_hl_X86_5fPUSH64_5fR1</m>;
+   <m c=6>sail_hl_X86_5fPUSH64_5fR2</m>; <m c=7>sail_hl_X86_5fPUSH64_5fR3</m>;
+   <m c=8>sail_hl_X86_5fPUSH64_5fR4</m>; <m c=9>sail_hl_X86_5fPUSH64_5fR5</m>;
+   <m c=10>sail_hl_X86_5fPUSH64_5fR6</m>; <m c=11>sail_hl_X86_5fPUSH64_5fR7</m>];;
+<k>let</k> <d s=115>SAIL_HL_X86_POP_ROOTS</d> =
+  [<m c=12>sail_hl_X86_5fPOP64_5fR0</m>; <m c=13>sail_hl_X86_5fPOP64_5fR1</m>;
+   <m c=14>sail_hl_X86_5fPOP64_5fR2</m>; <m c=15>sail_hl_X86_5fPOP64_5fR3</m>;
+   <m c=16>sail_hl_X86_5fPOP64_5fR4</m>; <m c=17>sail_hl_X86_5fPOP64_5fR5</m>;
+   <m c=18>sail_hl_X86_5fPOP64_5fR6</m>; <m c=19>sail_hl_X86_5fPOP64_5fR7</m>];;
+
+<k>let</k> <d s=132>SAIL_HL_X86_STACK_CLAIM</d> name statement roots extras =
+  <a href="#L159">name</a>,<a s=21>prove</a>(<a s=133>parse_term</a> <a href="#L159">statement</a>, <a s=57>SAIL_HL_X86_STACK_TAC</a> <a href="#L159">roots</a> <a href="#L159">extras</a>);;
+
+<c>(* PUSH r64 and POP r64 take REX.B as b. The register number is
+   word_join b (word k). *)</c>
+<k>let</k> <d s=134>SAIL_HL_X86_PUSH_POP_CLAIMS</d> =
+  List.concat_map (<k>fun</k> (operation,roots,definition) -&gt;
+    <a s=135>map</a> (<k>fun</k> k -&gt;
+      <a s=132>SAIL_HL_X86_STACK_CLAIM</a>
+        (Printf.sprintf <g>"SAIL_HL_X86_%s64_R%d_EQ"</g> <a href="#L165">operation</a> <a href="#L166">k</a>)
+        (Printf.sprintf
+          <g>"!b:1 word. !s t:x86state. \
+           sail_hl_without_events events (sail_hl_X86_5f%s64_5fR%d b) s t &lt;=&gt; \
+           sail_hl_without_events events \
+             (x86_%s (registers :&gt; element \
+                       (word_join b (word %d:3 word):4 word))) s t"</g>
+          <a href="#L165">operation</a> <a href="#L166">k</a> <a href="#L165">operation</a> <a href="#L166">k</a>)
+        [List.nth <a href="#L165">roots</a> <a href="#L166">k</a>] [<a href="#L165">definition</a>])
+      (0<a s=136>--</a>7))
+    [<g>"PUSH"</g>,<a s=98>SAIL_HL_X86_PUSH_ROOTS</a>,<a s=137>x86_PUSH</a>;
+     <g>"POP"</g>,<a s=115>SAIL_HL_X86_POP_ROOTS</a>,<a s=138>x86_POP</a>];;
+
+<k>let</k> <d s=139>SAIL_HL_X86_PUSH64_I32_EQ</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>imm</v>:32 <a s=15>word</a>. <a s=22>!</a><v>s</v> <v>t</v>:x86state.
+     <a s=91>sail_hl_without_events</a> events (<a s=140>sail_hl_X86_5fPUSH64_5fI32</a> <v>imm</v>) <v>s</v> <v>t</v> &lt;=&gt;
+     <a s=91>sail_hl_without_events</a> events
+       (<a s=141>x86_PUSH</a> (<a s=142>rvalue</a> (<a s=143>word_sx</a> <v>imm</v>:64 <a s=15>word</a>))) <v>s</v> <v>t</v>`</t>,
+  <a s=57>SAIL_HL_X86_STACK_TAC</a> [<m c=20>sail_hl_X86_5fPUSH64_5fI32</m>] [<a s=137>x86_PUSH</a>; <a s=146>rvalue</a>]);;
+
+<k>let</k> <d s=147>SAIL_HL_X86_PUSH64_I8_EQ</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>imm</v>:8 <a s=15>word</a>. <a s=22>!</a><v>s</v> <v>t</v>:x86state.
+     <a s=91>sail_hl_without_events</a> events (<a s=148>sail_hl_X86_5fPUSH64_5fI8</a> <v>imm</v>) <v>s</v> <v>t</v> &lt;=&gt;
+     <a s=91>sail_hl_without_events</a> events
+       (<a s=141>x86_PUSH</a> (<a s=142>rvalue</a> (<a s=143>word_sx</a> <v>imm</v>:64 <a s=15>word</a>))) <v>s</v> <v>t</v>`</t>,
+  <a s=57>SAIL_HL_X86_STACK_TAC</a> [<m c=21>sail_hl_X86_5fPUSH64_5fI8</m>] [<a s=137>x86_PUSH</a>; <a s=146>rvalue</a>]);;
+
+<k>let</k> <d s=151>SAIL_HL_X86_CALL64_REL32_EQ</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>vendor</v> <v>off</v> <v>s</v> <v>t</v>.
+     <a s=91>sail_hl_without_events</a> events
+       (<a s=152>sail_hl_X86_5fCALL64_5fREL32</a> RIP <a s=11>sail_hl_x86_next_rip</a> <v>vendor</v> <v>off</v>)
+       <v>s</v> <v>t</v> &lt;=&gt;
+     <a s=91>sail_hl_without_events</a> events
+       (<a s=153>x86_CALL</a> (<a s=154>word_add</a> (<a s=155>read</a> RIP <v>s</v>) (<a s=143>word_sx</a> <v>off</v>))) <v>s</v> <v>t</v>`</t>,
+  <a s=57>SAIL_HL_X86_STACK_TAC</a> [<m c=22>sail_hl_X86_5fCALL64_5fREL32</m>] [<a s=158>x86_CALL</a>; <a s=137>x86_PUSH</a>]);;
+
+<k>let</k> <d s=159>SAIL_HL_X86_RET64_EQ</d> = <a s=21>prove</a>
+ (<t>`<a s=22>!</a><v>vendor</v> <v>s</v> <v>t</v>.
+     <a s=91>sail_hl_without_events</a> events
+       (<a s=160>sail_hl_X86_5fRET64</a> <a s=11>sail_hl_x86_next_rip</a> <v>vendor</v>) <v>s</v> <v>t</v> &lt;=&gt;
+     <a s=91>sail_hl_without_events</a> events <a s=161>x86_RET</a> <v>s</v> <v>t</v>`</t>,
+  <a s=57>SAIL_HL_X86_STACK_TAC</a> [<m c=23>sail_hl_X86_5fRET64</m>] [<a s=164>x86_RET</a>]);;
+
+<k>let</k> <d s=165>SAIL_HL_X86_STACK_CLAIMS</d> =
+  [<g>"SAIL_HL_X86_LEAVE64_EQ"</g>,<a s=90>SAIL_HL_X86_LEAVE64_EQ</a>] @
+  <a s=134>SAIL_HL_X86_PUSH_POP_CLAIMS</a> @
+  [<g>"SAIL_HL_X86_PUSH64_I32_EQ"</g>,<a s=139>SAIL_HL_X86_PUSH64_I32_EQ</a>;
+   <g>"SAIL_HL_X86_PUSH64_I8_EQ"</g>,<a s=147>SAIL_HL_X86_PUSH64_I8_EQ</a>;
+   <g>"SAIL_HL_X86_CALL64_REL32_EQ"</g>,<a s=151>SAIL_HL_X86_CALL64_REL32_EQ</a>;
+   <g>"SAIL_HL_X86_RET64_EQ"</g>,<a s=159>SAIL_HL_X86_RET64_EQ</a>];;
+<k>if</k> <a s=166>length</a> <a s=165>SAIL_HL_X86_STACK_CLAIMS</a> &lt;&gt; 21 ||
+   <a s=166>length</a>(<a s=167>setify</a>(<a s=135>map</a> fst <a s=165>SAIL_HL_X86_STACK_CLAIMS</a>)) &lt;&gt; 21 <k>then</k>
+  failwith <g>"wrong stack claim inventory"</g>;;
+List.iter <a s=168>sail_hl_report</a> <a s=165>SAIL_HL_X86_STACK_CLAIMS</a>;;
+<a s=169>check_axioms</a> ();;
+print_endline <g>"SAIL_HOL_LIGHT_X86_STACK_PROOFS_OK"</g>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[801,""],[69,"../../../../hol-light/drule.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[765,"fresh-model.ml.html"],[115,"../../../../hol-light/trivia.ml.html"],[85,"../../../../hol-light/int.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[31,"../../../../hol-light/Library/components.ml.html"],[83,"../../../../hol-light/ind_types.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[536,"../../../common/components.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[772,"x86-arithmetic-lemmas.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[769,"without-events.ml.html"],[564,"../../../common/relational.ml.html"],[1192,"../../../x86/proofs/x86.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[114,"../../../../hol-light/theorems.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[680,"../generated/x86-stack.ml.html"],[795,"x86-scalar-lemmas.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[766,"report.ml.html"],[78,"../../../../hol-light/hol_lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,54,1],[2,575,19],[3,150,27],[1,60,3],[1,55,0],[1,56,2],[4,13,0],[4,14,1],[0,113,11],[1,64,4],[1,65,20],[5,55,20],[6,105,570],[7,49,270],[8,397,1034],[9,61,64],[5,58,19],[9,79,52],[10,862,87],[1,69,5],[11,907,115],[12,244,70],[13,666,55],[9,85,20],[10,1413,56],[10,861,39],[1,73,6],[8,3900,1010],[11,518,65],[11,134,8],[11,582,73],[8,4023,556],[8,56,10],[7,334,57],[1,80,7],[8,422,1039],[9,121,54],[14,1831,342],[8,526,955],[14,1830,192],[9,133,29],[14,338,42],[14,325,39],[1,89,8],[14,398,314],[15,22,0],[16,93,19],[2,165,10],[2,447,15],[16,28,7],[17,410,41],[18,53,3],[19,106,12],[12,163,19],[14,2920,279],[17,492,52],[1,111,9],[11,183,16],[20,9,0],[21,105,13],[21,26,0],[3,17,0],[3,20,1],[22,132,23],[22,133,24],[22,2874,426],[3,87,18],[3,91,19],[15,373,43],[8,972,170],[8,571,99],[6,2080,479],[8,3578,502],[11,350,46],[15,215,32],[23,388,66],[8,8260,913],[6,1828,452],[8,4630,600],[24,204,30],[25,1370,32],[9,129,28],[9,81,19],[14,3498,300],[15,217,34],[14,3533,301],[11,366,47],[11,167,11],[11,843,108],[1,129,10],[20,10,1],[26,253,73],[22,1444,945],[26,252,19],[26,1462,40],[22,1443,307],[27,20,0],[1,148,11],[26,949,30],[26,1517,51],[26,1010,31],[26,1522,52],[26,1071,32],[26,1527,53],[26,1132,33],[26,1532,54],[26,1193,34],[26,1537,55],[26,1254,35],[26,1542,56],[26,1315,36],[26,1547,57],[26,1376,37],[26,1552,58],[1,153,12],[26,314,20],[26,1467,41],[26,378,21],[26,1472,42],[26,442,22],[26,1477,43],[26,506,23],[26,1482,44],[26,570,24],[26,1487,45],[26,634,25],[26,1492,46],[26,698,26],[26,1497,47],[26,762,27],[26,1502,48],[1,159,13],[28,564,24],[1,164,14],[16,48,12],[16,188,33],[22,1466,309],[22,1427,306],[1,181,15],[26,830,82],[22,1467,947],[14,284,310],[8,3684,1005],[26,829,28],[26,1507,49],[14,283,32],[1,188,16],[26,893,83],[26,892,29],[26,1512,50],[1,195,17],[26,192,72],[22,1536,955],[8,2165,981],[9,76,51],[26,191,18],[26,1457,39],[22,1535,317],[1,204,18],[26,1435,92],[22,1545,956],[26,1434,38],[26,1557,59],[22,1544,318],[1,211,19],[16,210,37],[16,367,64],[29,466,25],[30,111,2]];window.HOLDOC_SETS=[[2,3,4],[2,3,4,6],[13,14],[94,95],[99,100],[101,102],[103,104],[105,106],[107,108],[109,110],[111,112],[113,114],[116,117],[118,119],[120,121],[122,123],[124,125],[126,127],[128,129],[130,131],[144,145],[149,150],[156,157],[162,163]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

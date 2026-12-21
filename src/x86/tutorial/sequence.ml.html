@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/tutorial/sequence.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/tutorial/sequence.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/tutorial/sequence.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-constant"><a href="#L42" title="sequence_mc">sequence_mc</a></li>
+<li class="k-definition"><a href="#L42" title="sequence_mc">sequence_mc</a></li>
+<li class="k-value"><a href="#L49" title="EXEC">EXEC</a></li>
+<li class="k-theorem"><a href="#L51" title="sequence_SPEC">sequence_SPEC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="104"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Prove a property of a simple program by splitting into two sequential
+  chunks with an intermediate assertion.
+******************************************************************************)</c>
+
+<c>(* Please copy this file to the root directory of s2n-bignum, then
+   follow the instructions. *)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(* Given a program
+  0:   48 01 c3                add    %rax,%rbx
+  3:   48 01 c1                add    %rax,%rcx
+  6:   48 c7 c2 02 00 00 00    mov    $0x2,%rdx
+  d:   48 0f af da             imul   %rdx,%rbx
+
+  Let's prove that rbx in the final state is (rax(input) + rbx(input)) * 2.
+  As done in "simple.ml", this can be done using symbolic execution. However,
+  in this file, we will try a slightly different approach:
+  (1) The program will be split into two smaller programs:
+
+  First prog:
+  0:   48 01 c3                add    %rax,%rbx
+  3:   48 01 c1                add    %rax,%rcx
+
+  Second prog:
+  6:   48 c7 c2 02 00 00 00    mov    $0x2,%rdx
+  d:   48 0f af da             imul   %rdx,%rbx
+
+  (2) Each program will have its 'ensures' predicate specifying the pre and
+      postcondition. The postcondition of the first program will be equivalent to
+      the second one.
+  (3) By proving the two 'ensures' predicate, the specification of whole
+      program can be proven.
+*)</c>
+
+<k>let</k> <d s=1>sequence_mc</d> = <m c=0>new_definition</m> <t>`<d s=4>sequence_mc</d> = [
+    <a s=5>word</a> 0x48; <a s=5>word</a> 0x01; <a s=5>word</a> 0xc3;
+    <a s=5>word</a> 0x48; <a s=5>word</a> 0x01; <a s=5>word</a> 0xc1;
+    <a s=5>word</a> 0x48; <a s=5>word</a> 0xc7; <a s=5>word</a> 0xc2; <a s=5>word</a> 0x02; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00;
+    <a s=5>word</a> 0x48; <a s=5>word</a> 0x0f; <a s=5>word</a> 0xaf; <a s=5>word</a> 0xda
+  ]:((8)<a s=6>word</a>)<a s=7>list</a>`</t>;;
+
+<k>let</k> <d s=8>EXEC</d> = <a s=9>X86_MK_EXEC_RULE</a> <a s=1>sequence_mc</a>;;
+
+<k>let</k> <d s=10>sequence_SPEC</d> = <a s=11>prove</a>(
+  <t>`forall <v>pc</v> <v>a</v> <v>b</v>.
+  <a s=12>ensures</a> <a s=13>x86</a>
+    // Precondition
+    (\<v>s</v>. <a s=14>bytes_loaded</a> <v>s</v> (<a s=5>word</a> <v>pc</v>) <a s=4>sequence_mc</a> <a s=15>/\</a>
+         <a s=16>read</a> RIP <v>s</v> = <a s=5>word</a> <v>pc</v> <a s=15>/\</a>
+         <a s=16>read</a> <a s=17>RAX</a> <v>s</v> = <a s=5>word</a> <v>a</v> <a s=15>/\</a>
+         <a s=16>read</a> <a s=18>RBX</a> <v>s</v> = <a s=5>word</a> <v>b</v> <a s=15>/\</a>
+         <a s=16>read</a> <a s=19>RCX</a> <v>s</v> = <a s=5>word</a> c)
+    // Postcondition
+    (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <a s=5>word</a> (<v>pc</v><m c=1>+</m>0x11) <a s=15>/\</a>
+         <a s=16>read</a> <a s=18>RBX</a> <v>s</v> = <a s=5>word</a> ((<v>a</v> <m c=1>+</m> <v>b</v>) <m c=2>*</m> 2))
+    // Registers (and memory locations) that may change after execution
+    (<a s=24>MAYCHANGE</a> [RIP;<a s=18>RBX</a>;<a s=19>RCX</a>;<a s=25>RDX</a>] ,, <a s=24>MAYCHANGE</a> <a s=26>SOME_FLAGS</a> ,, <a s=24>MAYCHANGE</a> [events])`</t>,
+  <c>(* ENSURES_FINAL_STATE_TAC does not understand SOME_FLAGS in MAYCHANGE. Let's
+     unfold this in advance. *)</c>
+  <a s=27>REWRITE_TAC</a> [<a s=28>SOME_FLAGS</a>] <a s=29>THEN</a>
+  <c>(* Strips the outermost universal quantifier from the conclusion of a goal *)</c>
+  <a s=30>REPEAT</a> <a s=31>STRIP_TAC</a> <a s=29>THEN</a>
+
+  <c>(* Use ENSURES_SEQUENCE_TAC to split the program into two chunks:
+     [pc, pc+6) and [pc+6, pc+12). The second argument of the tactic
+     `\s. read RBX s = word (a + b)` is a lambda function stating the
+     intermediate state at pc+6.
+     The result of this tactic will be a conjunction of two ensures,
+     the left clause of which is a spec of the first chunk and the
+     right clause is the right one. *)</c>
+  <a s=32>ENSURES_SEQUENCE_TAC</a>
+    <t>`pc <m c=1>+</m> 6`</t>
+    <t>`\<v>s</v>. <a s=16>read</a> <a s=18>RBX</a> <v>s</v> = <a s=5>word</a> (a <m c=1>+</m> b)`</t> <a s=29>THEN</a>
+
+  <c>(* Split the conjunction and create two subgoals. *)</c>
+  <a s=33>CONJ_TAC</a> <a s=34>THENL</a> [
+    <c>(* The first subgoal. *)</c>
+    <c>(* Now we can use the symbolic execution tactics introduced in "simple.ml". *)</c>
+    <c>(* Start symbolic execution with state 's0' *)</c>
+    <a s=35>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=29>THEN</a>
+    <c>(* Symbolically run two instructions *)</c>
+    <a s=36>X86_STEPS_TAC</a> <a s=8>EXEC</a> (1<a s=37>--</a>2) <a s=29>THEN</a>
+    <c>(* Try to prove the postcondition and frame as much as possible *)</c>
+    <a s=38>ENSURES_FINAL_STATE_TAC</a> <a s=29>THEN</a>
+    <c>(* Use ASM_REWRITE_TAC[] to rewrite the goal using equalities in assumptions. *)</c>
+    <a s=39>ASM_REWRITE_TAC</a>[] <a s=29>THEN</a>
+    <c>(* Prove: `word_add (word b) (word a) = word (a + b)` *)</c>
+    <a s=40>CONV_TAC</a> <a s=41>WORD_RULE</a>;
+
+    <c>(* The second subgoal *)</c>
+    <a s=35>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=29>THEN</a>
+    <a s=36>X86_STEPS_TAC</a> <a s=8>EXEC</a> (1<a s=37>--</a>2) <a s=29>THEN</a>
+    <a s=38>ENSURES_FINAL_STATE_TAC</a> <a s=29>THEN</a>
+    <a s=39>ASM_REWRITE_TAC</a>[] <a s=29>THEN</a>
+    <c>(* Prove: `word (0 + val (word (a + b)) * 2) = word ((a + b) * 2)` *)</c>
+    <a s=40>CONV_TAC</a> <a s=41>WORD_RULE</a>;
+  ]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1203,""],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[1192,"../proofs/x86.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[60,"../../../hol-light/bool.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,42,0],[2,575,19],[3,150,27],[1,42,3],[4,535,956],[4,397,1034],[5,976,92],[1,49,1],[6,3137,451],[1,51,2],[7,907,115],[8,1248,209],[6,4456,1089],[9,21,27],[10,98,68],[11,76,51],[6,128,667],[6,131,670],[6,129,668],[12,105,570],[13,49,270],[12,130,572],[13,146,271],[8,631,204],[6,130,669],[6,4466,1090],[14,666,55],[6,4465,457],[7,134,8],[7,183,16],[7,688,89],[8,1494,147],[7,538,67],[7,134,9],[8,1291,133],[6,6142,607],[15,188,33],[8,2327,165],[14,675,59],[7,350,46],[4,3360,488]];window.HOLDOC_SETS=[[2,3],[20,21],[22,23]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/bignum_cmul_p256.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/bignum_cmul_p256.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/bignum_cmul_p256.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (7)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="bignum_cmul_p256_mc">bignum_cmul_p256_mc</a></li>
+<li class="k-value"><a href="#L61" title="BIGNUM_CMUL_P256_EXEC">BIGNUM_CMUL_P256_EXEC</a></li>
+<li class="k-constant"><a href="#L67" title="p_256">p_256</a></li>
+<li class="k-definition"><a href="#L67" title="p_256">p_256</a></li>
+<li class="k-theorem"><a href="#L69" title="p256redlemma">p256redlemma</a></li>
+<li class="k-theorem"><a href="#L77" title="BIGNUM_CMUL_P256_CORRECT">BIGNUM_CMUL_P256_CORRECT</a></li>
+<li class="k-theorem"><a href="#L219" title="BIGNUM_CMUL_P256_SUBROUTINE_CORRECT">BIGNUM_CMUL_P256_SUBROUTINE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="base.ml.html">arm/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="233"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Multiplication modulo p_256 of a single word and a bignum &lt; p_256.        *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "arm/p256/bignum_cmul_p256.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>bignum_cmul_p256_mc</d> = <a s=2>define_assert_from_elf</a> <g>"bignum_cmul_p256_mc"</g> <g>"arm/p256/bignum_cmul_p256.o"</g>
+[
+  0xa9402849;       <c>(* arm_LDP X9 X10 X2 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa941304b;       <c>(* arm_LDP X11 X12 X2 (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x9b097c23;       <c>(* arm_MUL X3 X1 X9 *)</c>
+  0x9b0a7c24;       <c>(* arm_MUL X4 X1 X10 *)</c>
+  0x9b0b7c25;       <c>(* arm_MUL X5 X1 X11 *)</c>
+  0x9b0c7c26;       <c>(* arm_MUL X6 X1 X12 *)</c>
+  0x9bc97c29;       <c>(* arm_UMULH X9 X1 X9 *)</c>
+  0x9bca7c2a;       <c>(* arm_UMULH X10 X1 X10 *)</c>
+  0x9bcb7c2b;       <c>(* arm_UMULH X11 X1 X11 *)</c>
+  0x9bcc7c27;       <c>(* arm_UMULH X7 X1 X12 *)</c>
+  0xab090084;       <c>(* arm_ADDS X4 X4 X9 *)</c>
+  0xba0a00a5;       <c>(* arm_ADCS X5 X5 X10 *)</c>
+  0xba0b00c6;       <c>(* arm_ADCS X6 X6 X11 *)</c>
+  0xba1f00e7;       <c>(* arm_ADCS X7 X7 XZR *)</c>
+  0xeb1f03ff;       <c>(* arm_CMP XZR XZR *)</c>
+  0x93c680ec;       <c>(* arm_EXTR X12 X7 X6 (rvalue (word 32)) *)</c>
+  0xba0c00df;       <c>(* arm_ADCS XZR X6 X12 *)</c>
+  0xd360fcec;       <c>(* arm_LSR X12 X7 (rvalue (word 32)) *)</c>
+  0xba0c00ec;       <c>(* arm_ADCS X12 X7 X12 *)</c>
+  0xd3607d8a;       <c>(* arm_LSL X10 X12 (rvalue (word 32)) *)</c>
+  0xd360fd8b;       <c>(* arm_LSR X11 X12 (rvalue (word 32)) *)</c>
+  0xab0a00c6;       <c>(* arm_ADDS X6 X6 X10 *)</c>
+  0x9a0b00e7;       <c>(* arm_ADC X7 X7 X11 *)</c>
+  0xeb0c03e9;       <c>(* arm_NEGS X9 X12 *)</c>
+  0xfa1f014a;       <c>(* arm_SBCS X10 X10 XZR *)</c>
+  0xda1f016b;       <c>(* arm_SBC X11 X11 XZR *)</c>
+  0xeb090063;       <c>(* arm_SUBS X3 X3 X9 *)</c>
+  0xfa0a0084;       <c>(* arm_SBCS X4 X4 X10 *)</c>
+  0xfa0b00a5;       <c>(* arm_SBCS X5 X5 X11 *)</c>
+  0xfa0c00c6;       <c>(* arm_SBCS X6 X6 X12 *)</c>
+  0xfa0c00e8;       <c>(* arm_SBCS X8 X7 X12 *)</c>
+  0xab080063;       <c>(* arm_ADDS X3 X3 X8 *)</c>
+  0xb2407fe7;       <c>(* arm_MOV X7 (rvalue (word 4294967295)) *)</c>
+  0x8a0800e7;       <c>(* arm_AND X7 X7 X8 *)</c>
+  0xba070084;       <c>(* arm_ADCS X4 X4 X7 *)</c>
+  0xba1f00a5;       <c>(* arm_ADCS X5 X5 XZR *)</c>
+  0xb26083e7;       <c>(* arm_MOV X7 (rvalue (word 18446744069414584321)) *)</c>
+  0x8a0800e7;       <c>(* arm_AND X7 X7 X8 *)</c>
+  0x9a0700c6;       <c>(* arm_ADC X6 X6 X7 *)</c>
+  0xa9001003;       <c>(* arm_STP X3 X4 X0 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa9011805;       <c>(* arm_STP X5 X6 X0 (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xd65f03c0        <c>(* arm_RET X30 *)</c>
+];;
+
+<k>let</k> <d s=3>BIGNUM_CMUL_P256_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=1>bignum_cmul_p256_mc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Proof.                                                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=5>p_256</d> = <m c=0>new_definition</m> <t>`<d s=8>p_256</d> = 115792089210356248762697446949407573530086143415290314195533631308867097853951`</t>;;
+
+<k>let</k> <d s=9>p256redlemma</d> = <a s=10>prove</a>
+ (<t>`<a s=11>!</a><v>n</v>. <v>n</v> <m c=1>&lt;=</m> (2 <a s=14>EXP</a> 64 <m c=2>-</m> 1) <m c=3>*</m> (<a s=8>p_256</a> <m c=2>-</m> 1)
+       <a s=20>==&gt;</a> let q = (<v>n</v> DIV 2 <a s=14>EXP</a> 192 <m c=4>+</m> <v>n</v> DIV 2 <a s=14>EXP</a> 224 <m c=4>+</m> 1) DIV 2 <a s=14>EXP</a> 64 in
+           q <m c=5>&lt;</m> 2 <a s=14>EXP</a> 64 <a s=26>/\</a>
+           q <m c=3>*</m> <a s=8>p_256</a> <m c=1>&lt;=</m> <v>n</v> <m c=4>+</m> <a s=8>p_256</a> <a s=26>/\</a>
+           <v>n</v> <m c=5>&lt;</m> q <m c=3>*</m> <a s=8>p_256</a> <m c=4>+</m> <a s=8>p_256</a>`</t>,
+  <a s=27>CONV_TAC</a>(<a s=28>TOP_DEPTH_CONV</a> <a s=29>let_CONV</a>) <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=5>p_256</a>] <a s=30>THEN</a> <a s=32>ARITH_TAC</a>);;
+
+<k>let</k> <d s=33>BIGNUM_CMUL_P256_CORRECT</d> = <a s=34>time</a> <a s=10>prove</a>
+ (<t>`<a s=11>!</a><v>z</v> <v>c</v> <v>x</v> <v>a</v> <v>pc</v>.
+        <a s=35>nonoverlapping</a> (<a s=36>word</a> <v>pc</v>,0xa8) (<v>z</v>,8 <m c=3>*</m> 4)
+        <a s=20>==&gt;</a> <a s=37>ensures</a> <a s=38>arm</a>
+             (\<v>s</v>. <a s=39>aligned_bytes_loaded</a> <v>s</v> (<a s=36>word</a> <v>pc</v>) bignum_cmul_p256_mc <a s=26>/\</a>
+                  <a s=40>read</a> PC <v>s</v> = <a s=36>word</a> <v>pc</v> <a s=26>/\</a>
+                  <a s=41>C_ARGUMENTS</a> [<v>z</v>; <v>c</v>; <v>x</v>] <v>s</v> <a s=26>/\</a>
+                  <a s=42>bignum_from_memory</a> (<v>x</v>,4) <v>s</v> = <v>a</v>)
+             (\<v>s</v>. <a s=40>read</a> PC <v>s</v> = <a s=36>word</a> (<v>pc</v> <m c=4>+</m> 0xa4) <a s=26>/\</a>
+                  (<v>a</v> <m c=5>&lt;</m> <a s=8>p_256</a>
+                   <a s=20>==&gt;</a> <a s=42>bignum_from_memory</a> (<v>z</v>,4) <v>s</v> = (<a s=43>val</a> <v>c</v> <m c=3>*</m> <v>a</v>) MOD <a s=8>p_256</a>))
+          (<a s=44>MAYCHANGE</a> [PC; <a s=45>X3</a>; <a s=46>X4</a>; <a s=47>X5</a>; <a s=48>X6</a>; <a s=49>X7</a>; <a s=50>X8</a>; <a s=51>X9</a>; <a s=52>X10</a>; <a s=53>X11</a>; <a s=54>X12</a>] ,,
+           <a s=44>MAYCHANGE</a> <a s=55>SOME_FLAGS</a> ,, <a s=44>MAYCHANGE</a> [events] ,,
+           <a s=44>MAYCHANGE</a> [memory <a s=56>:&gt;</a> <a s=57>bignum</a>(<v>z</v>,4)])`</t>,
+  <a s=58>MAP_EVERY</a> <a s=59>X_GEN_TAC</a>
+   [<t>`z:<a s=60>int64</a>`</t>; <t>`c:<a s=60>int64</a>`</t>; <t>`x:<a s=60>int64</a>`</t>; <t>`a:<a s=61>num</a>`</t>; <t>`pc:<a s=61>num</a>`</t>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=62>C_ARGUMENTS</a>; <a s=63>C_RETURN</a>; <a s=64>SOME_FLAGS</a>; <a s=65>NONOVERLAPPING_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=66>DISCH_THEN</a>(<a s=67>REPEAT_TCL</a> <a s=68>CONJUNCTS_THEN</a> <a s=69>ASSUME_TAC</a>) <a s=30>THEN</a>
+
+  <c>(*** Globalize the a &lt; p_256 assumption for simplicity's sake ***)</c>
+
+  <a s=70>ASM_CASES_TAC</a> <t>`a <m c=5>&lt;</m> <a s=8>p_256</a>`</t> <a s=71>THENL</a>
+   [<a s=72>ASM_REWRITE_TAC</a>[]; <a s=73>ARM_SIM_TAC</a> <a s=3>BIGNUM_CMUL_P256_EXEC</a> (1<a s=74>--</a>41)] <a s=30>THEN</a>
+  <a s=75>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+  <a s=76>BIGNUM_DIGITIZE_TAC</a> <g>"x_"</g> <t>`<a s=42>bignum_from_memory</a> (x,4) s0`</t> <a s=30>THEN</a>
+
+  <c>(*** Intermediate result from initial multiply ***)</c>
+
+  <a s=77>ARM_ACCSTEPS_TAC</a> <a s=3>BIGNUM_CMUL_P256_EXEC</a> (1<a s=74>--</a>14) (1<a s=74>--</a>14) <a s=30>THEN</a>
+  <a s=78>SUBGOAL_THEN</a>
+   <t>`<a s=79>bignum_of_wordlist</a> [mullo_s3; sum_s11; sum_s12; sum_s13; sum_s14] =
+    <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a`</t>
+  <a s=69>ASSUME_TAC</a> <a s=71>THENL</a>
+   [<a s=80>EXPAND_TAC</a> <g>"a"</g> <a s=30>THEN</a>
+    <a s=72>ASM_REWRITE_TAC</a>[<a s=81>bignum_of_wordlist</a>; <a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=84>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=85>MP_TAC</a> <a s=86>o</a> <a s=87>end_itlist</a> <a s=88>CONJ</a> <a s=86>o</a> <a s=89>DECARRY_RULE</a>) <a s=30>THEN</a>
+    <a s=66>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L113">th</a>]) <a s=30>THEN</a> <m c=6>REAL_ARITH_TAC</m>;
+    <a s=92>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=36>word</a>(a):<a s=60>int64</a> = c`</t>] <a s=30>THEN</a>
+    <a s=84>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=93>K</a> <a s=94>ALL_TAC</a>)] <a s=30>THEN</a>
+
+  <c>(*** The quotient approximation logic ***)</c>
+
+  <a s=85>MP_TAC</a>(<a s=95>SPEC</a> <t>`<a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a`</t> <a s=9>p256redlemma</a>) <a s=30>THEN</a> <a s=96>ANTS_TAC</a> <a s=71>THENL</a>
+   [<a s=97>MATCH_MP_TAC</a> <a s=98>LE_MULT2</a> <a s=30>THEN</a>
+    <a s=85>MP_TAC</a>(<a s=99>ISPEC</a> <t>`c:<a s=60>int64</a>`</t> <a s=100>VAL_BOUND</a>) <a s=30>THEN</a> <a s=101>UNDISCH_TAC</a> <t>`a <m c=5>&lt;</m> <a s=8>p_256</a>`</t> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=102>DIMINDEX_64</a>] <a s=30>THEN</a> <a s=32>ARITH_TAC</a>;
+    <a s=27>CONV_TAC</a>(<a s=28>TOP_DEPTH_CONV</a> <a s=29>let_CONV</a>)] <a s=30>THEN</a>
+  <a s=103>ABBREV_TAC</a>
+   <t>`q = ((<a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a) DIV 2 <a s=14>EXP</a> 192 <m c=4>+</m>
+         (<a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a) DIV 2 <a s=14>EXP</a> 224 <m c=4>+</m> 1) DIV 2 <a s=14>EXP</a> 64`</t> <a s=30>THEN</a>
+  <a s=104>STRIP_TAC</a> <a s=30>THEN</a>
+
+  <a s=77>ARM_ACCSTEPS_TAC</a> <a s=3>BIGNUM_CMUL_P256_EXEC</a> [17;19] (15<a s=74>--</a>19) <a s=30>THEN</a>
+  <a s=78>SUBGOAL_THEN</a> <t>`q = <a s=43>val</a>(sum_s19:<a s=60>int64</a>)`</t> <a s=105>SUBST_ALL_TAC</a> <a s=71>THENL</a>
+   [<a s=97>MATCH_MP_TAC</a>(<a s=106>MESON</a>[<a s=107>MOD_LT</a>]
+     <t>`q <m c=5>&lt;</m> 2 <a s=14>EXP</a> 64 <a s=26>/\</a> q MOD 2 <a s=14>EXP</a> 64 = a <a s=20>==&gt;</a> q = a`</t>) <a s=30>THEN</a>
+    <a s=72>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=80>EXPAND_TAC</a> <g>"q"</g> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=108>DIV_MOD</a>] <a s=30>THEN</a> <a s=97>MATCH_MP_TAC</a> <a s=109>DIV_UNIQ</a> <a s=30>THEN</a>
+    <a s=110>EXISTS_TAC</a> <t>`<a s=43>val</a>(sum_s17:<a s=60>int64</a>)`</t> <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=111>VAL_BOUND_64</a>] <a s=30>THEN</a>
+    <a s=97>MATCH_MP_TAC</a> <a s=112>MOD_UNIQ</a> <a s=30>THEN</a> <a s=110>EXISTS_TAC</a> <t>`<a s=113>bitval</a> carry_s19`</t> <a s=30>THEN</a>
+    <a s=72>ASM_REWRITE_TAC</a>[<a s=81>bignum_of_wordlist</a>; <a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=114>CONJ_TAC</a> <a s=71>THENL</a> [<a s=94>ALL_TAC</a>; <a s=115>BOUNDER_TAC</a>[]] <a s=30>THEN</a>
+    <a s=84>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=85>MP_TAC</a> <a s=86>o</a> <a s=87>end_itlist</a> <a s=88>CONJ</a>) <a s=30>THEN</a>
+    <a s=72>ASM_REWRITE_TAC</a>[<a s=102>DIMINDEX_64</a>] <a s=30>THEN</a>
+    <a s=27>CONV_TAC</a>(<a s=116>ONCE_DEPTH_CONV</a> <a s=117>NUM_MOD_CONV</a>) <a s=30>THEN</a>
+    <a s=118>SIMP_TAC</a>[<a s=119>VAL_WORD_SUBWORD_JOIN_64</a>; <a s=120>ARITH_LE</a>; <a s=121>ARITH_LT</a>; <a s=122>VAL_WORD_USHR</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a> <a s=123>SUBST1_TAC</a>(<a s=124>SYM</a>(<a s=125>ASSUME</a>
+     <t>`<a s=79>bignum_of_wordlist</a> [mullo_s3; sum_s11; sum_s12; sum_s13; sum_s14] =
+      <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a`</t>)) <a s=30>THEN</a>
+    <a s=27>CONV_TAC</a>(<a s=116>ONCE_DEPTH_CONV</a> <a s=126>BIGNUM_OF_WORDLIST_DIV_CONV</a>) <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=81>bignum_of_wordlist</a>] <a s=30>THEN</a> <a s=32>ARITH_TAC</a>;
+    <a s=92>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=40>read</a>(<a s=127>rvalue</a> y) d = c`</t>] <a s=30>THEN</a>
+    <a s=84>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=93>K</a> <a s=94>ALL_TAC</a>)] <a s=30>THEN</a>
+
+  <c>(*** Pre-reduction subtraction ****)</c>
+
+  <a s=77>ARM_ACCSTEPS_TAC</a> <a s=3>BIGNUM_CMUL_P256_EXEC</a> (21<a s=74>--</a>31) (20<a s=74>--</a>31) <a s=30>THEN</a>
+  <a s=78>SUBGOAL_THEN</a>
+   <t>`2 <a s=14>EXP</a> 320 <m c=3>*</m> <a s=113>bitval</a> carry_s23 <m c=4>+</m>
+    <a s=79>bignum_of_wordlist</a> [sum_s27; sum_s28; sum_s29; sum_s30; sum_s31] <m c=4>+</m>
+    <a s=43>val</a>(sum_s19:<a s=60>int64</a>) <m c=3>*</m> <a s=8>p_256</a> =
+    2 <a s=14>EXP</a> 320 <m c=3>*</m> <a s=113>bitval</a> carry_s31 <m c=4>+</m>
+    <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a`</t>
+  <a s=69>ASSUME_TAC</a> <a s=71>THENL</a>
+   [<a s=123>SUBST1_TAC</a>(<a s=124>SYM</a>(<a s=125>ASSUME</a>
+     <t>`<a s=79>bignum_of_wordlist</a> [mullo_s3; sum_s11; sum_s12; sum_s13; sum_s14] =
+      <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a`</t>)) <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=81>bignum_of_wordlist</a>; <a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>; <a s=5>p_256</a>] <a s=30>THEN</a>
+    <a s=84>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=85>MP_TAC</a> <a s=86>o</a> <a s=87>end_itlist</a> <a s=88>CONJ</a> <a s=86>o</a> <a s=89>DECARRY_RULE</a>) <a s=30>THEN</a>
+    <a s=66>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L166">th</a>]) <a s=30>THEN</a> <m c=6>REAL_ARITH_TAC</m>;
+    <a s=94>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <a s=78>SUBGOAL_THEN</a>
+   <t>`sum_s31:<a s=60>int64</a> = <a s=128>word_neg</a>(<a s=36>word</a>(<a s=113>bitval</a>(<a s=43>val</a> c <m c=3>*</m> a <m c=5>&lt;</m> <a s=43>val</a> sum_s19 <m c=3>*</m> <a s=8>p_256</a>))) <a s=26>/\</a>
+    (carry_s31 <a s=26>/\</a> <a s=129>~</a>carry_s23 &lt;=&gt; <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a <m c=5>&lt;</m> <a s=43>val</a>(sum_s19:<a s=60>int64</a>) <m c=3>*</m> <a s=8>p_256</a>)`</t>
+  (<a s=68>CONJUNCTS_THEN</a> <a s=105>SUBST_ALL_TAC</a>) <a s=71>THENL</a>
+   [<a s=97>MATCH_MP_TAC</a> <a s=130>FLAG_AND_MASK_FROM_CARRY_LT</a> <a s=30>THEN</a> <a s=110>EXISTS_TAC</a> <t>`256`</t> <a s=30>THEN</a>
+    <a s=131>GEN_REWRITE_TAC</a> <a s=132>I</a> [<a s=133>CONJ_ASSOC</a>] <a s=30>THEN</a> <a s=114>CONJ_TAC</a> <a s=71>THENL</a>
+     [<a s=58>MAP_EVERY</a> <a s=101>UNDISCH_TAC</a>
+       [<t>`<a s=43>val</a>(sum_s19:<a s=60>int64</a>) <m c=3>*</m> <a s=8>p_256</a> <m c=1>&lt;=</m> <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a <m c=4>+</m> <a s=8>p_256</a>`</t>;
+        <t>`<a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a <m c=5>&lt;</m> <a s=43>val</a>(sum_s19:<a s=60>int64</a>) <m c=3>*</m> <a s=8>p_256</a> <m c=4>+</m> <a s=8>p_256</a>`</t>] <a s=30>THEN</a>
+      <a s=31>REWRITE_TAC</a>[<a s=5>p_256</a>; <a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a> <m c=6>REAL_ARITH_TAC</m>;
+      <a s=134>FIRST_ASSUM</a>(<k>fun</k> th -&gt; <a s=123>SUBST1_TAC</a>(<a s=135>MATCH_MP</a>
+        (<a s=106>MESON</a>[<a s=136>REAL_OF_NUM_ADD</a>; <m c=7>REAL_ARITH</m> <t>`a:<a s=140>real</a> = b <m c=4>+</m> x <a s=20>==&gt;</a> x = a <m c=2>-</m> b`</t>]
+       <t>`a = b <m c=4>+</m> x <a s=20>==&gt;</a> <m c=8>&amp;</m>x:<a s=140>real</a> = <m c=8>&amp;</m>a <m c=2>-</m> <m c=8>&amp;</m>b`</t>) <a href="#L179">th</a>) <a s=30>THEN</a> <a s=85>MP_TAC</a> <a href="#L179">th</a>) <a s=30>THEN</a>
+      <a s=31>REWRITE_TAC</a>[<a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>; <a s=81>bignum_of_wordlist</a>] <a s=30>THEN</a>
+      <a s=58>MAP_EVERY</a> <a s=70>ASM_CASES_TAC</a> [<t>`carry_s23:<a s=143>bool</a>`</t>; <t>`carry_s31:<a s=143>bool</a>`</t>] <a s=30>THEN</a>
+      <a s=72>ASM_REWRITE_TAC</a>[<a s=144>BITVAL_CLAUSES</a>] <a s=30>THEN</a>
+      <a s=145>TRY</a>(<a s=66>DISCH_THEN</a>(<a s=93>K</a> <a s=94>ALL_TAC</a>) <a s=30>THEN</a> <a s=115>BOUNDER_TAC</a>[]) <a s=30>THEN</a>
+      <a s=97>MATCH_MP_TAC</a>(<m c=9>TAUT</m> <t>`<a s=129>~</a>p <a s=20>==&gt;</a> p <a s=20>==&gt;</a> q`</t>) <a s=30>THEN</a>
+      <a s=80>EXPAND_TAC</a> <g>"a"</g> <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>; <a s=5>p_256</a>] <a s=30>THEN</a>
+      <a s=97>MATCH_MP_TAC</a>(<m c=7>REAL_ARITH</m> <t>`y <m c=2>-</m> x:<a s=140>real</a> <m c=5>&lt;</m> e <a s=20>==&gt;</a> <a s=129>~</a>(e <m c=3>*</m> <m c=8>&amp;</m>1 <m c=4>+</m> x = y)`</t>) <a s=30>THEN</a>
+      <a s=115>BOUNDER_TAC</a>[]];
+    <a s=84>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=93>K</a> <a s=94>ALL_TAC</a>)] <a s=30>THEN</a>
+
+  <c>(*** Final correction ***)</c>
+
+  <a s=77>ARM_ACCSTEPS_TAC</a> <a s=3>BIGNUM_CMUL_P256_EXEC</a> [32;35;36;39] (32<a s=74>--</a>41) <a s=30>THEN</a>
+  <a s=148>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a> <a s=72>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=149>LAND_CONV</a> <a s=150>BIGNUM_EXPAND_CONV</a>) <a s=30>THEN</a> <a s=72>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a> <a s=151>SYM_CONV</a> <a s=30>THEN</a> <a s=97>MATCH_MP_TAC</a> <a s=152>MOD_UNIQ_BALANCED_REAL</a> <a s=30>THEN</a>
+  <a s=58>MAP_EVERY</a> <a s=110>EXISTS_TAC</a> [<t>`<a s=43>val</a>(sum_s19:<a s=60>int64</a>)`</t>; <t>`256`</t>] <a s=30>THEN</a>
+  <a s=72>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=103>ABBREV_TAC</a> <t>`b &lt;=&gt; <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a <m c=5>&lt;</m> <a s=43>val</a>(sum_s19:<a s=60>int64</a>) <m c=3>*</m> <a s=8>p_256</a>`</t> <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=5>p_256</a>] <a s=30>THEN</a> <a s=114>CONJ_TAC</a> <a s=71>THENL</a> [<a s=32>ARITH_TAC</a>; <a s=94>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=81>bignum_of_wordlist</a>; <a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=114>CONJ_TAC</a> <a s=71>THENL</a> [<a s=115>BOUNDER_TAC</a>[]; <a s=94>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=101>UNDISCH_TAC</a>
+   <t>`2 <a s=14>EXP</a> 320 <m c=3>*</m> <a s=113>bitval</a> carry_s23 <m c=4>+</m>
+    <a s=79>bignum_of_wordlist</a> [sum_s27; sum_s28; sum_s29; sum_s30;
+                        <a s=128>word_neg</a> (<a s=36>word</a> (<a s=113>bitval</a> b))] <m c=4>+</m>
+    <a s=43>val</a>(sum_s19:<a s=60>int64</a>) <m c=3>*</m> <a s=8>p_256</a> =
+    2 <a s=14>EXP</a> 320 <m c=3>*</m> <a s=113>bitval</a> carry_s31 <m c=4>+</m>
+    <a s=43>val</a>(c:<a s=60>int64</a>) <m c=3>*</m> a`</t> <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=82>GSYM</a> <a s=83>REAL_OF_NUM_CLAUSES</a>; <a s=5>p_256</a>; <a s=81>bignum_of_wordlist</a>] <a s=30>THEN</a>
+  <a s=66>DISCH_THEN</a>(<a s=123>SUBST1_TAC</a> <a s=86>o</a> <a s=135>MATCH_MP</a>
+   (<m c=7>REAL_ARITH</m> <t>`a:<a s=140>real</a> = b <m c=4>+</m> x <a s=20>==&gt;</a> x = a <m c=2>-</m> b`</t>)) <a s=30>THEN</a>
+  <a s=84>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=85>MP_TAC</a> <a s=86>o</a> <a s=87>end_itlist</a> <a s=88>CONJ</a> <a s=86>o</a> <a s=153>DESUM_RULE</a>) <a s=30>THEN</a>
+  <a s=154>BOOL_CASES_TAC</a> <t>`b:<a s=143>bool</a>`</t> <a s=30>THEN</a>
+  <a s=72>ASM_REWRITE_TAC</a>[<a s=144>BITVAL_CLAUSES</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=155>WORD_REDUCE_CONV</a> <a s=30>THEN</a>
+  <a s=66>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L217">th</a>]) <a s=30>THEN</a> <a s=156>REAL_INTEGER_TAC</a>);;
+
+<k>let</k> <d s=157>BIGNUM_CMUL_P256_SUBROUTINE_CORRECT</d> = <a s=34>time</a> <a s=10>prove</a>
+ (<t>`<a s=11>!</a><v>z</v> <v>c</v> <v>x</v> <v>a</v> <v>pc</v> <v>returnaddress</v>.
+        <a s=35>nonoverlapping</a> (<a s=36>word</a> <v>pc</v>,0xa8) (<v>z</v>,8 <m c=3>*</m> 4)
+        <a s=20>==&gt;</a> <a s=37>ensures</a> <a s=38>arm</a>
+             (\<v>s</v>. <a s=39>aligned_bytes_loaded</a> <v>s</v> (<a s=36>word</a> <v>pc</v>) bignum_cmul_p256_mc <a s=26>/\</a>
+                  <a s=40>read</a> PC <v>s</v> = <a s=36>word</a> <v>pc</v> <a s=26>/\</a>
+                  <a s=40>read</a> <a s=158>X30</a> <v>s</v> = <v>returnaddress</v> <a s=26>/\</a>
+                  <a s=41>C_ARGUMENTS</a> [<v>z</v>; <v>c</v>; <v>x</v>] <v>s</v> <a s=26>/\</a>
+                  <a s=42>bignum_from_memory</a> (<v>x</v>,4) <v>s</v> = <v>a</v>)
+             (\<v>s</v>. <a s=40>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=26>/\</a>
+                  (<v>a</v> <m c=5>&lt;</m> <a s=8>p_256</a>
+                   <a s=20>==&gt;</a> <a s=42>bignum_from_memory</a> (<v>z</v>,4) <v>s</v> = (<a s=43>val</a> <v>c</v> <m c=3>*</m> <v>a</v>) MOD <a s=8>p_256</a>))
+          (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+           <a s=44>MAYCHANGE</a> [memory <a s=56>:&gt;</a> <a s=57>bignum</a>(<v>z</v>,4)])`</t>,
+  <a s=159>ARM_ADD_RETURN_NOSTACK_TAC</a> <a s=3>BIGNUM_CMUL_P256_EXEC</a> <a s=33>BIGNUM_CMUL_P256_CORRECT</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[154,""],[370,"decode.ml.html"],[128,"arm.ml.html"],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[105,"../../../hol-light/realax.ml.html"],[70,"../../../hol-light/equal.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[559,"../../common/overlap.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"instruction.ml.html"],[534,"../../common/bignum.ml.html"],[97,"../../../hol-light/nums.ml.html"],[66,"../../../hol-light/class.ml.html"],[103,"../../../hol-light/real.ml.html"],[554,"../../common/interval.ml.html"],[63,"../../../hol-light/calc_rat.ml.html"],[557,"../../common/misc.ml.html"],[93,"../../../hol-light/meson.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[536,"../../common/components.ml.html"],[114,"../../../hol-light/theorems.ml.html"],[104,"../../../hol-light/realarith.ml.html"],[34,"../../../hol-light/Library/floor.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,2162,75],[1,61,1],[3,79,6],[1,67,2],[4,575,19],[5,150,27],[1,67,6],[1,69,3],[6,907,115],[7,244,70],[8,75,564],[9,274,273],[9,219,272],[8,122,571],[10,1764,255],[9,842,281],[8,130,572],[9,146,271],[7,159,69],[8,105,570],[9,49,270],[8,78,565],[10,1767,256],[9,278,274],[7,98,68],[6,350,46],[11,217,34],[5,486,57],[6,134,8],[12,666,55],[8,2190,493],[1,77,4],[13,464,85],[14,680,78],[15,535,956],[16,1248,209],[3,138,84],[17,91,28],[18,76,51],[19,593,749],[20,392,103],[15,526,955],[16,631,204],[19,98,587],[19,99,588],[19,100,589],[19,101,590],[19,102,591],[19,103,592],[19,104,593],[19,105,594],[19,106,595],[19,107,596],[19,580,748],[18,121,54],[20,726,105],[6,192,19],[6,472,62],[15,422,1039],[21,62,38],[19,592,196],[19,624,197],[19,579,195],[14,899,75],[6,639,79],[6,218,25],[6,629,76],[6,249,32],[22,165,18],[6,134,9],[12,675,59],[3,577,49],[13,188,33],[16,1291,133],[20,896,86],[3,553,45],[6,705,92],[20,229,102],[12,766,80],[20,228,34],[11,373,43],[23,54,8],[24,764,11],[6,446,58],[13,28,7],[13,128,25],[7,103,12],[24,702,7],[25,566,41],[23,101,13],[26,1342,121],[13,22,4],[6,177,14],[7,249,31],[6,762,100],[6,582,73],[9,575,95],[7,286,35],[15,685,122],[6,458,60],[15,56,10],[12,748,79],[6,688,89],[6,407,54],[27,987,72],[9,1175,180],[9,1583,236],[9,1155,175],[6,474,64],[26,344,32],[9,1150,174],[15,216,951],[6,538,67],[24,569,5],[11,214,31],[28,1370,33],[12,732,73],[26,562,54],[28,115,11],[28,143,12],[15,2748,427],[6,404,53],[11,66,7],[29,541,57],[20,340,49],[30,284,310],[15,2345,983],[7,429,74],[26,1059,100],[12,662,53],[13,20,3],[31,59,8],[6,273,38],[4,501,17],[10,1726,223],[25,557,40],[32,536,31],[32,690,33],[10,1694,266],[8,87,568],[10,397,242],[29,114,75],[15,218,30],[6,180,15],[22,171,19],[22,371,52],[16,2327,165],[11,145,23],[20,785,82],[11,333,39],[26,512,51],[24,709,8],[22,163,17],[15,8260,913],[33,907,105],[1,219,5],[19,125,614],[3,946,67]];window.HOLDOC_SETS=[[6,7],[12,13],[15,16,17],[18,19],[21,22],[23,24,25],[90,91],[137,138,139],[141,142],[146,147]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

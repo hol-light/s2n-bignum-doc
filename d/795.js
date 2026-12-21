@@ -1,0 +1,1 @@
+HOLDOC.defs(795,[["value","SAIL_HL_X86_EVENTS_INWARD_CONV","","tools/sail/proofs/x86-scalar-lemmas.ml:20"],["value","SAIL_HL_X86_SCALAR_NORMALIZE","","tools/sail/proofs/x86-scalar-lemmas.ml:36"],["value","SAIL_HL_X86_SCALAR_TAC_WITH","","tools/sail/proofs/x86-scalar-lemmas.ml:69"],["value","SAIL_HL_X86_SCALAR_TAC","","tools/sail/proofs/x86-scalar-lemmas.ml:75"]]);

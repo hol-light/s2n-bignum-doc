@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/tests/typed_ast_selection.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/tests/typed_ast_selection.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/tests/typed_ast_selection.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (3)</summary><ul class="outline"><li class="k-value"><a href="#L14" title="error">error</a></li>
+<li class="k-value"><a href="#L16" title="selection_sanity">selection_sanity</a></li>
+<li class="k-value"><a href="#L76" title="sanity">sanity</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="85"></pre><pre class="src"><c>(* Check that the exporter's dependency selection keeps exactly what a root
+   needs. Callgraph selection from a root must keep the functions, type
+   abbreviations and let bindings it uses and drop unrelated ones; a cut
+   helper keeps its signature but loses its body. The program is a small
+   syntax tree built here, not an architecture model. *)</c>
+<k>open</k> Libsail
+<k>open</k> Ast
+<k>open</k> Ast_defs
+<k>open</k> Ast_util
+<k>open</k> Ast_compare
+
+<k>module</k> Exporter = Sail_plugin_hol_light
+
+<k>let</k> <d s=0>error</d> message = raise (Reporting.err_general Parse_ast.Unknown <a href="#L14">message</a>)
+
+<k>let</k> <d s=1>selection_sanity</d> () =
+  <k>let</k> alias name = mk_def (DEF_type (TD_aux (
+    TD_abbrev (mk_id <a href="#L17">name</a>, [], mk_typ_arg (A_typ bool_typ)),
+    (Parse_ast.Unknown, empty_uannot)))) () <k>in</k>
+  <k>let</k> binding name = mk_def (DEF_let (
+    mk_pat (P_id (mk_id <a href="#L20">name</a>)), mk_lit_exp L_false)) () <k>in</k>
+  <k>let</k> function_def name typ body = [
+    mk_val_spec (VS_val_spec (
+      mk_typschm [] (function_typ [<a href="#L22">typ</a>] <a href="#L22">typ</a>), mk_id <a href="#L22">name</a>, None));
+    mk_fundef [mk_funcl (mk_id <a href="#L22">name</a>)
+      (mk_pat (P_typ (<a href="#L22">typ</a>, mk_pat (P_id (mk_id <g>"argument"</g>))))) <a href="#L22">body</a>]] <k>in</k>
+  <k>let</k> alias_type = mk_id_typ (mk_id <g>"MUTATION_ALIAS"</g>) <k>in</k>
+  <k>let</k> call_helper () = mk_exp (E_app (
+    mk_id <g>"MUTATION_HELPER"</g>, [mk_exp (E_id (mk_id <g>"argument"</g>))])) <k>in</k>
+  <k>let</k> definitions =
+    [<a href="#L17">alias</a> <g>"MUTATION_ALIAS"</g>; <a href="#L17">alias</a> <g>"MUTATION_UNUSED_ALIAS"</g>;
+     <a href="#L20">binding</a> <g>"MUTATION_USED_LET"</g>; <a href="#L20">binding</a> <g>"MUTATION_UNUSED_LET"</g>] @
+    <a href="#L22">function_def</a> <g>"MUTATION_HELPER"</g> <a href="#L27">alias_type</a>
+      (mk_exp (E_id (mk_id <g>"argument"</g>))) @
+    <a href="#L22">function_def</a> <g>"MUTATION_UNUSED_FUNCTION"</g> bool_typ (mk_lit_exp L_false) @
+    <a href="#L22">function_def</a> <g>"MUTATION_ROOT"</g> <a href="#L27">alias_type</a> (mk_exp (E_if (
+      mk_exp (E_id (mk_id <g>"MUTATION_USED_LET"</g>)), <a href="#L28">call_helper</a> (),
+      <a href="#L28">call_helper</a> ()))) <k>in</k>
+  <k>let</k> definitions, _ =
+    Type_check.check_defs Type_check.initial_env <a href="#L30">definitions</a> <k>in</k>
+  <k>let</k> original_ast = {defs = <a href="#L39">definitions</a>; comments = []} <k>in</k>
+  <k>let</k> ast = Callgraph.filter_ast_ids
+    (IdSet.singleton (mk_id <g>"MUTATION_ROOT"</g>)) IdSet.empty
+    <a href="#L41">original_ast</a> <k>in</k>
+  <k>let</k> retained = List.fold_left (<k>fun</k> nodes definition -&gt;
+    Callgraph.NodeSet.union <a href="#L45">nodes</a> (Callgraph.nodes_of_def <a href="#L45">definition</a>))
+    Callgraph.NodeSet.empty ast.defs <k>in</k>
+  List.iter (<k>fun</k> node -&gt;
+    <k>if</k> not (Callgraph.NodeSet.mem <a href="#L48">node</a> <a href="#L45">retained</a>) <k>then</k>
+      <a s=0>error</a> (<g>"selection dropped dependency "</g> ^
+        string_of_id (Callgraph.node_id <a href="#L48">node</a>))) [
+    Callgraph.Function (mk_id <g>"MUTATION_ROOT"</g>);
+    Callgraph.Function (mk_id <g>"MUTATION_HELPER"</g>);
+    Callgraph.Type (mk_id <g>"MUTATION_ALIAS"</g>);
+    Callgraph.Letbind (mk_id <g>"MUTATION_USED_LET"</g>)];
+  List.iter (<k>fun</k> node -&gt;
+    <k>if</k> Callgraph.NodeSet.mem <a href="#L56">node</a> <a href="#L45">retained</a> <k>then</k>
+      <a s=0>error</a> (<g>"selection retained unrelated definition "</g> ^
+        string_of_id (Callgraph.node_id <a href="#L56">node</a>))) [
+    Callgraph.Function (mk_id <g>"MUTATION_UNUSED_FUNCTION"</g>);
+    Callgraph.Type (mk_id <g>"MUTATION_UNUSED_ALIAS"</g>);
+    Callgraph.Letbind (mk_id <g>"MUTATION_UNUSED_LET"</g>)];
+  <k>let</k> cut = Callgraph.filter_ast_ids
+    (IdSet.singleton (mk_id <g>"MUTATION_ROOT"</g>))
+    (IdSet.singleton (mk_id <g>"MUTATION_HELPER"</g>)) <a href="#L41">original_ast</a> <k>in</k>
+  <k>if</k> List.exists (<k>fun</k> definition -&gt;
+      Exporter.root_of_def <a href="#L66">definition</a> = Some <g>"MUTATION_HELPER"</g>) cut.defs <k>then</k>
+    <a s=0>error</a> <g>"selection retained a cut helper body"</g>;
+  <k>if</k> not (List.exists (<k>function</k>
+      | DEF_aux (DEF_val (VS_aux (VS_val_spec (_, name, _), _)), _) -&gt;
+          string_of_id <a href="#L70">name</a> = <g>"MUTATION_HELPER"</g>
+      | _ -&gt; <k>false</k>) cut.defs) <k>then</k>
+    <a s=0>error</a> <g>"selection discarded the original cut helper signature"</g>;
+  print_endline <g>"TYPED_AST_SELECTION_SANITY_PASS"</g>
+
+<k>let</k> <d s=2>sanity</d> () =
+  <a s=1>selection_sanity</a> ();
+  exit 0
+
+<k>let</k> _ = Target.register ~<a s=3>name</a>:<g>"hol_light_selection"</g>
+  ~supports_abstract_types:<k>true</k> ~supports_runtime_config:<k>true</k>
+  ~options:[
+    (Flag.create ~prefix:[<g>"hol_light_selection"</g>] <g>"sanity"</g>,
+     Arg.Unit <a s=2>sanity</a>, <g>"check dependency selection on a small AST"</g>)
+  ] ~rewrites:[] (<k>fun</k> _ _ -&gt; <a s=0>error</a> <g>"use --hol-light-selection-sanity"</g>)
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[805,""],[74,"../../../../hol-light/help.ml.html"]];window.HOLDOC_SYMBOLS=[[0,14,0],[0,16,1],[0,76,2],[1,102,5]];window.HOLDOC_SETS=[];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

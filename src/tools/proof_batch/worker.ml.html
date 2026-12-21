@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/proof_batch/worker.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">tools/proof_batch/worker.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/proof_batch/worker.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (7)</summary><ul class="outline"><li class="k-value"><a href="#L7" title="flush_output">flush_output</a></li>
+<li class="k-value"><a href="#L13" title="run_plugin">run_plugin</a></li>
+<li class="k-value"><a href="#L23" title="run_child">run_child</a></li>
+<li class="k-value"><a href="#L33" title="describe_status">describe_status</a></li>
+<li class="k-value"><a href="#L38" title="waitpid">waitpid</a></li>
+<li class="k-value"><a href="#L44" title="status_channel">status_channel</a></li>
+<li class="k-value"><a href="#L52" title="run_pool">run_pool</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="99"></pre><pre class="src"><c>(* Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+   SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0 *)</c>
+
+<c>(* Hol_lib and Proof_base are linked before this module and have finished
+   their initialization when we get here. No proof plugin runs in the parent. *)</c>
+
+<k>let</k> <d s=0>flush_output</d> () =
+  Format.pp_print_flush Format.std_formatter ();
+  Format.pp_print_flush Format.err_formatter ();
+  flush stdout;
+  flush stderr
+
+<k>let</k> <d s=1>run_plugin</d> plugin =
+  <k>try</k>
+    Dynlink.loadfile_private <a href="#L13">plugin</a>;
+    <a s=0>flush_output</a> ();
+    print_endline <g>"Proof batch plugin returned"</g>;
+    0
+  <k>with</k> exn -&gt;
+    Printf.eprintf <g>"Exception: %s\n%!"</g> (Printexc.to_string <a href="#L19">exn</a>);
+    1
+
+<k>let</k> <d s=2>run_child</d> artifact log =
+  <k>let</k> fd = Unix.openfile <a href="#L23">log</a> [Unix.O_WRONLY; Unix.O_CREAT; Unix.O_EXCL] 0o600 <k>in</k>
+  Unix.dup2 <a href="#L24">fd</a> Unix.stdout;
+  Unix.dup2 <a href="#L24">fd</a> Unix.stderr;
+  Unix.close <a href="#L24">fd</a>;
+  <k>if</k> Filename.check_suffix <a href="#L23">artifact</a> <g>".native"</g> <k>then</k>
+    Unix.execv <a href="#L23">artifact</a> [|artifact|]
+  <k>else</k>
+    exit (<a s=1>run_plugin</a> <a href="#L23">artifact</a>)
+
+<k>let</k> <d s=3>describe_status</d> = <k>function</k>
+  | Unix.WEXITED n -&gt; Printf.sprintf <g>"exit %d"</g> <a href="#L34">n</a>
+  | Unix.WSIGNALED n -&gt; Printf.sprintf <g>"signal %d"</g> <a href="#L35">n</a>
+  | Unix.WSTOPPED n -&gt; Printf.sprintf <g>"stopped %d"</g> <a href="#L36">n</a>
+
+<k>let</k> <k>rec</k> <d s=4>waitpid</d> pid =
+  <k>try</k> Unix.waitpid [] <a href="#L38">pid</a> <k>with</k> Unix.Unix_error (Unix.EINTR, _, _) -&gt; <a s=4>waitpid</a> <a href="#L38">pid</a>
+
+<c>(* runner.py reads "ready\t&lt;seconds&gt;\t-" once the base is initialized, then
+   one "&lt;status&gt;\t&lt;seconds&gt;\t&lt;log&gt;" line per finished child, from
+   PROOF_BATCH_STATUS (a /dev/fd path), to report progress live. *)</c>
+<k>let</k> <d s=5>status_channel</d> =
+  <k>match</k> Sys.getenv_opt <g>"PROOF_BATCH_STATUS"</g> <k>with</k>
+  | None -&gt; <a href="#L46">None</a>
+  | Some path -&gt;
+      <k>let</k> channel = open_out_gen [Open_wronly] 0 <a href="#L47">path</a> <k>in</k>
+      Unix.set_close_on_exec (Unix.descr_of_out_channel <a href="#L48">channel</a>);
+      <a href="#L47">Some</a> <a href="#L48">channel</a>
+
+<k>let</k> <d s=6>run_pool</d> jobs tasks =
+  <k>let</k> active = Hashtbl.create <a href="#L52">jobs</a> <k>in</k>
+  <k>let</k> ok = ref <k>true</k> <k>in</k>
+  <k>let</k> reap () =
+    <k>let</k> pid, status = <a s=4>waitpid</a> (-1) <k>in</k>
+    <k>let</k> artifact, log, start = Hashtbl.find <a href="#L53">active</a> <a href="#L56">pid</a> <k>in</k>
+    Hashtbl.remove <a href="#L53">active</a> <a href="#L56">pid</a>;
+    <k>if</k> status = Unix.WEXITED 0 <k>then</k>
+      <c>(* Only the parent certifies a clean OS exit. The caller separately
+         checks the shared log, proof log and plugin-return trailer. *)</c>
+      Sys.rename log (log ^ <g>".exited"</g>)
+    <k>else</k> <k>begin</k>
+      Printf.eprintf <g>"%s: %s (log %s)\n%!"</g> <a href="#L57">artifact</a> (<a s=3>describe_status</a> status) log;
+      <a href="#L54">ok</a> := <k>false</k>
+    <k>end</k>;
+    Option.iter (<k>fun</k> channel -&gt;
+      Printf.fprintf <a href="#L67">channel</a> <g>"%s\t%.3f\t%s\n%!"</g>
+        (<k>if</k> status = Unix.WEXITED 0 <k>then</k> <g>"ok"</g> <k>else</k> <a s=3>describe_status</a> status)
+        (Unix.gettimeofday () -. start) log) <a s=5>status_channel</a>
+  <k>in</k>
+  <c>(* No signal handling here (Hol_lib enables Sys.catch_break, so SIGINT
+     raises Sys.Break). runner.py stops the children: it kills the whole
+     process group when the worker ends, including after an exception here. *)</c>
+  List.iter (<k>fun</k> (artifact, log) -&gt;
+    <k>if</k> Hashtbl.length <a href="#L53">active</a> &gt;= <a href="#L52">jobs</a> <k>then</k> <a href="#L55">reap</a> ();
+    <k>match</k> Unix.fork () <k>with</k>
+    | 0 -&gt;
+        <c>(* Never unwind into the parent's code in a child, including if log
+           creation fails. Its inherited pid table belongs to the parent. *)</c>
+        (<k>try</k> <a s=2>run_child</a> <a href="#L75">artifact</a> <a href="#L75">log</a> <k>with</k> exn -&gt;
+           Printf.eprintf <g>"%s: %s\n%!"</g> <a href="#L75">artifact</a> (Printexc.to_string <a href="#L81">exn</a>);
+           Unix._exit 1)
+    | pid -&gt; Hashtbl.add <a href="#L53">active</a> <a href="#L84">pid</a> (<a href="#L75">artifact</a>, <a href="#L75">log</a>, Unix.gettimeofday ())) <a href="#L52">tasks</a>;
+  <k>while</k> Hashtbl.length <a href="#L53">active</a> &gt; 0 <k>do</k> <a href="#L55">reap</a> () <k>done</k>;
+  <k>if</k> !<a href="#L54">ok</a> <k>then</k> 0 <k>else</k> 1
+
+<k>let</k> () =
+  <k>let</k> argv = Sys.argv <k>in</k>
+  <k>let</k> elapsed = Unix.gettimeofday () -. float_of_string argv.(1) <k>in</k>
+  Printf.printf <g>"Proof batch base ready: %.3f sec\n%!"</g> elapsed;
+  Option.iter (<k>fun</k> channel -&gt; Printf.fprintf channel <g>"ready\t%.3f\t-\n%!"</g> elapsed) <a s=5>status_channel</a>;
+  <c>(* A fork copies OCaml buffers as well as the heap. Do not duplicate the
+     parent's initialization output in each child's redirected log. *)</c>
+  <a s=0>flush_output</a> ();
+  <c>(* worker &lt;start unixtime&gt; &lt;jobs&gt; (&lt;artifact&gt; &lt;log&gt;)... *)</c>
+  <k>let</k> pairs = List.init ((Array.length argv - 3) / 2)
+    (<k>fun</k> i -&gt; argv.(3 + 2*i), argv.(4 + 2*i)) <k>in</k>
+  exit (<a s=6>run_pool</a> (int_of_string argv.(2)) pairs)
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[583,""]];window.HOLDOC_SYMBOLS=[[0,7,0],[0,13,1],[0,23,2],[0,33,3],[0,38,4],[0,44,5],[0,52,6]];window.HOLDOC_SETS=[];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

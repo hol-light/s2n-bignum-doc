@@ -1,0 +1,1 @@
+HOLDOC.shard("gg",[["GG_25519","GG_25519","definition","hol-light/EC/wei25519.ml.html#L27","HOL Light: EC/wei25519.ml"],["GG_25519","GG_25519","constant","hol-light/EC/wei25519.ml.html#L27","HOL Light: EC/wei25519.ml"]]);

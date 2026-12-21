@@ -1,0 +1,1 @@
+HOLDOC.defs(111,[["value","pp_print_num","","HOL Light: system.ml:19","Print an arbitrary-precision number to the given formatter.","https://hol-light.github.io/references/HTML/index.html#pp_print_num"],["value","print_num","","HOL Light: system.ml:24","Print an arbitrary-precision number to the terminal.","https://hol-light.github.io/references/HTML/index.html#print_num"]]);

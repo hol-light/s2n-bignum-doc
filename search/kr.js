@@ -1,0 +1,1 @@
+HOLDOC.shard("kr",[["KRONECKER_FIELD_EXTENSION","KRONECKER_FIELD_EXTENSION","theorem","hol-light/Library/fieldtheory.ml.html#L1748","HOL Light: Library/fieldtheory.ml"],["KRONECKER_SIMPLE_FIELD_EXTENSION","KRONECKER_SIMPLE_FIELD_EXTENSION","theorem","hol-light/Library/fieldtheory.ml.html#L1771","HOL Light: Library/fieldtheory.ml"]]);

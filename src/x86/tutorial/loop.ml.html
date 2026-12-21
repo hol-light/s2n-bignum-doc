@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/tutorial/loop.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/tutorial/loop.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/tutorial/loop.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-constant"><a href="#L26" title="loop_mc">loop_mc</a></li>
+<li class="k-definition"><a href="#L26" title="loop_mc">loop_mc</a></li>
+<li class="k-value"><a href="#L38" title="EXEC">EXEC</a></li>
+<li class="k-theorem"><a href="#L40" title="loop_SPEC">loop_SPEC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="126"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Prove a property of a simple program that has a loop.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(* The following program
+   0:   48 c7 c3 00 00 00 00    mov    $0x0,%rbx
+   7:   48 c7 c0 00 00 00 00    mov    $0x0,%rax
+
+000000000000000e &lt;loop&gt;:
+   e:   48 83 c3 01             add    $0x1,%rbx
+  12:   48 83 c0 02             add    $0x2,%rax
+  16:   48 83 fb 0a             cmp    $0xa,%rbx
+  1a:   75 f2                   jne    e &lt;loop&gt;
+  1c:   c3                      retq
+
+  increments rax until its value is 20.
+  Let's prove that this function returns 20.
+*)</c>
+<k>let</k> <d s=1>loop_mc</d> = <m c=0>new_definition</m> <t>`<d s=4>loop_mc</d> = [
+  <a s=5>word</a> 0x48; <a s=5>word</a> 0xc7; <a s=5>word</a> 0xc3; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00;
+  <a s=5>word</a> 0x48; <a s=5>word</a> 0xc7; <a s=5>word</a> 0xc0; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00;
+
+// loop:
+  <a s=6>word</a> 0x48; <a s=5>word</a> 0x83; <a s=5>word</a> 0xc3; <a s=5>word</a> 0x01;
+  <a s=5>word</a> 0x48; <a s=5>word</a> 0x83; <a s=5>word</a> 0xc0; <a s=5>word</a> 0x02;
+  <a s=5>word</a> 0x48; <a s=5>word</a> 0x83; <a s=5>word</a> 0xfb; <a s=5>word</a> 0x0a;
+  <a s=5>word</a> 0x75; <a s=5>word</a> 0xf2;
+  <a s=5>word</a> 0xc3
+]:((8)<a s=6>word</a>)<a s=7>list</a>`</t>;;
+
+<k>let</k> <d s=8>EXEC</d> = <a s=9>X86_MK_EXEC_RULE</a> <a s=1>loop_mc</a>;;
+
+<k>let</k> <d s=10>loop_SPEC</d> = <a s=11>prove</a>(
+  <t>`forall <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+  <a s=12>ensures</a> <a s=13>x86</a>
+    // Precondition
+    (\<v>s</v>. <a s=14>bytes_loaded</a> <v>s</v> (<a s=5>word</a> <v>pc</v>) <a s=4>loop_mc</a> <a s=15>/\</a>
+         <a s=16>read</a> RIP <v>s</v> = <a s=5>word</a> <v>pc</v> <a s=15>/\</a>
+         <a s=16>read</a> <a s=17>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+         <a s=16>read</a> (memory <a s=18>:&gt;</a> <a s=19>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v>)
+    // Postcondition
+    (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+         <a s=16>read</a> <a s=17>RSP</a> <v>s</v> = <a s=20>word_add</a> <v>stackpointer</v> (<a s=5>word</a> 8) <a s=15>/\</a>
+         <a s=16>read</a> <a s=21>RAX</a> <v>s</v> = <a s=5>word</a> 20)
+    // Registers (and memory locations) that may change after execution
+    (<a s=22>MAYCHANGE</a> [<a s=17>RSP</a>;RIP;<a s=21>RAX</a>;<a s=23>RBX</a>] ,, <a s=22>MAYCHANGE</a> <a s=24>SOME_FLAGS</a> ,, <a s=22>MAYCHANGE</a> [events])`</t>,
+  <c>(* Unfold flag registers! *)</c>
+  <a s=25>REWRITE_TAC</a>[<a s=26>SOME_FLAGS</a>] <a s=27>THEN</a>
+  <a s=28>REPEAT</a> <a s=29>STRIP_TAC</a> <a s=27>THEN</a>
+
+  <c>(* ENSURES_WHILE_PAUP_TAC is one of several tactics for declaring a hoare triple of a loop.
+     PAUP means:
+     - "P": The loop ends with a flag-setting instruction such as 'cmp' or 'add'.
+            'read ZF s &lt;=&gt; i = 10' in the below statement relates the flag with
+            the loop counter.
+     - "A": The loop counter starts from variable 'a', In this tactic, this is 0.
+            Actually, when a = 0, you can also use ENSURES_WHILE_PUP_TAC.
+     - "UP": The counter goes up. *)</c>
+  <a s=30>ENSURES_WHILE_PAUP_TAC</a>
+    <t>`0`</t> <c>(* counter begin number *)</c>
+    <t>`10`</t> <c>(* counter end number *)</c>
+    <t>`pc <m c=1>+</m> 0xe`</t> <c>(* loop body start PC *)</c>
+    <t>`pc <m c=1>+</m> 0x1a`</t> <c>(* loop backedge branch PC *)</c>
+    <t>`\<v>i</v> <v>s</v>. // loop invariant at the end of the loop
+           (<a s=16>read</a> <a s=23>RBX</a> <v>s</v> = <a s=5>word</a> <v>i</v> <a s=15>/\</a> <a s=16>read</a> <a s=21>RAX</a> <v>s</v> = <a s=5>word</a> (<v>i</v><m c=2>*</m>2) <a s=15>/\</a>
+            <a s=16>read</a> <a s=17>RSP</a> <v>s</v> = stackpointer <a s=15>/\</a>
+            <a s=16>read</a> (memory <a s=18>:&gt;</a> <a s=19>bytes64</a> stackpointer) <v>s</v> = returnaddress) <a s=15>/\</a>
+           // loop backedge condition
+           (<a s=16>read</a> <a s=35>ZF</a> <v>s</v> &lt;=&gt; <v>i</v> = 10)`</t> <a s=27>THEN</a>
+  <a s=28>REPEAT</a> <a s=36>CONJ_TAC</a> <a s=37>THENL</a> [
+    <c>(* counter begin &lt; counter end *)</c>
+    <a s=38>ARITH_TAC</a>;
+
+    <c>(* entrance to the loop *)</c>
+    <c>(* Let's use X86_SIM_TAC which is ENSURES_INIT_TAC + X86_STEPS_TAC +
+       ENSURES_FINAL_STATE_TAC + some post-processing. *)</c>
+    <a s=39>X86_SIM_TAC</a> <a s=8>EXEC</a> (1<a s=40>--</a>2) <a s=27>THEN</a>
+    <a s=41>CONV_TAC</a> <a s=42>WORD_RULE</a>;
+
+    <c>(* The loop body. let's prove this later. *)</c>
+    <c>(* If you are interactively exploring this proof, try `r 1;;`. *)</c>
+    <a s=43>ALL_TAC</a>;
+
+    <c>(* Prove that backedge is taken if i != 10. *)</c>
+    <a s=28>REPEAT</a> <a s=29>STRIP_TAC</a> <a s=27>THEN</a>
+    <a s=39>X86_SIM_TAC</a> <a s=8>EXEC</a> [1];
+
+    <c>(* Loop exit to the end of the program *)</c>
+    <a s=39>X86_SIM_TAC</a> <a s=8>EXEC</a> (1<a s=40>--</a>2) <a s=27>THEN</a>
+    <c>(* word (10*2) = word 20 *)</c>
+    <a s=41>CONV_TAC</a> <a s=42>WORD_RULE</a>
+  ] <a s=27>THEN</a>
+
+  <c>(* The loop body *)</c>
+  <a s=28>REPEAT</a> <a s=29>STRIP_TAC</a> <a s=27>THEN</a>
+  <a s=39>X86_SIM_TAC</a> <a s=8>EXEC</a> (1<a s=40>--</a>3) <a s=27>THEN</a>
+  <a s=28>REPEAT</a> <a s=36>CONJ_TAC</a> <a s=37>THENL</a> [
+    <c>(* `word_add (word i) (word 1) = word (i + 1)` *)</c>
+    <a s=41>CONV_TAC</a> <a s=42>WORD_RULE</a>;
+
+    <c>(* `word_add (word (i * 2)) (word 2) = word ((i + 1) * 2)` *)</c>
+    <a s=41>CONV_TAC</a> <a s=42>WORD_RULE</a>;
+
+    <c>(* `val (word_add (word i) (word 18446744073709551607)) = 0 &lt;=&gt; i + 1 = 10` *)</c>
+    <c>(* This goal is slightly complicated to prove using automatic solvers.
+       Let's manually attack this. *)</c>
+    <c>(* Yes, we also have 'WORD_BLAST' that works like bit-blasting. *)</c>
+    <a s=25>REWRITE_TAC</a> [<a s=44>WORD_BLAST</a> <t>`<a s=20>word_add</a> x (<a s=5>word</a> 18446744073709551607):<a s=45>int64</a> =
+                             <a s=46>word_sub</a> x (<a s=5>word</a> 9)`</t>] <a s=27>THEN</a>
+    <a s=25>REWRITE_TAC</a>[<a s=47>VAL_WORD_SUB_EQ_0</a>] <a s=27>THEN</a>
+    <a s=25>REWRITE_TAC</a>[<a s=48>VAL_WORD</a>;<a s=49>DIMINDEX_64</a>] <a s=27>THEN</a>
+    <c>(* Rewrite all '_ MOD 2 EXP 64' to '_' because they are known to be less
+       than 2 EXP 64. *)</c>
+    <a s=50>IMP_REWRITE_TAC</a>[<a s=51>MOD_LT</a>; <a s=52>ARITH_RULE</a><t>`9 <m c=3>&lt;</m> 2 <a s=56>EXP</a> 64`</t>] <a s=27>THEN</a>
+    <a s=36>CONJ_TAC</a> <a s=37>THENL</a> [ <c>(* will create two arithmetic subgoals. *)</c>
+      <a s=57>UNDISCH_TAC</a> <t>`i <m c=3>&lt;</m> 10`</t> <a s=27>THEN</a> <a s=38>ARITH_TAC</a>;
+      <a s=38>ARITH_TAC</a>
+    ]
+  ]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1196,""],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[1192,"../proofs/x86.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[60,"../../../hol-light/bool.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[536,"../../common/components.ml.html"],[109,"../../../hol-light/simp.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[88,"../../../hol-light/lib.ml.html"],[81,"../../../hol-light/impconv.ml.html"],[105,"../../../hol-light/realax.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,26,0],[2,575,19],[3,150,27],[1,26,3],[4,535,956],[4,397,1034],[5,976,92],[1,38,1],[6,3137,451],[1,40,2],[7,907,115],[8,1248,209],[6,4456,1089],[9,21,27],[10,98,68],[11,76,51],[6,132,671],[11,121,54],[12,1831,342],[4,2165,981],[6,128,667],[8,631,204],[6,131,670],[6,4466,1090],[13,666,55],[6,4465,457],[7,134,8],[7,183,16],[7,688,89],[8,1809,156],[14,105,570],[15,49,270],[14,130,572],[15,146,271],[6,114,663],[7,538,67],[7,134,9],[14,2190,493],[6,6181,615],[16,188,33],[7,350,46],[4,3360,488],[7,177,14],[4,6777,844],[4,422,1039],[4,2262,982],[4,4822,642],[4,588,100],[4,56,10],[17,18,5],[15,1175,180],[14,2159,492],[14,78,565],[18,1767,256],[15,278,274],[15,219,272],[7,458,60]];window.HOLDOC_SETS=[[2,3],[31,32],[33,34],[53,54,55]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

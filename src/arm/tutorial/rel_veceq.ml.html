@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/rel_veceq.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/rel_veceq.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/rel_veceq.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (11)</summary><ul class="outline"><li class="k-value"><a href="#L20" title="veceq_mc">veceq_mc</a></li>
+<li class="k-value"><a href="#L36" title="VECEQ_EXEC">VECEQ_EXEC</a></li>
+<li class="k-value"><a href="#L38" title="veceq2_mc">veceq2_mc</a></li>
+<li class="k-value"><a href="#L67" title="VECEQ2_EXEC">VECEQ2_EXEC</a></li>
+<li class="k-definition"><a href="#L72" title="equiv_input_states">equiv_input_states</a></li>
+<li class="k-constant"><a href="#L74" title="equiv_input_states">equiv_input_states</a></li>
+<li class="k-definition"><a href="#L79" title="equiv_output_states">equiv_output_states</a></li>
+<li class="k-constant"><a href="#L81" title="equiv_output_states">equiv_output_states</a></li>
+<li class="k-value"><a href="#L92" title="equiv_goal1">equiv_goal1</a></li>
+<li class="k-value"><a href="#L107" title="actions">actions</a></li>
+<li class="k-theorem"><a href="#L118" title="VECTORIZE_SQR_EQUIV">VECTORIZE_SQR_EQUIV</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="../proofs/equiv.ml.html">arm/proofs/equiv.ml</a></li><li><a href="../proofs/neon_helper.ml.html">arm/proofs/neon_helper.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="148"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+              An example that proves the equivalence of
+              two implementations of 128x128-&gt;256-bit squaring.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/equiv.ml.html"><g>"arm/proofs/equiv.ml"</g></a>;;
+<c>(* neon_helper.ml has lemmas and tactics that are useful to prove programs
+   manipulating SIMD registers. *)</c>
+<a s=0>needs</a> <a href="../proofs/neon_helper.ml.html"><g>"arm/proofs/neon_helper.ml"</g></a>;;
+
+<c>(* This is a realistic (and a bit 'dirty') example that shows how equivalence
+   of vectorization is proven using relational reasoning.
+   It is always welcome to clean this proof further. *)</c>
+
+<k>let</k> <d s=1>veceq_mc</d> = <a s=2>define_assert_from_elf</a> <g>"veceq_mc"</g> <g>"arm/tutorial/rel_veceq.o"</g> [
+  0xa9402c2a;       <c>(* arm_LDP X10 X11 X1 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x9b0a7d54;       <c>(* arm_MUL X20 X10 X10 *)</c>
+  0x9bca7d4c;       <c>(* arm_UMULH X12 X10 X10 *)</c>
+  0x9b0b7d4d;       <c>(* arm_MUL X13 X10 X11 *)</c>
+  0x9bcb7d4e;       <c>(* arm_UMULH X14 X10 X11 *)</c>
+  0x9b0b7d6f;       <c>(* arm_MUL X15 X11 X11 *)</c>
+  0x9bcb7d70;       <c>(* arm_UMULH X16 X11 X11 *)</c>
+  0xab0d019b;       <c>(* arm_ADDS X27 X12 X13 *)</c>
+  0xba0e01fc;       <c>(* arm_ADCS X28 X15 X14 *)</c>
+  0x9a1f021d;       <c>(* arm_ADC X29 X16 XZR *)</c>
+  0xab0d0375;       <c>(* arm_ADDS X21 X27 X13 *)</c>
+  0xba0e0396;       <c>(* arm_ADCS X22 X28 X14 *)</c>
+  0x9a1f03b7        <c>(* arm_ADC X23 X29 XZR *)</c>
+];;
+
+<k>let</k> <d s=3>VECEQ_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=1>veceq_mc</a>;;
+
+<k>let</k> <d s=5>veceq2_mc</d> = <a s=2>define_assert_from_elf</a> <g>"veceq2_mc"</g> <g>"arm/tutorial/rel_veceq2.o"</g> [
+  0xa9403c29;       <c>(* arm_LDP X9 X15 X1 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x3dc0003e;       <c>(* arm_LDR Q30 X1 (Immediate_Offset (word 0)) *)</c>
+  0x2ebec3c0;       <c>(* arm_UMULL_VEC Q0 Q30 Q30 32 *)</c>
+  0x6ebec3c2;       <c>(* arm_UMULL2_VEC Q2 Q30 Q30 32 *)</c>
+  0x0ea12bd8;       <c>(* arm_XTN Q24 Q30 32 *)</c>
+  0x4e9e5bde;       <c>(* arm_UZP2 Q30 Q30 Q30 32 *)</c>
+  0x2eb8c3de;       <c>(* arm_UMULL_VEC Q30 Q30 Q24 32 *)</c>
+  0x4e083c07;       <c>(* arm_UMOV X7 Q0 0 8 *)</c>
+  0x4e183c0e;       <c>(* arm_UMOV X14 Q0 1 8 *)</c>
+  0x4e083c53;       <c>(* arm_UMOV X19 Q2 0 8 *)</c>
+  0x4e183c56;       <c>(* arm_UMOV X22 Q2 1 8 *)</c>
+  0x4e083fc4;       <c>(* arm_UMOV X4 Q30 0 8 *)</c>
+  0x4e183fcc;       <c>(* arm_UMOV X12 Q30 1 8 *)</c>
+  0xab0484f5;       <c>(* arm_ADDS X21 X7 (Shiftedreg X4 LSL 33) *)</c>
+  0xd35ffc84;       <c>(* arm_LSR X4 X4 31 *)</c>
+  0x9a0401ce;       <c>(* arm_ADC X14 X14 X4 *)</c>
+  0xab0c8673;       <c>(* arm_ADDS X19 X19 (Shiftedreg X12 LSL 33) *)</c>
+  0xd35ffd84;       <c>(* arm_LSR X4 X12 31 *)</c>
+  0x9a0402d6;       <c>(* arm_ADC X22 X22 X4 *)</c>
+  0x9b0f7d24;       <c>(* arm_MUL X4 X9 X15 *)</c>
+  0x9bcf7d2c;       <c>(* arm_UMULH X12 X9 X15 *)</c>
+  0xab0405d8;       <c>(* arm_ADDS X24 X14 (Shiftedreg X4 LSL 1) *)</c>
+  0x93c4fd84;       <c>(* arm_EXTR X4 X12 X4 63 *)</c>
+  0xba040273;       <c>(* arm_ADCS X19 X19 X4 *)</c>
+  0xd37ffd84;       <c>(* arm_LSR X4 X12 63 *)</c>
+  0x9a0402c4        <c>(* arm_ADC X4 X22 X4 *)</c>
+];;
+
+<k>let</k> <d s=6>VECEQ2_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=5>veceq2_mc</a>;;
+
+
+<c>(* Define the equivalence of input states and output states. *)</c>
+
+<k>let</k> <d s=7>equiv_input_states</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s1'</v> <v>x</v>.
+    (<d s=10>equiv_input_states</d>:(armstate#armstate)-&gt;<a s=11>int64</a>-&gt;<a s=12>bool</a>) (<v>s1</v>,<v>s1'</v>) <v>x</v> &lt;=&gt;
+    (<a s=13>read</a> <a s=14>X1</a> <v>s1</v> = <v>x</v> <a s=15>/\</a> <a s=13>read</a> <a s=14>X1</a> <v>s1'</v> = <v>x</v> <a s=15>/\</a>
+     exists <v>a</v>. <a s=16>bignum_from_memory</a> (<v>x</v>,2) <v>s1</v> = <v>a</v> <a s=15>/\</a>
+         <a s=16>bignum_from_memory</a> (<v>x</v>,2) <v>s1'</v> = <v>a</v>)`</t>;;
+
+<k>let</k> <d s=17>equiv_output_states</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s1'</v>.
+    (<d s=18>equiv_output_states</d>:(armstate#armstate)-&gt;<a s=12>bool</a>) (<v>s1</v>,<v>s1'</v>) &lt;=&gt;
+    (exists <v>a</v>. <a s=13>read</a> <a s=19>X20</a> <v>s1</v> = <v>a</v> <a s=15>/\</a> <a s=13>read</a> <a s=20>X21</a> <v>s1'</v> = <v>a</v> <a s=15>/\</a>
+     (exists <v>b</v>. <a s=13>read</a> <a s=20>X21</a> <v>s1</v> = <v>b</v> <a s=15>/\</a> <a s=13>read</a> <a s=21>X24</a> <v>s1'</v> = <v>b</v> <a s=15>/\</a>
+      (exists <v>c</v>. <a s=13>read</a> <a s=22>X22</a> <v>s1</v> = <v>c</v> <a s=15>/\</a> <a s=13>read</a> <a s=23>X19</a> <v>s1'</v> = <v>c</v> <a s=15>/\</a>
+       (exists <v>d</v>. <a s=13>read</a> <a s=24>X23</a> <v>s1</v> = <v>d</v> <a s=15>/\</a> <a s=13>read</a> <a s=25>X4</a> <v>s1'</v> = <v>d</v>))))`</t>;;
+
+
+<c>(* Define the equivalence statement which is ensures2 predicate.
+   Please look at the definition of mk_equiv_statement_simple for full
+   definitions of its parameters. *)</c>
+
+<k>let</k> <d s=26>equiv_goal1</d> = <a s=27>mk_equiv_statement_simple</a>
+    <t>`true`</t> <c>(* assumption such as nonoverlapping; nothing here, so simply true. *)</c>
+    <a s=7>equiv_input_states</a>
+    <a s=17>equiv_output_states</a>
+    <a s=1>veceq_mc</a>
+    <t>`MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+     <a s=28>MAYCHANGE</a> [<a s=19>X20</a>;<a s=20>X21</a>;<a s=22>X22</a>;<a s=24>X23</a>;<a s=29>X27</a>;<a s=30>X28</a>;<a s=31>X29</a>]`</t>
+    <a s=5>veceq2_mc</a>
+    <t>`MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+     <a s=28>MAYCHANGE</a> [<a s=23>X19</a>;<a s=20>X21</a>;<a s=22>X22</a>;<a s=21>X24</a>]`</t>;;
+
+<c>(* 'actions' is a list of line diffs between the two assembly files (textual
+    form). This isn't important in this example, but to understand when
+    it is useful you might want to look at proofs in s2n-bignum that use
+    EQUIV_STEPS_TAC. *)</c>
+<k>let</k> <d s=32>actions</d> = [
+  (<g>"replace"</g>,0,13,0,26)
+];;
+
+<c>(* After every small step, simplify the symbolic expression using
+   a new custom rewrite rule that is WORD_BITMANIP_SIMP_LEMMAS. *)</c>
+<a s=33>extra_word_CONV</a> :=
+  [<a s=34>GEN_REWRITE_CONV</a> <a s=35>I</a> [<a s=36>WORD_BITMANIP_SIMP_LEMMAS</a>]]
+  @ (!<a s=33>extra_word_CONV</a>);;
+
+
+<k>let</k> <d s=37>VECTORIZE_SQR_EQUIV</d> = <a s=38>prove</a>(<a s=26>equiv_goal1</a>,
+
+  <a s=39>REWRITE_TAC</a>[<a s=40>MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI</a>;
+    fst <a s=3>VECEQ_EXEC</a>; fst <a s=6>VECEQ2_EXEC</a>] <a s=41>THEN</a>
+  <a s=42>REPEAT</a> <a s=43>STRIP_TAC</a> <a s=41>THEN</a>
+  <c>(** Initialize **)</c>
+  <a s=44>EQUIV_INITIATE_TAC</a> <a s=7>equiv_input_states</a> <a s=41>THEN</a>
+  <a s=45>RULE_ASSUM_TAC</a> (<a s=46>REWRITE_RULE</a>[<a s=47>BIGNUM_FROM_MEMORY_BYTES</a>]) <a s=41>THEN</a>
+
+  <c>(* Symbolically simulate each program, to the last instructions. *)</c>
+  <a s=48>EQUIV_STEPS_TAC</a> <a s=32>actions</a> <a s=3>VECEQ_EXEC</a> <a s=6>VECEQ2_EXEC</a> <a s=41>THEN</a>
+
+  <c>(* For some reason, using this additional RULE_ASSUME_TAC was necessary...
+     Adding these rules to extra_word_CONV didn't work. Yes, this is a 'dirty'
+     part of the current status (= manual rewrites are sometimes necessary).
+     Also, these rewrite rules (WORD_SQR128_DIGIT0, ...) are not succinct.
+     Would be great if their proofs are shorter at least. *)</c>
+  <a s=45>RULE_ASSUM_TAC</a> (<a s=46>REWRITE_RULE</a>[<a s=49>WORD_SQR128_DIGIT0</a>;
+                       <a s=50>WORD_SQR128_DIGIT1</a>;<a s=51>WORD_SQR128_DIGIT2</a>;
+                       <a s=52>WORD_SQR128_DIGIT3</a>]) <a s=41>THEN</a>
+
+  <a s=53>REPEAT_N</a> 2 <a s=54>ENSURES_FINAL_STATE_TAC</a> <a s=41>THEN</a>
+  <c>(* Prove remaining clauses from the postcondition *)</c>
+  <a s=55>ASM_REWRITE_TAC</a>[] <a s=41>THEN</a>
+  <a s=56>CONJ_TAC</a> <a s=57>THENL</a> [
+    <c>(* Prove the equivalence! *)</c>
+    <a s=55>ASM_REWRITE_TAC</a>[<a s=17>equiv_output_states</a>;<a s=58>mk_equiv_regs</a>;<a s=59>mk_equiv_bool_regs</a>] <a s=41>THEN</a>
+    <a s=42>REPEAT</a> (<a s=60>HINT_EXISTS_REFL_TAC</a> <a s=41>THEN</a> <a s=55>ASM_REWRITE_TAC</a>[]);
+
+    <a s=61>MONOTONE_MAYCHANGE_CONJ_TAC</a>
+  ]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[526,""],[370,"../proofs/decode.ml.html"],[128,"../proofs/arm.ml.html"],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"../proofs/instruction.ml.html"],[60,"../../../hol-light/bool.ml.html"],[534,"../../common/bignum.ml.html"],[386,"../proofs/equiv.ml.html"],[564,"../../common/relational.ml.html"],[557,"../../common/misc.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[416,"../proofs/neon_helper.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[565,"../../common/relational2.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,20,0],[2,2162,75],[1,36,1],[3,79,6],[1,38,2],[1,67,3],[1,72,4],[4,575,19],[5,150,27],[1,74,9],[6,422,1039],[7,114,75],[8,76,51],[9,96,585],[10,98,68],[11,392,103],[1,79,5],[1,81,10],[9,115,604],[9,116,605],[9,119,608],[9,117,606],[9,114,603],[9,118,607],[9,99,588],[1,92,6],[12,1901,66],[13,631,204],[9,122,611],[9,123,612],[9,124,613],[1,107,7],[14,1250,111],[15,621,39],[16,20,3],[17,14,0],[1,118,8],[18,907,115],[15,666,55],[9,653,202],[18,134,8],[18,183,16],[18,688,89],[12,873,35],[18,276,39],[15,644,46],[11,642,72],[12,1033,43],[17,380,7],[17,508,9],[17,544,10],[17,632,11],[14,1419,127],[13,2327,165],[15,675,59],[18,538,67],[18,134,9],[12,487,23],[12,503,25],[14,2091,188],[19,817,23]];window.HOLDOC_SETS=[[8,9]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

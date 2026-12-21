@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/mldsa_chknorm.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/mldsa_chknorm.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/mldsa_chknorm.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (26)</summary><ul class="outline"><li class="k-value"><a href="#L18" title="mldsa_chknorm_mc">mldsa_chknorm_mc</a></li>
+<li class="k-value"><a href="#L47" title="MLDSA_CHKNORM_EXEC">MLDSA_CHKNORM_EXEC</a></li>
+<li class="k-value"><a href="#L53" title="LENGTH_MLDSA_CHKNORM_MC">LENGTH_MLDSA_CHKNORM_MC</a></li>
+<li class="k-definition"><a href="#L57" title="MLDSA_CHKNORM_PREAMBLE_LENGTH">MLDSA_CHKNORM_PREAMBLE_LENGTH</a></li>
+<li class="k-constant"><a href="#L58" title="MLDSA_CHKNORM_PREAMBLE_LENGTH">MLDSA_CHKNORM_PREAMBLE_LENGTH</a></li>
+<li class="k-definition"><a href="#L60" title="MLDSA_CHKNORM_POSTAMBLE_LENGTH">MLDSA_CHKNORM_POSTAMBLE_LENGTH</a></li>
+<li class="k-constant"><a href="#L61" title="MLDSA_CHKNORM_POSTAMBLE_LENGTH">MLDSA_CHKNORM_POSTAMBLE_LENGTH</a></li>
+<li class="k-definition"><a href="#L63" title="MLDSA_CHKNORM_CORE_START">MLDSA_CHKNORM_CORE_START</a></li>
+<li class="k-constant"><a href="#L64" title="MLDSA_CHKNORM_CORE_START">MLDSA_CHKNORM_CORE_START</a></li>
+<li class="k-definition"><a href="#L66" title="MLDSA_CHKNORM_CORE_END">MLDSA_CHKNORM_CORE_END</a></li>
+<li class="k-constant"><a href="#L67" title="MLDSA_CHKNORM_CORE_END">MLDSA_CHKNORM_CORE_END</a></li>
+<li class="k-value"><a href="#L69" title="CHKNORM_LENGTH_SIMPLIFY_CONV">CHKNORM_LENGTH_SIMPLIFY_CONV</a></li>
+<li class="k-constant"><a href="#L80" title="bit_to_mask32">bit_to_mask32</a></li>
+<li class="k-definition"><a href="#L80" title="bit_to_mask32">bit_to_mask32</a></li>
+<li class="k-constant"><a href="#L83" title="bd">bd</a></li>
+<li class="k-definition"><a href="#L83" title="bd">bd</a></li>
+<li class="k-theorem"><a href="#L86" title="MAX_VAL_BIT_TO_MASK32">MAX_VAL_BIT_TO_MASK32</a></li>
+<li class="k-theorem"><a href="#L92" title="BD_SIMP">BD_SIMP</a></li>
+<li class="k-theorem"><a href="#L102" title="BIT_TO_MASK32_OR">BIT_TO_MASK32_OR</a></li>
+<li class="k-theorem"><a href="#L108" title="MASK32_TO_BIT">MASK32_TO_BIT</a></li>
+<li class="k-theorem"><a href="#L116" title="WORD_JOIN_OR_TYBIT0">WORD_JOIN_OR_TYBIT0</a></li>
+<li class="k-theorem"><a href="#L129" title="MLDSA_CHKNORM_CORRECT">MLDSA_CHKNORM_CORRECT</a></li>
+<li class="k-theorem"><a href="#L186" title="MLDSA_CHKNORM_SUBROUTINE_CORRECT">MLDSA_CHKNORM_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L217" title="full_spec">full_spec</a></li>
+<li class="k-value"><a href="#L217" title="public_vars">public_vars</a></li>
+<li class="k-theorem"><a href="#L223" title="MLDSA_CHKNORM_SUBROUTINE_SAFE">MLDSA_CHKNORM_SUBROUTINE_SAFE</a></li></ul></details>
+<details open><summary>Loads (4)</summary><ul><li><a href="base.ml.html">arm/proofs/base.ml</a></li><li><a href="../../common/mlkem_mldsa.ml.html">common/mlkem_mldsa.ml</a></li><li><a href="consttime.ml.html">arm/proofs/consttime.ml</a></li><li><a href="subroutine_signatures.ml.html">arm/proofs/subroutine_signatures.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="243"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Functional correctness of poly_chknorm:                                   *)</c>
+<c>(* Check if any polynomial coefficient has absolute value &gt;= bound           *)</c>
+<c>(* Returns 1 if norm check fails (|coeff| &gt;= bound), 0 otherwise             *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../common/mlkem_mldsa.ml.html"><g>"common/mlkem_mldsa.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "arm/mldsa/mldsa_chknorm.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>mldsa_chknorm_mc</d> = <a s=2>define_assert_from_elf</a> <g>"mldsa_chknorm_mc"</g> <g>"arm/mldsa/mldsa_chknorm.o"</g>
+[
+  0x4e040c34;       <c>(* arm_DUP_GEN Q20 X1 32 128 *)</c>
+  0x6e351eb5;       <c>(* arm_EOR_VEC Q21 Q21 Q21 128 *)</c>
+  0xd2800202;       <c>(* arm_MOV X2 (rvalue (word 16)) *)</c>
+  0x3dc00401;       <c>(* arm_LDR Q1 X0 (Immediate_Offset (word 16)) *)</c>
+  0x3dc00802;       <c>(* arm_LDR Q2 X0 (Immediate_Offset (word 32)) *)</c>
+  0x3dc00c03;       <c>(* arm_LDR Q3 X0 (Immediate_Offset (word 48)) *)</c>
+  0x3cc40400;       <c>(* arm_LDR Q0 X0 (Postimmediate_Offset (word 64)) *)</c>
+  0x4ea0b821;       <c>(* arm_ABS_VEC Q1 Q1 32 128 *)</c>
+  0x4eb43c21;       <c>(* arm_CMGE_VEC Q1 Q1 Q20 32 128 *)</c>
+  0x4ea11eb5;       <c>(* arm_ORR_VEC Q21 Q21 Q1 128 *)</c>
+  0x4ea0b842;       <c>(* arm_ABS_VEC Q2 Q2 32 128 *)</c>
+  0x4eb43c42;       <c>(* arm_CMGE_VEC Q2 Q2 Q20 32 128 *)</c>
+  0x4ea21eb5;       <c>(* arm_ORR_VEC Q21 Q21 Q2 128 *)</c>
+  0x4ea0b863;       <c>(* arm_ABS_VEC Q3 Q3 32 128 *)</c>
+  0x4eb43c63;       <c>(* arm_CMGE_VEC Q3 Q3 Q20 32 128 *)</c>
+  0x4ea31eb5;       <c>(* arm_ORR_VEC Q21 Q21 Q3 128 *)</c>
+  0x4ea0b800;       <c>(* arm_ABS_VEC Q0 Q0 32 128 *)</c>
+  0x4eb43c00;       <c>(* arm_CMGE_VEC Q0 Q0 Q20 32 128 *)</c>
+  0x4ea01eb5;       <c>(* arm_ORR_VEC Q21 Q21 Q0 128 *)</c>
+  0xf1000442;       <c>(* arm_SUBS X2 X2 (rvalue (word 1)) *)</c>
+  0x54fffde1;       <c>(* arm_BNE (word 2097084) *)</c>
+  0x6eb0aab5;       <c>(* arm_UMAXV Q21 Q21 4 32 *)</c>
+  0x1e2602a0;       <c>(* arm_FMOV_FtoI W0 Q21 0 32 *)</c>
+  0x12000000;       <c>(* arm_AND W0 W0 (rvalue (word 1)) *)</c>
+  0xd65f03c0        <c>(* arm_RET X30 *)</c>
+];;
+
+<k>let</k> <d s=3>MLDSA_CHKNORM_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=1>mldsa_chknorm_mc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Code length constants                                                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=5>LENGTH_MLDSA_CHKNORM_MC</d> =
+  <a s=6>REWRITE_CONV</a>[<a s=1>mldsa_chknorm_mc</a>] <t>`<a s=7>LENGTH</a> mldsa_chknorm_mc`</t>
+  <a s=8>|&gt;</a> <a s=9>CONV_RULE</a> (<a s=10>RAND_CONV</a> <a s=11>LENGTH_CONV</a>);;
+
+<k>let</k> <d s=12>MLDSA_CHKNORM_PREAMBLE_LENGTH</d> = <m c=0>new_definition</m>
+  <t>`<d s=15>MLDSA_CHKNORM_PREAMBLE_LENGTH</d> = 0`</t>;;
+
+<k>let</k> <d s=16>MLDSA_CHKNORM_POSTAMBLE_LENGTH</d> = <m c=0>new_definition</m>
+  <t>`<d s=17>MLDSA_CHKNORM_POSTAMBLE_LENGTH</d> = 4`</t>;;
+
+<k>let</k> <d s=18>MLDSA_CHKNORM_CORE_START</d> = <m c=0>new_definition</m>
+  <t>`<d s=19>MLDSA_CHKNORM_CORE_START</d> = <a s=15>MLDSA_CHKNORM_PREAMBLE_LENGTH</a>`</t>;;
+
+<k>let</k> <d s=20>MLDSA_CHKNORM_CORE_END</d> = <m c=0>new_definition</m>
+  <t>`<d s=21>MLDSA_CHKNORM_CORE_END</d> = <a s=7>LENGTH</a> mldsa_chknorm_mc <m c=1>-</m> <a s=17>MLDSA_CHKNORM_POSTAMBLE_LENGTH</a>`</t>;;
+
+<k>let</k> <d s=25>CHKNORM_LENGTH_SIMPLIFY_CONV</d> =
+  <a s=6>REWRITE_CONV</a>[<a s=5>LENGTH_MLDSA_CHKNORM_MC</a>;
+              <a s=18>MLDSA_CHKNORM_CORE_START</a>; <a s=20>MLDSA_CHKNORM_CORE_END</a>;
+              <a s=12>MLDSA_CHKNORM_PREAMBLE_LENGTH</a>; <a s=16>MLDSA_CHKNORM_POSTAMBLE_LENGTH</a>] <a s=26>THENC</a>
+  <a s=27>NUM_REDUCE_CONV</a> <a s=26>THENC</a> <a s=6>REWRITE_CONV</a> [<a s=28>ADD_0</a>];;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Helper lemmas                                                             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* Expression emerging from the AVX2 code converting bit to 32-bit mask *)</c>
+<k>let</k> <d s=29>bit_to_mask32</d> = <m c=0>new_definition</m> <t>`<d s=30>bit_to_mask32</d> (b : <a s=31>bool</a>) : 32 <a s=32>word</a> = <a s=33>word_neg</a> (<a s=34>word</a> (<a s=35>bitval</a> b) : 32 <a s=32>word</a>)`</t>;;
+
+<c>(* Expression used for bounds check itself *)</c>
+<k>let</k> <d s=36>bd</d> = <m c=0>new_definition</m> <t>`<d s=37>bd</d> (v : <a s=38>int32</a>) (b: <a s=38>int32</a>) : <a s=31>bool</a> =
+    (<a s=39>ival</a> (<a s=40>iword</a> (<m c=2>abs</m> (<a s=39>ival</a> v)) : 32 <a s=32>word</a>) <m c=3>&gt;=</m> <a s=39>ival</a> (<a s=46>word_zx</a> (<a s=46>word_zx</a> b : 64 <a s=32>word</a>) : 32 <a s=32>word</a>))`</t>;;
+
+<k>let</k> <d s=47>MAX_VAL_BIT_TO_MASK32</d> = <a s=48>prove</a>(
+  <t>`<a s=49>MAX</a> (<a s=50>val</a> (<a s=30>bit_to_mask32</a> b0)) (<a s=50>val</a> (<a s=30>bit_to_mask32</a> b1)) = <a s=50>val</a> (<a s=30>bit_to_mask32</a> (b0 <a s=51>\/</a> b1))`</t>,
+  <a s=52>REWRITE_TAC</a>[<a s=29>bit_to_mask32</a>] <a s=53>THEN</a>
+  <a s=54>BOOL_CASES_TAC</a> <t>`b0:<a s=31>bool</a>`</t> <a s=53>THEN</a> <a s=54>BOOL_CASES_TAC</a> <t>`b1:<a s=31>bool</a>`</t> <a s=53>THEN</a>
+  <a s=52>REWRITE_TAC</a>[<a s=55>BITVAL_CLAUSES</a>] <a s=53>THEN</a> <a s=56>CONV_TAC</a> <a s=57>WORD_REDUCE_CONV</a> <a s=53>THEN</a> <a s=58>ARITH_TAC</a>);;
+
+<k>let</k> <d s=59>BD_SIMP</d> = <a s=48>prove</a>(
+  <t>`<m c=2>abs</m>(<a s=39>ival</a>(x : <a s=38>int32</a>)) <m c=4>&lt;</m> <m c=5>&amp;</m>2 <m c=6>pow</m> 31 <a s=67>==&gt;</a> (<a s=37>bd</a> x b &lt;=&gt; <m c=2>abs</m> (<a s=39>ival</a> x) <m c=3>&gt;=</m> <a s=39>ival</a> b)`</t>,
+  <a s=52>REWRITE_TAC</a>[<a s=36>bd</a>] <a s=53>THEN</a> <a s=68>DISCH_TAC</a> <a s=53>THEN</a>
+  <a s=69>SUBGOAL_THEN</a> <t>`<a s=39>ival</a>(<a s=40>iword</a>(<m c=2>abs</m>(<a s=39>ival</a>(x:32 <a s=32>word</a>))) : 32 <a s=32>word</a>) = <m c=2>abs</m>(<a s=39>ival</a> x)`</t> <a s=70>SUBST1_TAC</a> <a s=71>THENL</a>
+  [<a s=72>MATCH_MP_TAC</a> <a s=73>IVAL_IWORD</a> <a s=53>THEN</a> <a s=52>REWRITE_TAC</a>[<a s=74>DIMINDEX_32</a>] <a s=53>THEN</a> <a s=56>CONV_TAC</a> <a s=27>NUM_REDUCE_CONV</a> <a s=53>THEN</a>
+   <a s=75>FIRST_X_ASSUM</a> <a s=76>MP_TAC</a> <a s=53>THEN</a> <a s=52>REWRITE_TAC</a>[<a s=77>INT_ABS_POS</a>] <a s=53>THEN</a> <m c=7>INT_ARITH_TAC</m>; <a s=80>ALL_TAC</a>] <a s=53>THEN</a>
+  <a s=69>SUBGOAL_THEN</a> <t>`(<a s=46>word_zx</a>:64 <a s=32>word</a> -&gt; 32 <a s=32>word</a>) ((<a s=46>word_zx</a>:32 <a s=32>word</a> -&gt; 64 <a s=32>word</a>) b) = b`</t> <a s=70>SUBST1_TAC</a> <a s=71>THENL</a>
+  [<a s=72>MATCH_MP_TAC</a> <a s=81>WORD_ZX_ZX</a> <a s=53>THEN</a> <a s=52>REWRITE_TAC</a>[<a s=74>DIMINDEX_32</a>; <a s=82>DIMINDEX_64</a>] <a s=53>THEN</a> <a s=58>ARITH_TAC</a>;
+   <a s=83>REFL_TAC</a>]);;
+
+<k>let</k> <d s=84>BIT_TO_MASK32_OR</d> = <a s=48>prove</a>(
+  <t>`<a s=85>word_or</a> (<a s=30>bit_to_mask32</a> b0) (<a s=30>bit_to_mask32</a> b1) = <a s=30>bit_to_mask32</a> (b0 <a s=51>\/</a> b1)`</t>,
+  <a s=52>REWRITE_TAC</a>[<a s=29>bit_to_mask32</a>] <a s=53>THEN</a>
+  <a s=54>BOOL_CASES_TAC</a> <t>`b0:<a s=31>bool</a>`</t> <a s=53>THEN</a> <a s=54>BOOL_CASES_TAC</a> <t>`b1:<a s=31>bool</a>`</t> <a s=53>THEN</a>
+  <a s=52>REWRITE_TAC</a>[<a s=55>BITVAL_CLAUSES</a>] <a s=53>THEN</a> <a s=56>CONV_TAC</a> <a s=57>WORD_REDUCE_CONV</a>);;
+
+<k>let</k> <d s=86>MASK32_TO_BIT</d> = <a s=48>prove</a>(
+  <t>`(<a s=46>word_zx</a>:32 <a s=32>word</a> -&gt; 64 <a s=32>word</a>) (<a s=87>word_and</a> ((<a s=46>word_zx</a>:64 <a s=32>word</a> -&gt; 32 <a s=32>word</a>)
+     ((<a s=46>word_zx</a>:32 <a s=32>word</a> -&gt; 64 <a s=32>word</a>) (<a s=88>word_subword</a> (<a s=34>word</a> (<a s=50>val</a> (<a s=30>bit_to_mask32</a> b)) : 128 <a s=32>word</a>) (0,32))))
+     (<a s=34>word</a> 1)) = <a s=34>word</a> (<a s=35>bitval</a> b) : 64 <a s=32>word</a>`</t>,
+  <a s=52>REWRITE_TAC</a>[<a s=29>bit_to_mask32</a>] <a s=53>THEN</a>
+  <a s=54>BOOL_CASES_TAC</a> <t>`b:<a s=31>bool</a>`</t> <a s=53>THEN</a> <a s=52>REWRITE_TAC</a>[<a s=55>BITVAL_CLAUSES</a>] <a s=53>THEN</a>
+  <a s=56>CONV_TAC</a> <a s=57>WORD_REDUCE_CONV</a>);;
+
+<k>let</k> <d s=89>WORD_JOIN_OR_TYBIT0</d> = <a s=48>prove</a>(
+  <t>`<a s=85>word_or</a> (<a s=90>word_join</a> (a:N <a s=32>word</a>) (b:N <a s=32>word</a>) : (N <a s=91>tybit0</a>) <a s=32>word</a>) (<a s=90>word_join</a> (c:N <a s=32>word</a>) (d:N <a s=32>word</a>)) =
+   <a s=90>word_join</a> (<a s=85>word_or</a> a c) (<a s=85>word_or</a> b d)`</t>,
+  <a s=52>REWRITE_TAC</a>[<a s=92>WORD_EQ_BITS_ALT</a>; <a s=93>BIT_WORD_OR</a>; <a s=94>BIT_WORD_JOIN</a>; <a s=95>DIMINDEX_TYBIT0</a>] <a s=53>THEN</a>
+  <a s=96>X_GEN_TAC</a> <t>`i:<a s=97>num</a>`</t> <a s=53>THEN</a>
+  <a s=98>ASM_CASES_TAC</a> <t>`i <m c=4>&lt;</m> 2 <m c=8>*</m> <a s=101>dimindex</a>(:N)`</t> <a s=53>THEN</a> <a s=102>ASM_REWRITE_TAC</a>[] <a s=53>THEN</a>
+  <a s=98>ASM_CASES_TAC</a> <t>`i <m c=4>&lt;</m> <a s=101>dimindex</a>(:N)`</t> <a s=53>THEN</a> <a s=102>ASM_REWRITE_TAC</a>[] <a s=53>THEN</a>
+  <a s=72>MATCH_MP_TAC</a>(<m c=9>TAUT</m> <t>`p <a s=67>==&gt;</a> (q &lt;=&gt; p <a s=105>/\</a> q)`</t>) <a s=53>THEN</a> <a s=106>ASM_ARITH_TAC</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Core correctness theorem                                                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=107>MLDSA_CHKNORM_CORRECT</d> = <a s=48>prove</a>(
+ <t>`forall <v>a</v> (<v>x</v>:<a s=97>num</a>-&gt;<a s=38>int32</a>) (<v>bound</v>:<a s=38>int32</a>) <v>pc</v>.
+        <a s=108>nonoverlapping</a> (<a s=34>word</a> <v>pc</v>, <a s=7>LENGTH</a> mldsa_chknorm_mc) (<v>a</v>, 1024)
+        <a s=67>==&gt;</a> <a s=109>ensures</a> <a s=110>arm</a>
+             (\<v>s</v>. <a s=111>aligned_bytes_loaded</a> <v>s</v> (<a s=34>word</a> <v>pc</v>) mldsa_chknorm_mc <a s=105>/\</a>
+                  <a s=112>read</a> PC <v>s</v> = <a s=34>word</a>(<v>pc</v> <m c=10>+</m> <a s=19>MLDSA_CHKNORM_CORE_START</a>) <a s=105>/\</a>
+                  <a s=115>C_ARGUMENTS</a> [<v>a</v>; <a s=46>word_zx</a> <v>bound</v>] <v>s</v> <a s=105>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=4>&lt;</m> 256 <a s=67>==&gt;</a>
+                     <a s=112>read</a>(memory <a s=116>:&gt;</a> <a s=117>bytes32</a>(<a s=118>word_add</a> <v>a</v> (<a s=34>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v> = <v>x</v> <v>i</v>) <a s=105>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=4>&lt;</m> 256 <a s=67>==&gt;</a> <m c=2>abs</m>(<a s=39>ival</a>(<v>x</v> <v>i</v>)) <m c=4>&lt;</m> <m c=5>&amp;</m>2 <m c=6>pow</m> 31))
+             (\<v>s</v>. <a s=112>read</a> PC <v>s</v> = <a s=34>word</a>(<v>pc</v> <m c=10>+</m> <a s=21>MLDSA_CHKNORM_CORE_END</a>) <a s=105>/\</a>
+                  <a s=112>read</a> <a s=119>X0</a> <v>s</v> = <a s=34>word</a>(<a s=35>bitval</a>(exists <v>i</v>. <v>i</v> <m c=4>&lt;</m> 256 <a s=105>/\</a> <m c=2>abs</m>(<a s=39>ival</a>(<v>x</v> <v>i</v>)) <m c=3>&gt;=</m> <a s=39>ival</a> <v>bound</v>)))
+             (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=56>CONV_TAC</a> <a s=25>CHKNORM_LENGTH_SIMPLIFY_CONV</a> <a s=53>THEN</a>
+  <a s=120>MAP_EVERY</a> <a s=96>X_GEN_TAC</a> [<t>`a:<a s=121>int64</a>`</t>; <t>`x:<a s=97>num</a>-&gt;<a s=38>int32</a>`</t>; <t>`bound:<a s=38>int32</a>`</t>; <t>`pc:<a s=97>num</a>`</t>] <a s=53>THEN</a>
+  <a s=52>REWRITE_TAC</a>[<a s=122>MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI</a>; <a s=123>C_ARGUMENTS</a>;
+              <a s=124>NONOVERLAPPING_CLAUSES</a>] <a s=53>THEN</a>
+  <a s=125>DISCH_THEN</a>(<a s=126>REPEAT_TCL</a> <a s=127>CONJUNCTS_THEN</a> <a s=128>ASSUME_TAC</a>) <a s=53>THEN</a>
+  <c>(* Expand bounded foralls in precondition to 256 explicit cases *)</c>
+  <a s=129>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=53>THEN</a>
+  <a s=130>UNDISCH_TAC</a> <t>`forall <v>i</v>. <v>i</v> <m c=4>&lt;</m> 256 <a s=67>==&gt;</a> <a s=112>read</a> (memory <a s=116>:&gt;</a> <a s=117>bytes32</a> (<a s=118>word_add</a> a (<a s=34>word</a> (4 <m c=8>*</m> <v>i</v>)))) s0 = x <v>i</v>`</t> <a s=53>THEN</a>
+  <a s=56>CONV_TAC</a>(<a s=131>ONCE_DEPTH_CONV</a> (<a s=132>EXPAND_CASES_CONV</a> <a s=26>THENC</a> <a s=131>ONCE_DEPTH_CONV</a> <a s=133>NUM_MULT_CONV</a>)) <a s=53>THEN</a> <a s=134>REPEAT</a> <a s=135>STRIP_TAC</a> <a s=53>THEN</a>
+  <c>(* Merge bytes32 reads into bytes128 reads (64 merges for 256 coefficients) *)</c>
+  <a s=76>MP_TAC</a>(<a s=136>end_itlist</a> <a s=137>CONJ</a> (<a s=138>map</a> (<k>fun</k> n -&gt; <a s=139>READ_MEMORY_MERGE_CONV</a> 2
+            (<a s=140>subst</a>[<a s=141>mk_small_numeral</a>(16*<a href="#L152">n</a>),<t>`n:<a s=97>num</a>`</t>]
+                  <t>`<a s=112>read</a> (memory <a s=116>:&gt;</a> <a s=142>bytes128</a>(<a s=118>word_add</a> a (<a s=34>word</a> n))) s0`</t>))
+            (0<a s=143>--</a>63))) <a s=53>THEN</a>
+  <a s=102>ASM_REWRITE_TAC</a>[<a s=144>WORD_ADD_0</a>] <a s=53>THEN</a>
+  <a s=145>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=112>read</a> (memory <a s=116>:&gt;</a> <a s=117>bytes32</a> a) s = x`</t>] <a s=53>THEN</a>
+  <a s=135>STRIP_TAC</a> <a s=53>THEN</a>
+  <c>(* Symbolically execute all instructions until target PC *)</c>
+  <a s=146>MAP_UNTIL_TARGET_PC</a> (<k>fun</k> n -&gt;
+    <a s=147>ARM_STEPS_TAC</a> <a s=3>MLDSA_CHKNORM_EXEC</a> [<a href="#L160">n</a>] <a s=53>THEN</a>
+    <a s=148>RULE_ASSUM_TAC</a>(<a s=9>CONV_RULE</a>(<a s=149>TOP_DEPTH_CONV</a> <a s=150>WORD_SIMPLE_SUBWORD_CONV</a>)) <a s=53>THEN</a>
+    <a s=148>RULE_ASSUM_TAC</a>(<a s=151>REWRITE_RULE</a>[<a s=152>WORD_SUBWORD_OR</a>; <a s=153>GSYM</a> <a s=29>bit_to_mask32</a>; <a s=89>WORD_JOIN_OR_TYBIT0</a>; <a s=154>SYM</a> (<a s=155>SPEC_ALL</a> <a s=36>bd</a>); <a s=84>BIT_TO_MASK32_OR</a>;
+      <a s=156>WORD_BLAST</a> <t>`<a s=50>val</a>(<a s=88>word_subword</a> (x:32 <a s=32>word</a>) (0,32) : 128 <a s=32>word</a>) = <a s=50>val</a> x`</t>;
+      <a s=47>MAX_VAL_BIT_TO_MASK32</a>; <a s=86>MASK32_TO_BIT</a>])) 1 <a s=53>THEN</a>
+
+  <c>(* Close the state relation *)</c>
+  <a s=157>ENSURES_FINAL_STATE_TAC</a> <a s=53>THEN</a> <a s=102>ASM_REWRITE_TAC</a>[] <a s=53>THEN</a>
+  <a s=145>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=112>read</a> t s = x`</t>] <a s=53>THEN</a>
+
+  <a s=148>RULE_ASSUM_TAC</a> (<a s=9>CONV_RULE</a> (<a s=131>ONCE_DEPTH_CONV</a> <a s=132>EXPAND_CASES_CONV</a>)) <a s=53>THEN</a>
+  <a s=134>REPEAT</a>(<a s=75>FIRST_X_ASSUM</a>(<a s=127>CONJUNCTS_THEN</a> <a s=128>ASSUME_TAC</a>)) <a s=53>THEN</a>
+  <a s=158>IMP_REWRITE_TAC</a> [<a s=59>BD_SIMP</a>] <a s=53>THEN</a>
+  <a s=159>POP_ASSUM_LIST</a> (<a s=160>K</a> <a s=80>ALL_TAC</a>) <a s=53>THEN</a>
+
+  <c>(* Convert to ! instead of ? and split *)</c>
+  <a s=161>GEN_REWRITE_TAC</a> (<a s=162>BINOP_CONV</a> <a s=163>o</a> <a s=131>ONCE_DEPTH_CONV</a>) [<a s=48>prove</a> (<t>`b = <a s=164>~</a> (<a s=164>~</a> (b : <a s=31>bool</a>))`</t>, <a s=52>REWRITE_TAC</a>[])] <a s=53>THEN</a>
+  <a s=161>GEN_REWRITE_TAC</a> <a s=165>TOP_SWEEP_CONV</a> [<a s=166>MESON</a>[] <t>`<a s=164>~</a>(exists <v>i</v>. <v>i</v> <m c=4>&lt;</m> n <a s=105>/\</a> P <v>i</v>) &lt;=&gt; (forall <v>i</v>. <v>i</v> <m c=4>&lt;</m> n <a s=67>==&gt;</a> <a s=164>~</a>P <v>i</v>)`</t>; <a s=167>DE_MORGAN_THM</a>] <a s=53>THEN</a>
+  <a s=56>CONV_TAC</a> (<a s=131>ONCE_DEPTH_CONV</a> <a s=132>EXPAND_CASES_CONV</a>) <a s=53>THEN</a>
+  <a s=134>REPEAT</a> <a s=168>AP_TERM_TAC</a> <a s=53>THEN</a> <a s=169>EQ_TAC</a> <a s=53>THEN</a> <a s=170>SIMP_TAC</a>[]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Subroutine correctness theorem (includes return)                          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=171>MLDSA_CHKNORM_SUBROUTINE_CORRECT</d> = <a s=48>prove</a>(
+ <t>`forall <v>a</v> (<v>x</v>:<a s=97>num</a>-&gt;<a s=38>int32</a>) (<v>bound</v>:<a s=38>int32</a>) <v>pc</v> <v>returnaddress</v>.
+        <a s=108>nonoverlapping</a> (<a s=34>word</a> <v>pc</v>, <a s=7>LENGTH</a> mldsa_chknorm_mc) (<v>a</v>, 1024)
+        <a s=67>==&gt;</a> <a s=109>ensures</a> <a s=110>arm</a>
+             (\<v>s</v>. <a s=111>aligned_bytes_loaded</a> <v>s</v> (<a s=34>word</a> <v>pc</v>) mldsa_chknorm_mc <a s=105>/\</a>
+                  <a s=112>read</a> PC <v>s</v> = <a s=34>word</a> <v>pc</v> <a s=105>/\</a>
+                  <a s=112>read</a> <a s=172>X30</a> <v>s</v> = <v>returnaddress</v> <a s=105>/\</a>
+                  <a s=115>C_ARGUMENTS</a> [<v>a</v>; <a s=46>word_zx</a> <v>bound</v>] <v>s</v> <a s=105>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=4>&lt;</m> 256 <a s=67>==&gt;</a>
+                     <a s=112>read</a>(memory <a s=116>:&gt;</a> <a s=117>bytes32</a>(<a s=118>word_add</a> <v>a</v> (<a s=34>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v> = <v>x</v> <v>i</v>) <a s=105>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=4>&lt;</m> 256 <a s=67>==&gt;</a> <m c=2>abs</m>(<a s=39>ival</a>(<v>x</v> <v>i</v>)) <m c=4>&lt;</m> <m c=5>&amp;</m>2 <m c=6>pow</m> 31))
+             (\<v>s</v>. <a s=112>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=105>/\</a>
+                  <a s=112>read</a> <a s=119>X0</a> <v>s</v> = <a s=34>word</a>(<a s=35>bitval</a>(exists <v>i</v>. <v>i</v> <m c=4>&lt;</m> 256 <a s=105>/\</a> <m c=2>abs</m>(<a s=39>ival</a>(<v>x</v> <v>i</v>)) <m c=3>&gt;=</m> <a s=39>ival</a> <v>bound</v>)))
+             (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=56>CONV_TAC</a> <a s=25>CHKNORM_LENGTH_SIMPLIFY_CONV</a> <a s=53>THEN</a>
+  <k>let</k> TWEAK_CONV =
+    <a s=131>ONCE_DEPTH_CONV</a> <a s=132>EXPAND_CASES_CONV</a> <a s=26>THENC</a>
+    <a s=131>ONCE_DEPTH_CONV</a> <a s=133>NUM_MULT_CONV</a> <a s=26>THENC</a>
+    <a s=173>PURE_REWRITE_CONV</a> [<a s=144>WORD_ADD_0</a>] <k>in</k>
+  <a s=56>CONV_TAC</a> <a href="#L201">TWEAK_CONV</a> <a s=53>THEN</a>
+  <a s=174>ARM_ADD_RETURN_NOSTACK_TAC</a> <a s=3>MLDSA_CHKNORM_EXEC</a>
+   (<a s=9>CONV_RULE</a> <a href="#L201">TWEAK_CONV</a>
+     (<a s=9>CONV_RULE</a> <a s=25>CHKNORM_LENGTH_SIMPLIFY_CONV</a> <a s=107>MLDSA_CHKNORM_CORRECT</a>)));;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Constant-time and memory safety proof.                                    *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="consttime.ml.html"><g>"arm/proofs/consttime.ml"</g></a>;;
+<a s=0>needs</a> <a href="subroutine_signatures.ml.html"><g>"arm/proofs/subroutine_signatures.ml"</g></a>;;
+
+<k>let</k> <d s=175>full_spec</d>,<d s=176>public_vars</d> = <a s=177>mk_safety_spec</a>
+    ~keep_maychanges:<k>false</k>
+    (<a s=178>assoc</a> <g>"mldsa_chknorm"</g> <a s=179>subroutine_signatures</a>)
+    <a s=171>MLDSA_CHKNORM_SUBROUTINE_CORRECT</a>
+    <a s=3>MLDSA_CHKNORM_EXEC</a>;;
+
+<k>let</k> <d s=180>MLDSA_CHKNORM_SUBROUTINE_SAFE</d> = <a s=181>time</a> <a s=48>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>a</v> (<v>bound</v>:<a s=38>int32</a>) <v>pc</v> <v>returnaddress</v>.
+           <a s=108>nonoverlapping</a> (<a s=34>word</a> <v>pc</v>,<a s=7>LENGTH</a> mldsa_chknorm_mc) (<v>a</v>,1024)
+           <a s=67>==&gt;</a> <a s=109>ensures</a> <a s=110>arm</a>
+               (\<v>s</v>.
+                    <a s=111>aligned_bytes_loaded</a> <v>s</v> (<a s=34>word</a> <v>pc</v>)
+                    mldsa_chknorm_mc <a s=105>/\</a>
+                    <a s=112>read</a> PC <v>s</v> = <a s=34>word</a> <v>pc</v> <a s=105>/\</a>
+                    <a s=112>read</a> <a s=172>X30</a> <v>s</v> = <v>returnaddress</v> <a s=105>/\</a>
+                    <a s=115>C_ARGUMENTS</a> [<v>a</v>; <a s=46>word_zx</a> <v>bound</v>] <v>s</v> <a s=105>/\</a>
+                    <a s=112>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=112>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=105>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=112>read</a> events <v>s</v> = <a s=182>APPEND</a> <v>e2</v> <v>e</v> <a s=105>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>a</v> <v>pc</v> <v>returnaddress</v> <a s=105>/\</a>
+                         <a s=183>memaccess_inbounds</a> <v>e2</v> [<v>a</v>,1024] []))
+               (\<v>s</v> <v>s'</v>. true)`</t>,
+  <a s=184>ASSERT_CONCL_TAC</a> <a s=175>full_spec</a> <a s=53>THEN</a>
+  <a s=185>PROVE_SAFETY_SPEC_TAC</a> ~<a s=176>public_vars</a>:<a s=176>public_vars</a> <a s=3>MLDSA_CHKNORM_EXEC</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[389,""],[370,"decode.ml.html"],[128,"arm.ml.html"],[109,"../../../hol-light/simp.ml.html"],[89,"../../../hol-light/lists.ml.html"],[88,"../../../hol-light/lib.ml.html"],[70,"../../../hol-light/equal.ml.html"],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[85,"../../../hol-light/int.ml.html"],[105,"../../../hol-light/realax.ml.html"],[57,"../../../hol-light/arith.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[66,"../../../hol-light/class.ml.html"],[65,"../../../hol-light/cart.ml.html"],[97,"../../../hol-light/nums.ml.html"],[559,"../../common/overlap.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"instruction.ml.html"],[536,"../../common/components.ml.html"],[569,"../../common/wordlist.ml.html"],[58,"../../../hol-light/basics.ml.html"],[557,"../../common/misc.ml.html"],[558,"../../common/mlkem_mldsa.ml.html"],[81,"../../../hol-light/impconv.ml.html"],[93,"../../../hol-light/meson.ml.html"],[357,"consttime.ml.html"],[487,"subroutine_signatures.ml.html"],[567,"../../common/safety.ml.html"],[537,"../../common/consttime.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,18,0],[2,2162,75],[1,47,1],[3,79,6],[1,53,2],[4,627,41],[5,43,153],[6,32,9],[7,344,40],[7,139,22],[5,752,137],[1,57,3],[8,575,19],[9,150,27],[1,58,20],[1,60,4],[1,61,21],[1,63,5],[1,64,22],[1,66,6],[1,67,23],[10,122,571],[11,1764,255],[12,842,281],[1,69,7],[7,101,14],[13,1478,40],[12,52,2],[1,80,8],[1,80,24],[14,114,75],[15,397,1034],[15,2345,983],[15,535,956],[15,216,951],[1,83,9],[1,83,25],[15,421,1038],[15,955,957],[15,960,958],[10,142,573],[11,1776,259],[10,81,566],[11,1770,257],[12,282,275],[15,3551,1004],[1,86,10],[16,907,115],[12,292,277],[15,526,955],[17,373,72],[4,666,55],[16,134,8],[18,163,17],[15,218,30],[16,350,46],[15,8260,913],[10,2190,493],[1,92,11],[10,78,565],[11,1767,256],[12,278,274],[10,87,568],[11,397,242],[10,173,577],[11,1779,260],[17,159,69],[16,432,57],[16,705,92],[16,404,53],[16,134,9],[16,582,73],[15,1102,190],[15,55,9],[16,698,91],[16,446,58],[10,337,58],[10,701,332],[10,2327,496],[16,177,14],[15,3566,500],[15,56,10],[16,366,47],[1,102,12],[15,2074,979],[1,108,13],[15,1957,978],[15,3900,1010],[1,116,14],[15,3836,1009],[19,323,119],[15,434,71],[15,2076,319],[15,3861,541],[19,354,59],[16,472,62],[20,62,38],[18,165,18],[10,130,572],[12,146,271],[19,15,106],[4,675,59],[18,171,19],[18,371,52],[17,98,68],[10,2192,494],[1,129,15],[21,680,78],[22,1248,209],[3,138,84],[23,91,28],[24,76,51],[10,105,570],[12,49,270],[25,593,749],[24,121,54],[26,1827,341],[15,2165,981],[25,95,584],[16,192,19],[15,422,1039],[25,653,202],[25,592,196],[21,899,75],[16,639,79],[16,218,25],[16,629,76],[16,249,32],[22,1291,133],[16,458,60],[7,214,31],[13,1511,45],[13,219,23],[16,183,16],[16,688,89],[6,128,25],[17,103,12],[6,48,12],[27,333,28],[28,160,19],[20,238,27],[26,1835,343],[6,188,33],[15,4630,600],[29,1342,121],[30,1054,112],[3,539,41],[16,276,39],[7,217,34],[15,4443,591],[4,644,46],[15,4117,566],[7,373,43],[7,66,7],[17,277,34],[15,6777,844],[22,2327,165],[31,18,5],[16,267,36],[6,22,4],[4,662,53],[7,195,29],[6,28,7],[17,429,74],[7,218,35],[32,987,72],[18,185,20],[16,392,50],[16,451,59],[4,732,73],[1,186,16],[25,125,614],[4,624,40],[3,946,67],[1,217,17],[1,217,18],[33,18,0],[6,298,56],[34,1,0],[1,223,19],[6,464,85],[5,35,151],[35,179,20],[36,640,13],[33,33,1]];window.HOLDOC_SETS=[[13,14],[22,23,24],[41,42],[43,44,45],[60,61,62],[63,64],[65,66],[78,79],[99,100],[103,104],[113,114]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

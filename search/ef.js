@@ -1,0 +1,1 @@
+HOLDOC.shard("ef",[["ef_riscv_rvc","ef_riscv_rvc","value","src/riscv/proofs/decode.ml.html#L532","riscv/proofs/decode.ml"],["ef_riscv_rve","ef_riscv_rve","value","src/riscv/proofs/decode.ml.html#L533","riscv/proofs/decode.ml"],["effect_info","effect_info","value","src/tools/sail/backend/sail_plugin_hol_light.ml.html#L137","tools/sail/backend/sail_plugin_hol_light.ml"]]);

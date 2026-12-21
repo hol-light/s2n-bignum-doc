@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/backend/hol_term.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/backend/hol_term.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/backend/hol_term.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (6)</summary><ul class="outline"><li class="k-value"><a href="#L69" title="pattern_variables">pattern_variables</a></li>
+<li class="k-value"><a href="#L77" title="children">children</a></li>
+<li class="k-value"><a href="#L88" title="map_children">map_children</a></li>
+<li class="k-value"><a href="#L104" title="has_marker">has_marker</a></li>
+<li class="k-value"><a href="#L109" title="mentions">mentions</a></li>
+<li class="k-value"><a href="#L114" title="simplify_bindings">simplify_bindings</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="235"></pre><pre class="src"><c>(* HOL terms as the translator builds them, and the simplification of
+   their bindings before printing. This module is part of the trusted
+   translator; it is separate so that tests/test_simplify.py can check
+   simplify_bindings on its own. *)</c>
+<k>open</k> Libsail
+
+<c>(* htyp records the supported HOL representation of a source type. term is
+   the translation result, printed only after all selected bodies succeed.
+   Neither representation constructs kernel theorems; HOL checks the emitted
+   definitions later. Partial_word and Bounded_value are internal evidence
+   about a backing term, not additional observable HOL value constructors. *)</c>
+<k>type</k> htyp = Word <k>of</k> int | Poly_word <k>of</k> string | Empty_bits | Dynamic_bits | Int | Bool | String_type | Unit | Tuple <k>of</k> htyp list | Enum <k>of</k> string
+          | Record <k>of</k> (string * htyp) list | Result <k>of</k> htyp * htyp
+          | Option_type <k>of</k> htyp | Unit_variant <k>of</k> string * Ast.id list
+          | Binary_variant <k>of</k> (string * htyp) * (string * htyp)
+
+<k>type</k> term =
+  <c>(* Non-local architectural fault, not a HOL value. Instruction relations
+     may contain this marker; lower_faults interprets it as universal final
+     state admission and propagates it through intermediate let bindings. *)</c>
+  | Fault
+  <c>(* EndOfInstruction preserves the reached state and skips the rest of the
+     instruction. A failed source assertion admits no normal outcome. *)</c>
+  | Stop <k>of</k> term
+  | Reject
+  <c>(* Fresh, typed choices denote Sail undefined values, not chosen defaults.
+     They are existentially bound when the complete relation is lowered. *)</c>
+  | Choose <k>of</k> term * term
+  | Exists <k>of</k> term * term
+  | Atom <k>of</k> string
+  <c>(* Literal source bytes, not text to interpolate into a HOL quotation. *)</c>
+  | String_literal <k>of</k> string
+  | App <k>of</k> string * term list
+  | Infix <k>of</k> string * term * term
+  | Cond <k>of</k> term * term * term
+  | Tuple_term <k>of</k> term list
+  | Let <k>of</k> term * term * term
+  | Typed <k>of</k> term * htyp
+  | Lambda <k>of</k> term * term
+  <c>(* Internal backing terms are not observations of unknown source bits.
+     Every source read or externally visible write must discharge the mask. *)</c>
+  | Partial_word <k>of</k> term * int * int list
+  <c>(* Bounds describe an already evaluated value; printing retains its
+     original backing term. They never stand in for evaluation or effects. *)</c>
+  | Bounded_value <k>of</k> term * Nat_big_num.num * Nat_big_num.num
+  <c>(* Print the shared call, but retain facts computed from the same checked
+     source at this actual call. This keeps constant assertions, bounds and
+     branch decisions without erasing the call or its argument effects. *)</c>
+  | Shared_value <k>of</k> term * term
+
+<c>(* Printing removes bindings that the printed term does not need. Each
+   step replaces a HOL term by an equal one:
+   - let x = v in b is b if x is not free in b, for every v: HOL terms
+     denote values and have no effects, and the state is an explicit
+     argument. The same holds for a tuple pattern, since every pair is a
+     pair of its components.
+   - ?x. b is b if x is not free in b: every HOL type has a value.
+   - let x = y in b, for a variable y, is b with y for x. This is done
+     only if no binder inside b binds y: y is bound nowhere in the term,
+     or only by a binder around this let.
+   - let (a,b) = (x,y) in b is let a = x in let b = y in b if neither x
+     nor y mentions a or b.
+   - (t:ty):ty is t:ty.
+   A binding whose value still holds a fault, stop, rejection or choice
+   marker is kept: those are not HOL values, and print_term refuses them.
+   Internal wrappers that print as their backing term become that term. *)</c>
+<k>module</k> Name_set = Set.Make(String)
+
+<k>let</k> <k>rec</k> <d s=0>pattern_variables</d> = <k>function</k>
+  | Atom name -&gt; [<a href="#L70">name</a>]
+  | Typed (pattern, _) -&gt; <a s=0>pattern_variables</a> <a href="#L71">pattern</a>
+  | Tuple_term patterns -&gt; List.concat_map <a s=0>pattern_variables</a> <a href="#L72">patterns</a>
+  | _ -&gt; []
+
+<c>(* The immediate subterms that print_term prints, binder patterns
+   included; internal wrappers print as their backing term. *)</c>
+<k>let</k> <d s=1>children</d> = <k>function</k>
+  | Fault | Reject | Atom _ | String_literal _ -&gt; []
+  | Stop value | Typed (value, _) | Partial_word (value, _, _)
+  | Bounded_value (value, _, _) | Shared_value (value, _) -&gt; [<a href="#L80">value</a>]
+  | Choose (left, right) | Exists (left, right) | Lambda (left, right)
+  | Infix (_, left, right) -&gt; [<a href="#L82">left</a>; <a href="#L82">right</a>]
+  | Let (first, second, third) | Cond (first, second, third) -&gt; [<a href="#L83">first</a>; <a href="#L83">second</a>; <a href="#L83">third</a>]
+  | App (_, values) | Tuple_term values -&gt; <a href="#L84">values</a>
+
+<c>(* The same term with f applied to each immediate subterm other than a
+   binder pattern. *)</c>
+<k>let</k> <d s=2>map_children</d> f = <k>function</k>
+  | (Fault | Reject | Atom _ | String_literal _) <k>as</k> term -&gt; <a href="#L89">term</a>
+  | Stop value -&gt; <a href="#L90">Stop</a> (<a href="#L88">f</a> <a href="#L90">value</a>)
+  | Typed (value, typ) -&gt; <a href="#L91">Typed</a> (<a href="#L88">f</a> <a href="#L91">value</a>, <a href="#L91">typ</a>)
+  | Partial_word (value, width, known) -&gt; <a href="#L92">Partial_word</a> (<a href="#L88">f</a> <a href="#L92">value</a>, <a href="#L92">width</a>, <a href="#L92">known</a>)
+  | Bounded_value (value, low, high) -&gt; <a href="#L93">Bounded_value</a> (<a href="#L88">f</a> <a href="#L93">value</a>, <a href="#L93">low</a>, <a href="#L93">high</a>)
+  | Shared_value (value, facts) -&gt; <a href="#L94">Shared_value</a> (<a href="#L88">f</a> <a href="#L94">value</a>, <a href="#L94">facts</a>)
+  | Choose (pattern, body) -&gt; <a href="#L95">Choose</a> (<a href="#L95">pattern</a>, <a href="#L88">f</a> <a href="#L95">body</a>)
+  | Exists (pattern, body) -&gt; <a href="#L96">Exists</a> (<a href="#L96">pattern</a>, <a href="#L88">f</a> <a href="#L96">body</a>)
+  | Lambda (pattern, body) -&gt; <a href="#L97">Lambda</a> (<a href="#L97">pattern</a>, <a href="#L88">f</a> <a href="#L97">body</a>)
+  | Infix (operator, left, right) -&gt; <a href="#L98">Infix</a> (<a href="#L98">operator</a>, <a href="#L88">f</a> <a href="#L98">left</a>, <a href="#L88">f</a> <a href="#L98">right</a>)
+  | Let (pattern, value, body) -&gt; <a href="#L99">Let</a> (<a href="#L99">pattern</a>, <a href="#L88">f</a> <a href="#L99">value</a>, <a href="#L88">f</a> <a href="#L99">body</a>)
+  | Cond (condition, yes, no) -&gt; <a href="#L100">Cond</a> (<a href="#L88">f</a> <a href="#L100">condition</a>, <a href="#L88">f</a> <a href="#L100">yes</a>, <a href="#L88">f</a> <a href="#L100">no</a>)
+  | App (name, values) -&gt; <a href="#L101">App</a> (<a href="#L101">name</a>, List.map <a href="#L88">f</a> <a href="#L101">values</a>)
+  | Tuple_term values -&gt; <a href="#L102">Tuple_term</a> (List.map <a href="#L88">f</a> <a href="#L102">values</a>)
+
+<k>let</k> <k>rec</k> <d s=3>has_marker</d> = <k>function</k>
+  | Fault | Stop _ | Reject | Choose _ -&gt; <k>true</k>
+  | term -&gt; List.exists <a s=3>has_marker</a> (<a s=1>children</a> <a href="#L106">term</a>)
+
+<c>(* Whether a name occurs anywhere in a term, bound or free. *)</c>
+<k>let</k> <k>rec</k> <d s=4>mentions</d> name = <k>function</k>
+  | Atom other -&gt; <a href="#L110">other</a> = <a href="#L109">name</a>
+  | App (other, _) <k>when</k> other = <a href="#L109">name</a> -&gt; <k>true</k>
+  | term -&gt; List.exists (<a s=4>mentions</a> <a href="#L109">name</a>) (<a s=1>children</a> <a href="#L112">term</a>)
+
+<k>let</k> <d s=5>simplify_bindings</d> term =
+  <c>(* How often each name is bound anywhere in the term. *)</c>
+  <k>let</k> bound = Hashtbl.create 1024 <k>in</k>
+  <k>let</k> <k>rec</k> count term =
+    (<k>match</k> <a href="#L117">term</a> <k>with</k>
+     | Let (pattern, _, _) | Lambda (pattern, _) | Exists (pattern, _)
+     | Choose (pattern, _) -&gt;
+         List.iter (<k>fun</k> name -&gt;
+           Hashtbl.replace <a href="#L116">bound</a> <a href="#L121">name</a>
+             (1 + Option.value (Hashtbl.find_opt <a href="#L116">bound</a> <a href="#L121">name</a>) ~default:0))
+           (<a s=0>pattern_variables</a> <a href="#L120">pattern</a>)
+     | _ -&gt; ());
+    List.iter <a href="#L117">count</a> (<k>match</k> <a href="#L117">term</a> <k>with</k>
+      | Let (_, value, body) -&gt; [<a href="#L127">value</a>; <a href="#L127">body</a>]
+      | Lambda (_, body) | Exists (_, body) | Choose (_, body) -&gt; [<a href="#L128">body</a>]
+      | term -&gt; <a s=1>children</a> <a href="#L129">term</a>) <k>in</k>
+  <a href="#L117">count</a> <a href="#L114">term</a>;
+  <k>let</k> binders name = Option.value (Hashtbl.find_opt <a href="#L116">bound</a> <a href="#L131">name</a>) ~default:0 <k>in</k>
+  <c>(* The steps below rely on two facts about the translator's terms; refuse
+     a term without them rather than print a wrong one. A call's head is a
+     constant, never a bound name, since rename does not substitute heads.
+     An atom is one name or a closed constant, since free names are
+     compared as whole atoms; the one composite atom is (dimindex(:N)). *)</c>
+  <k>let</k> <k>rec</k> check term =
+    (<k>match</k> <a href="#L137">term</a> <k>with</k>
+     | App (name, _) <k>when</k> Hashtbl.mem <a href="#L116">bound</a> <a s=6>name</a> -&gt;
+         failwith (<g>"HOL Light: binding simplification: the call head "</g> ^ <a href="#L139">name</a> ^
+           <g>" is also a bound name"</g>)
+     | Atom text <k>when</k> String.exists (<k>fun</k> c -&gt; c = ' ' || c = '\n' || c = '\t') text ||
+                      (String.contains text '(' &amp;&amp;
+                       not (String.starts_with ~prefix:<g>"(dimindex(:"</g> text)) -&gt;
+         failwith (<g>"HOL Light: binding simplification: the atom "</g> ^ <a href="#L142">text</a> ^
+           <g>" is not a single name"</g>)
+     | _ -&gt; ());
+    List.iter <a href="#L137">check</a> (<a s=1>children</a> <a href="#L137">term</a>) <k>in</k>
+  <a href="#L137">check</a> <a href="#L114">term</a>;
+  <c>(* Top down: replace renamed variables, keeping shadowing. enclosing
+     holds the names bound around the current point. *)</c>
+  <k>let</k> <k>rec</k> rename enclosing aliases term =
+    <k>let</k> go = <a href="#L152">rename</a> <a href="#L152">enclosing</a> <a href="#L152">aliases</a> <k>in</k>
+    <k>let</k> under pattern body =
+      <k>let</k> names = <a s=0>pattern_variables</a> <a href="#L154">pattern</a> <k>in</k>
+      <a href="#L152">rename</a> (List.fold_right Name_set.add <a href="#L155">names</a> <a href="#L152">enclosing</a>)
+        (List.filter (<k>fun</k> (name, _) -&gt; not (List.mem <a href="#L157">name</a> <a href="#L155">names</a>)) <a href="#L152">aliases</a>) <a href="#L154">body</a> <k>in</k>
+    <k>let</k> variable = <k>function</k>
+      | Atom name | Typed (Atom name, _) -&gt;
+          <a href="#L131">binders</a> <a href="#L159">name</a> = 0 || (<a href="#L131">binders</a> <a href="#L159">name</a> = 1 &amp;&amp; Name_set.mem <a href="#L159">name</a> <a href="#L152">enclosing</a>)
+      | _ -&gt; <k>false</k> <k>in</k>
+    <k>match</k> <a href="#L152">term</a> <k>with</k>
+    | Atom name -&gt; Option.value (List.assoc_opt <a href="#L163">name</a> <a href="#L152">aliases</a>) ~default:<a href="#L152">term</a>
+    | Let ((Atom name | Typed (Atom name, _)) <k>as</k> pattern, value, body) -&gt;
+        <k>let</k> value = <a href="#L153">go</a> <a href="#L164">value</a> <k>in</k>
+        <k>if</k> <a href="#L158">variable</a> <a href="#L165">value</a> <k>then</k>
+          <a href="#L152">rename</a> (Name_set.add <a href="#L164">name</a> <a href="#L152">enclosing</a>)
+            ((<a href="#L164">name</a>, <a href="#L165">value</a>) :: List.remove_assoc <a href="#L164">name</a> <a href="#L152">aliases</a>) <a href="#L164">body</a>
+        <k>else</k> <a href="#L164">Let</a> (<a href="#L164">pattern</a>, <a href="#L165">value</a>, <a href="#L154">under</a> <a href="#L164">pattern</a> <a href="#L164">body</a>)
+    | Let (Tuple_term patterns, Tuple_term values, body)
+        <k>when</k> List.length patterns = List.length values &amp;&amp;
+             not (List.exists (<k>fun</k> <a href="#L165">value</a> -&gt;
+               List.exists (<k>fun</k> <a s=6>name</a> -&gt; <a s=4>mentions</a> <a s=6>name</a> <a href="#L165">value</a>)
+                 (List.concat_map <a s=0>pattern_variables</a> patterns)) values) -&gt;
+        <c>(* let (a,b) = (x,y) in b is let a = x in let b = y in b when
+           neither x nor y mentions a or b. *)</c>
+        <a href="#L153">go</a> (List.fold_right2 (<k>fun</k> pattern value body -&gt; <a href="#L170">Let</a> (<a href="#L177">pattern</a>, <a href="#L177">value</a>, <a href="#L177">body</a>))
+              <a href="#L170">patterns</a> <a href="#L170">values</a> <a href="#L170">body</a>)
+    | Let (pattern, value, body) -&gt; <a href="#L179">Let</a> (<a href="#L179">pattern</a>, <a href="#L153">go</a> <a href="#L179">value</a>, <a href="#L154">under</a> <a href="#L179">pattern</a> <a href="#L179">body</a>)
+    | Lambda (pattern, body) -&gt; <a href="#L180">Lambda</a> (<a href="#L180">pattern</a>, <a href="#L154">under</a> <a href="#L180">pattern</a> <a href="#L180">body</a>)
+    | Exists (pattern, body) -&gt; <a href="#L181">Exists</a> (<a href="#L181">pattern</a>, <a href="#L154">under</a> <a href="#L181">pattern</a> <a href="#L181">body</a>)
+    | Typed (value, typ) -&gt;
+        (<k>match</k> <a href="#L153">go</a> <a href="#L182">value</a> <k>with</k>
+         | Typed (inner, inner_typ) <k>when</k> inner_typ = <a href="#L182">typ</a> -&gt; <a href="#L184">Typed</a> (<a href="#L184">inner</a>, <a href="#L182">typ</a>)
+         | value -&gt; <a href="#L182">Typed</a> (<a href="#L185">value</a>, <a href="#L182">typ</a>))
+    | Partial_word (value, _, _) | Bounded_value (value, _, _)
+    | Shared_value (value, _) -&gt; <a href="#L153">go</a> <a href="#L187">value</a>
+    | term -&gt; <a s=2>map_children</a> <a href="#L153">go</a> <a href="#L188">term</a> <k>in</k>
+  <c>(* Bottom up: drop unused bindings; return the free names too. App's
+     head counts as an occurrence, to be safe. *)</c>
+  <k>let</k> <k>rec</k> prune term = <k>match</k> <a href="#L191">term</a> <k>with</k>
+    | Atom name -&gt; <a href="#L191">term</a>, Name_set.singleton <a href="#L192">name</a>
+    | String_literal _ | Fault | Reject -&gt; <a href="#L191">term</a>, Name_set.empty
+    | Let (pattern, value, body) -&gt;
+        <k>let</k> body, free = <a href="#L191">prune</a> <a href="#L194">body</a> <k>in</k>
+        <k>let</k> names = <a s=0>pattern_variables</a> <a href="#L194">pattern</a> <k>in</k>
+        <k>if</k> not (List.exists (<k>fun</k> name -&gt; Name_set.mem <a href="#L197">name</a> free) <a href="#L196">names</a>) &amp;&amp;
+           not (<a s=3>has_marker</a> <a href="#L194">value</a>) <k>then</k> <a href="#L195">body</a>, free
+        <k>else</k>
+          <k>let</k> value, used = <a href="#L191">prune</a> <a href="#L194">value</a> <k>in</k>
+          <a href="#L194">Let</a> (<a href="#L194">pattern</a>, <a href="#L200">value</a>, <a href="#L195">body</a>),
+          Name_set.union used (List.fold_right Name_set.remove <a href="#L196">names</a> free)
+    | Exists (pattern, body) -&gt;
+        <k>let</k> body, free = <a href="#L191">prune</a> <a href="#L203">body</a> <k>in</k>
+        <k>let</k> names = <a s=0>pattern_variables</a> <a href="#L203">pattern</a> <k>in</k>
+        <k>if</k> List.exists (<k>fun</k> name -&gt; Name_set.mem <a href="#L206">name</a> free) <a href="#L205">names</a>
+        <k>then</k> <a href="#L203">Exists</a> (<a href="#L203">pattern</a>, <a href="#L204">body</a>), List.fold_right Name_set.remove <a href="#L205">names</a> free
+        <k>else</k> <a href="#L204">body</a>, free
+    | Lambda (pattern, body) -&gt;
+        <k>let</k> body, free = <a href="#L191">prune</a> <a href="#L209">body</a> <k>in</k>
+        <a href="#L209">Lambda</a> (<a href="#L209">pattern</a>, <a href="#L210">body</a>),
+        List.fold_right Name_set.remove (<a s=0>pattern_variables</a> <a href="#L209">pattern</a>) free
+    | App (name, values) -&gt;
+        <k>let</k> values, free = prune_all <a href="#L213">values</a> <k>in</k>
+        <a href="#L213">App</a> (<a href="#L213">name</a>, <a href="#L214">values</a>), Name_set.add <a href="#L213">name</a> free
+    | Tuple_term values -&gt;
+        <k>let</k> values, free = prune_all <a href="#L216">values</a> <k>in</k> <a href="#L216">Tuple_term</a> <a href="#L217">values</a>, free
+    | Infix (operator, left, right) -&gt;
+        <k>let</k> left, used = <a href="#L191">prune</a> <a href="#L218">left</a> <k>and</k> right, free = <a href="#L191">prune</a> <a href="#L218">right</a> <k>in</k>
+        <a href="#L218">Infix</a> (<a href="#L218">operator</a>, <a href="#L219">left</a>, <a href="#L219">right</a>), Name_set.union used free
+    | Cond (condition, yes, no) -&gt;
+        <k>let</k> condition, a = <a href="#L191">prune</a> <a href="#L221">condition</a> <k>and</k> yes, b = <a href="#L191">prune</a> <a href="#L221">yes</a> <k>and</k> no, c = <a href="#L191">prune</a> <a href="#L221">no</a> <k>in</k>
+        <a href="#L221">Cond</a> (<a href="#L222">condition</a>, <a href="#L222">yes</a>, <a href="#L222">no</a>), Name_set.union <a s=7>a</a> (Name_set.union <a s=8>b</a> c)
+    | Typed (value, typ) -&gt; <k>let</k> value, free = <a href="#L191">prune</a> <a href="#L224">value</a> <k>in</k> <a href="#L224">Typed</a> (<a href="#L224">value</a>, <a href="#L224">typ</a>), free
+    | Stop value -&gt; <k>let</k> value, free = <a href="#L191">prune</a> <a href="#L225">value</a> <k>in</k> <a href="#L225">Stop</a> <a href="#L225">value</a>, free
+    | Choose (variable, value) -&gt;
+        <k>let</k> value, free = <a href="#L191">prune</a> <a href="#L226">value</a> <k>in</k> <a href="#L226">Choose</a> (<a href="#L226">variable</a>, <a href="#L227">value</a>), free
+    | Partial_word (value, _, _) | Bounded_value (value, _, _)
+    | Shared_value (value, _) -&gt; <a href="#L191">prune</a> <a href="#L229">value</a>
+  <k>and</k> prune_all values =
+    List.fold_right (<k>fun</k> value (values, free) -&gt;
+      <k>let</k> value, used = <a href="#L191">prune</a> <a href="#L231">value</a> <k>in</k> <a href="#L232">value</a> :: <a href="#L231">values</a>, Name_set.union used <a href="#L231">free</a>)
+      <a href="#L230">values</a> ([], Name_set.empty) <k>in</k>
+  fst (<a href="#L191">prune</a> (<a href="#L152">rename</a> Name_set.empty [] <a href="#L114">term</a>))
+
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[586,""],[74,"../../../../hol-light/help.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[112,"../../../../hol-light/tactics.ml.html"]];window.HOLDOC_SYMBOLS=[[0,69,0],[0,77,1],[0,88,2],[0,104,3],[0,109,4],[0,114,5],[1,102,5],[2,76,12],[3,982,124]];window.HOLDOC_SETS=[];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

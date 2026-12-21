@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/cosim.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/cosim.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/cosim.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (29)</summary><ul class="outline"><li class="k-value"><a href="#L74" title="cosim_process_exit">cosim_process_exit</a></li>
+<li class="k-value"><a href="#L87" title="cosim_words">cosim_words</a></li>
+<li class="k-value"><a href="#L90" title="cosim_getenv">cosim_getenv</a></li>
+<li class="k-value"><a href="#L93" title="cosim_timeout">cosim_timeout</a></li>
+<li class="k-value"><a href="#L101" title="cosim_sleep">cosim_sleep</a></li>
+<li class="k-value"><a href="#L104" title="cosim_kill_group">cosim_kill_group</a></li>
+<li class="k-value"><a href="#L107" title="cosim_kill">cosim_kill</a></li>
+<li class="k-value"><a href="#L111" title="cosim_process_group_alive">cosim_process_group_alive</a></li>
+<li class="k-value"><a href="#L116" title="cosim_waitpid">cosim_waitpid</a></li>
+<li class="k-value"><a href="#L123" title="cosim_reap_or_kill">cosim_reap_or_kill</a></li>
+<li class="k-value"><a href="#L149" title="abort_cosim_executor">abort_cosim_executor</a></li>
+<li class="k-value"><a href="#L157" title="close_cosim_executor">close_cosim_executor</a></li>
+<li class="k-value"><a href="#L169" title="cosim_read_line">cosim_read_line</a></li>
+<li class="k-value"><a href="#L205" title="cosim_spawn">cosim_spawn</a></li>
+<li class="k-value"><a href="#L230" title="cosim_features_metadata">cosim_features_metadata</a></li>
+<li class="k-value"><a href="#L237" title="cosim_feature_list">cosim_feature_list</a></li>
+<li class="k-value"><a href="#L241" title="cosim_expected_features">cosim_expected_features</a></li>
+<li class="k-value"><a href="#L251" title="start_cosim_executor_of_sizes">start_cosim_executor_of_sizes</a></li>
+<li class="k-value"><a href="#L314" title="start_cosim_executor">start_cosim_executor</a></li>
+<li class="k-value"><a href="#L318" title="cosim_hex_of_bytes">cosim_hex_of_bytes</a></li>
+<li class="k-value"><a href="#L326" title="cosim_execute">cosim_execute</a></li>
+<li class="k-value"><a href="#L359" title="cosim_executor_features">cosim_executor_features</a></li>
+<li class="k-value"><a href="#L363" title="cosim_lacking_features">cosim_lacking_features</a></li>
+<li class="k-value"><a href="#L368" title="cosim_skip_reason">cosim_skip_reason</a></li>
+<li class="k-value"><a href="#L376" title="cosim_skipped_features">cosim_skipped_features</a></li>
+<li class="k-value"><a href="#L382" title="cosim_skip_lacking">cosim_skip_lacking</a></li>
+<li class="k-value"><a href="#L390" title="cosim_take_skipped">cosim_take_skipped</a></li>
+<li class="k-value"><a href="#L399" title="cosim_report_skipped">cosim_report_skipped</a></li>
+<li class="k-value"><a href="#L404" title="cosim_warn_skipped">cosim_warn_skipped</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (3)</summary><ul><li><a href="../arm/proofs/simulator.ml.html">arm/proofs/simulator.ml</a></li><li><a href="../riscv/proofs/simulator.ml.html">riscv/proofs/simulator.ml</a></li><li><a href="../x86/proofs/simulator.ml.html">x86/proofs/simulator.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="408"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(*
+ * Instruction cosimulation checks the HOL Light architecture model against
+ * an external executor. The HOL client generates an encoded instruction and
+ * an input machine state, sends both to the executor, and compares the
+ * returned state with the model's result. This tests the formal semantics
+ * against native hardware, an emulator, or another protocol-speaking
+ * backend.
+ *
+ * This file implements persistent external instruction-executor sessions
+ * for those cosimulation tests.
+ *
+ * Runtime configuration is controlled by the following environment
+ * variables:
+ *
+ *   S2N_BIGNUM_AARCH64_EXECUTOR
+ *     Complete shell command for the AArch64 executor. Defaults to
+ *     "tools/simulate-persistent arm".
+ *   S2N_BIGNUM_X86_64_EXECUTOR
+ *     Complete shell command for the x86-64 executor. Defaults to
+ *     "tools/simulate-persistent x86".
+ *   S2N_BIGNUM_RV32IM_EXECUTOR
+ *     Complete shell command for the RV32IM executor. Defaults to
+ *     riscv/proofs/cosim-runner.
+ *   COSIM_EXPECT_FEATURES
+ *     Optional comma-separated features required in the READY greeting.
+ *   S2N_BIGNUM_EXECUTOR_TIMEOUT
+ *     Positive per-response timeout in seconds. Defaults to 10.
+ *   S2N_BIGNUM_SEMATEST_SECONDS
+ *     Positive wall-clock campaign limit in seconds. Defaults to 2400.
+ *   S2N_BIGNUM_SEMATEST_CASES
+ *     Optional positive limit on successful cases.
+ *   S2N_BIGNUM_SEMATEST_SEED
+ *     Optional integer random seed.
+ *
+ * The sematest controls are implemented in common/sematest.ml. The
+ * architecture-specific simulator.ml files select the architecture
+ * executor and run the campaign.
+ *
+ * A successful session has the following shape:
+ *
+ * HOL client                                 executor
+ *     |                                          |
+ *     |&lt;--- READY 1 aarch64 128 -----------------|
+ *     |                                          |
+ *     |--- RUN 1f2003d5 0 ... ------------------&gt;|
+ *     |                                          |
+ *     |&lt;--- OK 0 ... ----------------------------|
+ *     |                                          |
+ *     |--- QUIT --------------------------------&gt;|
+ *     |                                          |
+ *
+ * READY identifies the protocol version, architecture, and state-word count.
+ * Further words on the READY line are metadata. A word features=f1,f2,...
+ * lists the optional CPU features with which the executor runs instructions
+ * (possibly none, as in "features="), using the names of Linux's
+ * /proc/cpuinfo: "flags" on x86 (such as avx2, bmi2, adx, abm, vpclmulqdq)
+ * and "Features" on AArch64 (such as aes, pmull, sha2, sha3, sha512). An
+ * executor that omits the word leaves its features unknown.
+ * RUN carries hexadecimal instruction bytes followed by unsigned decimal
+ * state words. OK returns the resulting state. TRAP reports an execution
+ * trap, while ERROR reports a malformed request or executor failure.
+ * The ellipses above abbreviate state words; they are not sent literally.
+ *)</c>
+
+<k>type</k> cosim_response =
+  | Cosim_ok <k>of</k> string list
+  | Cosim_trap <k>of</k> string list;;
+
+<k>let</k> <d s=0>cosim_process_exit</d> status = Unix.\_exit <a href="#L74">status</a>;;
+
+<k>type</k> cosim_executor =
+ { cosim_command: string;
+   cosim_arch: string;
+   cosim_state_words: int;
+   cosim_metadata: string list;
+   cosim_features: string list option;
+   cosim_pid: int;
+   cosim_from_child: in_channel;
+   cosim_to_child: out_channel;
+   <k>mutable</k> cosim_closed: bool };;
+
+<k>let</k> <d s=1>cosim_words</d> s =
+  List.filter (<k>fun</k> x -&gt; <a href="#L88">x</a> &lt;&gt; <g>""</g>) (String.split_on_char ' ' <a href="#L87">s</a>);;
+
+<k>let</k> <d s=2>cosim_getenv</d> name =
+  <k>try</k> Some (Sys.getenv <a href="#L90">name</a>) <k>with</k> Not_found -&gt; None;;
+
+<k>let</k> <d s=3>cosim_timeout</d> () =
+  <k>match</k> <a s=2>cosim_getenv</a> <g>"S2N_BIGNUM_EXECUTOR_TIMEOUT"</g> <k>with</k>
+  | None -&gt; 10.0
+  | Some s -&gt;
+      <k>let</k> t = float_of_string <a href="#L96">s</a> <k>in</k>
+      <k>if</k> <a href="#L97">t</a> &lt;= 0.0 <k>then</k> failwith <g>"S2N_BIGNUM_EXECUTOR_TIMEOUT must be positive"</g>
+      <k>else</k> <a href="#L97">t</a>;;
+
+<k>let</k> <d s=4>cosim_sleep</d> seconds =
+  ignore (Unix.select [] [] [] <a href="#L101">seconds</a>);;
+
+<k>let</k> <d s=5>cosim_kill_group</d> executor signal =
+  <k>try</k> Unix.kill (-executor.cosim_pid) <a href="#L104">signal</a> <k>with</k> _ -&gt; ();;
+
+<k>let</k> <d s=6>cosim_kill</d> executor signal =
+  <k>try</k> Unix.kill (-executor.cosim_pid) <a href="#L107">signal</a> <k>with</k> _ -&gt;
+  <k>try</k> Unix.kill executor.cosim_pid <a href="#L107">signal</a> <k>with</k> _ -&gt; ();;
+
+<k>let</k> <d s=7>cosim_process_group_alive</d> executor =
+  <k>try</k> Unix.kill (-executor.cosim_pid) 0; <k>true</k> <k>with</k>
+  | Unix.Unix_error (Unix.ESRCH,_,_) -&gt; <k>false</k>
+  | _ -&gt; <k>true</k>;;
+
+<k>let</k> <d s=8>cosim_waitpid</d> pid =
+  <k>let</k> <k>rec</k> wait () =
+    <k>try</k> ignore (Unix.waitpid [] <a href="#L116">pid</a>) <k>with</k>
+    | Unix.Unix_error (Unix.EINTR,_,_) -&gt; <a href="#L117">wait</a> ()
+    | Unix.Unix_error (Unix.ECHILD,_,_) -&gt; () <k>in</k>
+  <a href="#L117">wait</a> ();;
+
+<k>let</k> <d s=9>cosim_reap_or_kill</d> executor =
+  <k>match</k> <k>try</k> Some (Unix.fork ()) <k>with</k> _ -&gt; None <k>with</k>
+  | Some 0 -&gt;
+      <k>let</k> <k>rec</k> wait_for_exit retries =
+        <k>if</k> <a s=7>cosim_process_group_alive</a> <a href="#L123">executor</a> <k>then</k>
+          <k>if</k> <a href="#L126">retries</a> = 0 <k>then</k> <k>false</k>
+          <k>else</k> <k>begin</k>
+            <a s=4>cosim_sleep</a> 0.01;
+            <a href="#L126">wait_for_exit</a> (<a href="#L126">retries</a> - 1)
+          <k>end</k>
+        <k>else</k> <k>true</k> <k>in</k>
+      <k>if</k> not (<a href="#L126">wait_for_exit</a> 50) <k>then</k> <k>begin</k>
+        <a s=5>cosim_kill_group</a> <a href="#L123">executor</a> Sys.sigterm;
+        <k>if</k> not (<a href="#L126">wait_for_exit</a> 50) <k>then</k>
+          <a s=5>cosim_kill_group</a> <a href="#L123">executor</a> Sys.sigkill
+      <k>end</k>;
+      <a s=0>cosim_process_exit</a> 0
+  | Some watchdog_pid -&gt;
+      <a s=8>cosim_waitpid</a> executor.cosim_pid;
+      <a s=8>cosim_waitpid</a> <a href="#L140">watchdog_pid</a>
+  | None -&gt;
+      <a s=6>cosim_kill</a> <a href="#L123">executor</a> Sys.sigkill;
+      <a s=8>cosim_waitpid</a> executor.cosim_pid;
+      <k>if</k> <a s=7>cosim_process_group_alive</a> <a href="#L123">executor</a> <k>then</k>
+        <a s=5>cosim_kill_group</a> <a href="#L123">executor</a> Sys.sigkill;;
+
+<k>let</k> <d s=10>abort_cosim_executor</d> executor =
+  <k>if</k> not executor.cosim_closed <k>then</k> <k>begin</k>
+    executor.cosim_closed &lt;- <k>true</k>;
+    close_out_noerr executor.cosim_to_child;
+    close_in_noerr executor.cosim_from_child;
+    <a s=9>cosim_reap_or_kill</a> <a href="#L149">executor</a>
+  <k>end</k>;;
+
+<k>let</k> <d s=11>close_cosim_executor</d> executor =
+  <k>if</k> not executor.cosim_closed <k>then</k> <k>begin</k>
+    executor.cosim_closed &lt;- <k>true</k>;
+    (<k>try</k>
+       output_string executor.cosim_to_child <g>"QUIT\n"</g>;
+       flush executor.cosim_to_child
+     <k>with</k> _ -&gt; ());
+    close_out_noerr executor.cosim_to_child;
+    close_in_noerr executor.cosim_from_child;
+    <a s=9>cosim_reap_or_kill</a> <a href="#L157">executor</a>
+  <k>end</k>;;
+
+<k>let</k> <d s=12>cosim_read_line</d> executor =
+  <k>let</k> fd = Unix.descr_of_in_channel executor.cosim_from_child <k>in</k>
+  <k>let</k> deadline = Unix.gettimeofday () +. <a s=3>cosim_timeout</a> () <k>in</k>
+  <k>let</k> line = Buffer.create 256
+  <k>and</k> byte = Bytes.create 1 <k>in</k>
+  <k>let</k> fail reason =
+      <k>let</k> command = executor.cosim_command <k>in</k>
+      <a s=10>abort_cosim_executor</a> <a href="#L169">executor</a>;
+      failwith (<g>"instruction executor "</g> ^ <a href="#L174">reason</a> ^ <g>": "</g> ^ <a href="#L175">command</a>) <k>in</k>
+  <k>let</k> <k>rec</k> read () =
+    <k>let</k> remaining = <a href="#L171">deadline</a> -. Unix.gettimeofday () <k>in</k>
+    <k>if</k> <a href="#L179">remaining</a> &lt;= 0.0 <k>then</k> <a href="#L174">fail</a> <g>"timed out"</g>;
+    <k>match</k> Unix.select [<a href="#L170">fd</a>] [] [] <a href="#L179">remaining</a> <k>with</k>
+    | [],_,_ -&gt; <a href="#L174">fail</a> <g>"timed out"</g>
+    | _ -&gt;
+        <k>try</k>
+          <k>match</k> Unix.read <a href="#L170">fd</a> <a href="#L173">byte</a> 0 1 <k>with</k>
+          | 0 -&gt; <a href="#L174">fail</a> <g>"terminated"</g>
+          | _ -&gt;
+              <k>let</k> character = Bytes.get <a href="#L173">byte</a> 0 <k>in</k>
+              <k>if</k> <a href="#L188">character</a> = '\n' <k>then</k>
+                <k>let</k> result = Buffer.contents <a href="#L172">line</a> <k>in</k>
+                <k>let</k> length = String.length <a href="#L190">result</a> <k>in</k>
+                <k>if</k> <a href="#L191">length</a> &gt; 0 &amp;&amp; result.[<a href="#L191">length</a> - 1] = '\r' <k>then</k>
+                  String.sub <a href="#L190">result</a> 0 (<a href="#L191">length</a> - 1)
+                <k>else</k> <a href="#L190">result</a>
+              <k>else</k> <k>begin</k>
+                Buffer.add_char <a href="#L172">line</a> <a href="#L188">character</a>;
+                <a href="#L178">read</a> ()
+              <k>end</k>
+        <k>with</k>
+        | Unix.Unix_error (Unix.EINTR,_,_) -&gt; <a href="#L178">read</a> ()
+        | Unix.Unix_error (Unix.EAGAIN,_,_) -&gt; <a href="#L178">read</a> ()
+        | Unix.Unix_error (Unix.EWOULDBLOCK,_,_) -&gt; <a href="#L178">read</a> () <k>in</k>
+  <a href="#L178">read</a> ();;
+
+<k>let</k> <d s=13>cosim_spawn</d> command =
+  <k>let</k> child_stdin,parent_to_child = Unix.pipe ()
+  <k>and</k> parent_from_child,child_stdout = Unix.pipe () <k>in</k>
+  Unix.set_close_on_exec parent_to_child;
+  Unix.set_close_on_exec <a href="#L207">parent_from_child</a>;
+  <k>match</k> Unix.fork () <k>with</k>
+  | 0 -&gt;
+      (<k>try</k>
+         Unix.close parent_to_child;
+         Unix.close <a href="#L207">parent_from_child</a>;
+         ignore (Unix.setsid ());
+         Unix.dup2 <a href="#L206">child_stdin</a> Unix.stdin;
+         Unix.dup2 child_stdout Unix.stdout;
+         Unix.close <a href="#L206">child_stdin</a>;
+         Unix.close child_stdout;
+         Unix.execv <g>"/bin/sh"</g> [|<g>"/bin/sh"</g>; <g>"-c"</g>; <g>"exec "</g> ^ <a href="#L205">command</a>|]
+       <k>with</k> _ -&gt; <a s=0>cosim_process_exit</a> 127)
+  | pid -&gt;
+      Unix.close <a href="#L206">child_stdin</a>;
+      Unix.close child_stdout;
+      pid,Unix.in_channel_of_descr <a href="#L207">parent_from_child</a>,
+          Unix.out_channel_of_descr parent_to_child;;
+
+<c>(* The value of a features=... metadata word, and its list of names *)</c>
+
+<k>let</k> <d s=14>cosim_features_metadata</d> metadata =
+  <k>let</k> prefix = <g>"features="</g> <k>in</k>
+  <k>let</k> n = String.length <a href="#L231">prefix</a> <k>in</k>
+  List.map (<k>fun</k> w -&gt; String.sub <a href="#L233">w</a> <a href="#L232">n</a> (String.length <a href="#L233">w</a> - <a href="#L232">n</a>))
+    (List.filter (<k>fun</k> w -&gt; String.length <a href="#L234">w</a> &gt;= <a href="#L232">n</a> &amp;&amp; String.sub <a href="#L234">w</a> 0 <a href="#L232">n</a> = <a href="#L231">prefix</a>)
+       <a href="#L230">metadata</a>);;
+
+<k>let</k> <d s=15>cosim_feature_list</d> s =
+  List.filter (<k>fun</k> f -&gt; <a href="#L238">f</a> &lt;&gt; <g>""</g>)
+    (List.map String.trim (String.split_on_char ',' <a href="#L237">s</a>));;
+
+<k>let</k> <d s=16>cosim_expected_features</d> () =
+  <k>match</k> <a s=2>cosim_getenv</a> <g>"COSIM_EXPECT_FEATURES"</g> <k>with</k>
+  | None -&gt; []
+  | Some names -&gt; <a s=15>cosim_feature_list</a> <a href="#L244">names</a>;;
+
+<c>(*** An executor may offer one of several state-vector shapes, such as the
+ *** x86 register file with or without the AVX-512 state, and the client
+ *** then adapts to the size it reports.
+ ***)</c>
+
+<k>let</k> <d s=17>start_cosim_executor_of_sizes</d> env_name default_command expected_arch
+                                  expected_sizes =
+  <k>let</k> command =
+    <k>match</k> <a s=2>cosim_getenv</a> <a href="#L251">env_name</a> <k>with</k>
+    | Some s <k>when</k> s &lt;&gt; <g>""</g> -&gt; <a href="#L255">s</a>
+    | Some _ -&gt; failwith (<a href="#L251">env_name</a> ^ <g>" must not be empty"</g>)
+    | None -&gt; <a href="#L251">default_command</a> <k>in</k>
+  <k>let</k> pid,from_child,to_child = <a s=13>cosim_spawn</a> <a href="#L253">command</a> <k>in</k>
+  <k>let</k> partial =
+   { cosim_command = <a href="#L253">command</a>;
+     cosim_arch = <a href="#L251">expected_arch</a>;
+     cosim_state_words = 0;
+     cosim_metadata = [];
+     cosim_features = <a href="#L257">None</a>;
+     cosim_pid = <a href="#L258">pid</a>;
+     cosim_from_child = from_child;
+     cosim_to_child = to_child;
+     cosim_closed = <k>false</k> } <k>in</k>
+  <k>let</k> fail message =
+    <a s=10>abort_cosim_executor</a> <a href="#L259">partial</a>;
+    failwith <a href="#L269">message</a> <k>in</k>
+  <k>let</k> ready = <a s=1>cosim_words</a> (<a s=12>cosim_read_line</a> <a href="#L259">partial</a>) <k>in</k>
+  <k>let</k> version,arch,state_words,metadata =
+    <k>match</k> <a href="#L272">ready</a> <k>with</k>
+    | <g>"READY"</g>::version::arch::state_words::metadata -&gt;
+        <k>let</k> words =
+          <k>try</k> int_of_string <a href="#L275">state_words</a> <k>with</k> Failure _ -&gt;
+            <a href="#L269">fail</a> (<g>"malformed instruction-executor greeting from "</g> ^ <a href="#L253">command</a>) <k>in</k>
+        version,<a href="#L273">arch</a>,<a href="#L276">words</a>,<a href="#L273">metadata</a>
+    | _ -&gt; <a href="#L269">fail</a> (<g>"malformed instruction-executor greeting from "</g> ^ <a href="#L253">command</a>) <k>in</k>
+  <k>if</k> <a href="#L273">version</a> &lt;&gt; <g>"1"</g> <k>then</k>
+    <a href="#L269">fail</a> (<g>"unsupported instruction-executor protocol: "</g> ^ <a href="#L273">version</a>);
+  <k>if</k> arch &lt;&gt; <a href="#L251">expected_arch</a> <k>then</k>
+    <a href="#L269">fail</a> (<g>"instruction-executor architecture "</g> ^ arch ^
+          <g>" does not match "</g> ^ <a href="#L251">expected_arch</a>);
+  <k>if</k> not (List.mem state_words <a href="#L252">expected_sizes</a>) <k>then</k>
+    <a href="#L269">fail</a> (<g>"instruction-executor state-word count "</g> ^
+          string_of_int state_words ^ <g>" does not match "</g> ^
+          String.concat <g>" or "</g> (List.map string_of_int <a href="#L252">expected_sizes</a>));
+  <k>let</k> features =
+    <k>match</k> <a s=14>cosim_features_metadata</a> metadata <k>with</k>
+    | [] -&gt; None
+    | [s] -&gt; Some (<a s=15>cosim_feature_list</a> <a href="#L293">s</a>)
+    | _ -&gt; <a href="#L269">fail</a> (<g>"instruction executor reports its features twice: "</g> ^
+                 <a href="#L253">command</a>) <k>in</k>
+  <k>let</k> reported =
+    <k>match</k> <a href="#L290">features</a> <k>with</k>
+    | Some [] -&gt; <g>"none"</g>
+    | Some names -&gt; String.concat <g>", "</g> <a href="#L299">names</a>
+    | None -&gt; <g>"unknown"</g> <k>in</k>
+  <k>let</k> expected = <a s=16>cosim_expected_features</a> () <k>in</k>
+  <k>let</k> advertised = <k>match</k> <a href="#L290">features</a> <k>with</k> Some names -&gt; <a href="#L302">names</a> | None -&gt; [] <k>in</k>
+  <k>let</k> missing = List.filter (<k>fun</k> name -&gt; not (List.mem <a href="#L303">name</a> <a href="#L302">advertised</a>)) <a href="#L301">expected</a> <k>in</k>
+  <k>if</k> <a href="#L303">missing</a> &lt;&gt; [] <k>then</k>
+    <a href="#L269">fail</a> (<g>"Instruction executor "</g> ^ <a href="#L253">command</a> ^ <g>" is missing expected features: "</g> ^
+          String.concat <g>", "</g> <a href="#L303">missing</a> ^ <g>" (reported: "</g> ^ <a href="#L296">reported</a> ^ <g>")"</g>);
+  Printf.printf <g>"Instruction executor %s features: %s\n%!"</g> arch <a href="#L296">reported</a>;
+  <k>let</k> executor =
+    { <a href="#L259">partial</a> <k>with</k> cosim_state_words = state_words;
+                   cosim_metadata = metadata; cosim_features = <a href="#L290">features</a> } <k>in</k>
+  at_exit (<k>fun</k> () -&gt; <a s=11>close_cosim_executor</a> <a href="#L308">executor</a>);
+  <a href="#L308">executor</a>;;
+
+<k>let</k> <d s=18>start_cosim_executor</d> env_name default_command expected_arch expected_words =
+  <a s=17>start_cosim_executor_of_sizes</a> <a href="#L314">env_name</a> <a href="#L314">default_command</a> <a href="#L314">expected_arch</a>
+    [<a href="#L314">expected_words</a>];;
+
+<k>let</k> <d s=19>cosim_hex_of_bytes</d> bytes =
+  String.concat <g>""</g>
+    (List.map
+      (<k>fun</k> b -&gt;
+        <k>if</k> <a href="#L321">b</a> &lt; 0 || <a href="#L321">b</a> &gt; 255 <k>then</k> failwith <g>"instruction byte out of range"</g>;
+        Printf.sprintf <g>"%02x"</g> <a href="#L321">b</a>)
+      <a href="#L318">bytes</a>);;
+
+<k>let</k> <d s=20>cosim_execute</d> executor code state =
+  <k>if</k> executor.cosim_closed <k>then</k> failwith <g>"instruction executor is closed"</g>;
+  <k>if</k> <a href="#L326">code</a> = <g>""</g> <k>then</k> failwith <g>"instruction executor received empty code"</g>;
+  <k>if</k> List.length <a href="#L326">state</a> &lt;&gt; executor.cosim_state_words <k>then</k>
+    failwith (<g>"instruction-executor input state has "</g> ^
+              string_of_int (List.length <a href="#L326">state</a>) ^ <g>" words, expected "</g> ^
+              string_of_int executor.cosim_state_words);
+  output_string executor.cosim_to_child
+    (<g>"RUN "</g> ^ <a href="#L326">code</a> ^ <g>" "</g> ^ String.concat <g>" "</g> <a href="#L326">state</a> ^ <g>"\n"</g>);
+  flush executor.cosim_to_child;
+  <k>match</k> <a s=1>cosim_words</a> (<a s=12>cosim_read_line</a> <a href="#L326">executor</a>) <k>with</k>
+  | <g>"OK"</g>::words <k>when</k> List.length words = executor.cosim_state_words -&gt;
+      Cosim_ok <a href="#L337">words</a>
+  | <g>"OK"</g>::words -&gt;
+      failwith (<g>"instruction-executor output state has "</g> ^
+                string_of_int (List.length <a href="#L339">words</a>) ^ <g>" words, expected "</g> ^
+                string_of_int executor.cosim_state_words)
+  | <g>"TRAP"</g>::details -&gt; Cosim_trap <a href="#L343">details</a>
+  | <g>"ERROR"</g>::details -&gt;
+      failwith (<g>"instruction executor error: "</g> ^ String.concat <g>" "</g> <a href="#L344">details</a>)
+  | _ -&gt; failwith <g>"malformed instruction-executor response"</g>;;
+
+<c>(*
+ * An instruction that needs a CPU feature the executor lacks would trap
+ * with SIGILL, or, for TZCNT and LZCNT on x86 without BMI1 and LZCNT, run
+ * as BSF and BSR and give different results. Where the simulator knows
+ * which features the decoded instructions need, and the executor reports
+ * its features (see READY above), a case that needs one the executor lacks
+ * is therefore skipped and reported without being run. A trap from a case
+ * that is run, including a SIGILL, is a failure if the model accepts the
+ * instructions.
+ *)</c>
+
+<k>let</k> <d s=21>cosim_executor_features</d> executor = executor.cosim_features;;
+
+<c>(* The required features missing from those reported, if any are reported *)</c>
+
+<k>let</k> <d s=22>cosim_lacking_features</d> features required =
+  <k>match</k> <a href="#L363">features</a> <k>with</k>
+  | Some names -&gt; List.filter (<k>fun</k> f -&gt; not (List.mem <a href="#L365">f</a> <a href="#L365">names</a>)) <a href="#L363">required</a>
+  | None -&gt; [];;
+
+<k>let</k> <d s=23>cosim_skip_reason</d> missing =
+  <g>"executor lacks "</g> ^ String.concat <g>", "</g> <a href="#L368">missing</a>;;
+
+<c>(* The features that the executor lacks for the last case skipped, if any.
+   It is set by cosim_skip_lacking and read and reset by cosim_take_skipped,
+   so that a simulator need not thread the reason for a skip through the
+   functions that generate its cases. *)</c>
+
+<k>let</k> <d s=24>cosim_skipped_features</d> = ref ([]:string list);;
+
+<c>(* Whether to skip a case whose instructions need the required features (in
+   any order, possibly repeated): true if the executor reports its features
+   and lacks some of them, which are recorded for cosim_take_skipped *)</c>
+
+<k>let</k> <d s=25>cosim_skip_lacking</d> features required =
+  <k>match</k> <a s=22>cosim_lacking_features</a> <a href="#L382">features</a> (<a s=26>setify</a> <a href="#L382">required</a>) <k>with</k>
+  | [] -&gt; <k>false</k>
+  | missing -&gt; <a s=24>cosim_skipped_features</a> := <a href="#L385">missing</a>; <k>true</k>;;
+
+<c>(* The features recorded for the case just run, nonempty if it was
+   skipped, resetting the record for the next case *)</c>
+
+<k>let</k> <d s=27>cosim_take_skipped</d> () =
+  <k>let</k> missing = !<a s=24>cosim_skipped_features</a> <k>in</k>
+  <a s=24>cosim_skipped_features</a> := [];
+  <a href="#L391">missing</a>;;
+
+<c>(* Report a skipped case, and at the end of a run, warn if at least as many
+   cases were skipped as tested, since the run then checks much less than
+   it seems to: the executor probably lacks features that most cases need *)</c>
+
+<k>let</k> <d s=28>cosim_report_skipped</d> missing decoded =
+  Format.print_string(<g>"SKIPPED ("</g> ^ <a s=23>cosim_skip_reason</a> <a href="#L399">missing</a> ^ <g>"): "</g> ^
+                      <a s=29>string_of_term</a> <a href="#L399">decoded</a>);
+  Format.print_newline();;
+
+<k>let</k> <d s=30>cosim_warn_skipped</d> skipped tested =
+  <k>if</k> <a href="#L404">skipped</a> &gt; 0 &amp;&amp; <a href="#L404">skipped</a> &gt;= <a href="#L404">tested</a> <k>then</k>
+    Printf.printf
+      <g>"Warning: %d cases were skipped for lack of CPU features, but only %d \
+       were tested\n%!"</g> <a href="#L404">skipped</a> <a href="#L404">tested</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[538,""],[88,"../../hol-light/lib.ml.html"],[101,"../../hol-light/printer.ml.html"]];window.HOLDOC_SYMBOLS=[[0,74,0],[0,87,1],[0,90,2],[0,93,3],[0,101,4],[0,104,5],[0,107,6],[0,111,7],[0,116,8],[0,123,9],[0,149,10],[0,157,11],[0,169,12],[0,205,13],[0,230,14],[0,237,15],[0,241,16],[0,251,17],[0,314,18],[0,318,19],[0,326,20],[0,359,21],[0,363,22],[0,368,23],[0,376,24],[0,382,25],[1,367,64],[0,390,26],[0,399,27],[2,749,71],[0,404,28]];window.HOLDOC_SETS=[];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

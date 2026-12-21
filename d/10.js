@@ -1,0 +1,1 @@
+HOLDOC.defs(10,[["value","num_modinv","","HOL Light: EC/excluderoots.ml:13"],["value","EXCLUDE_MODULAR_CUBIC_ROOTS","","HOL Light: EC/excluderoots.ml:24"],["value","EXCLUDE_MODULAR_CUBIC_ROOTS_TAC","","HOL Light: EC/excluderoots.ml:159"]]);

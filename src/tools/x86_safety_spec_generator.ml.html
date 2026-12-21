@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/x86_safety_spec_generator.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">tools/x86_safety_spec_generator.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/x86_safety_spec_generator.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (2)</summary><ul class="outline"><li class="k-value"><a href="#L11" title="mk_noibt_subroutine_safe_spec">mk_noibt_subroutine_safe_spec</a></li>
+<li class="k-value"><a href="#L140" title="generate_four_variants_of_x86_safety_specs">generate_four_variants_of_x86_safety_specs</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="218"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* A useful function to generate the specification of NOIBT_SUBROUTINE_SAFE  *)</c>
+<c>(* safety property for x86, from *_SAFE and *_NOIBT_SUBROUTINE_CORRECT       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=0>mk_noibt_subroutine_safe_spec</d>
+    (safe_th:thm) (noibt_subroutine_correct_th:thm) =
+  <k>let</k> mk_word (t:int) = <a s=1>mk_comb</a> (<t>`word:<a s=2>num</a>-&gt;int64`</t>,<a s=3>mk_small_numeral</a> <a href="#L13">t</a>) <k>in</k>
+  <k>let</k> safe_t = <a s=4>concl</a> <a href="#L12">safe_th</a> <k>in</k>
+  <k>let</k> correct_t = <a s=4>concl</a> <a href="#L12">noibt_subroutine_correct_th</a> <k>in</k>
+
+  <k>let</k> uvs,body = <a s=5>strip_forall</a> <a href="#L15">correct_t</a> <k>in</k>
+  <k>let</k> retaddr::stackptr::_ = <a s=6>rev</a> <a href="#L17">uvs</a> <k>in</k>
+  <k>let</k> new_assum,body = <k>if</k> <a s=7>is_imp</a> <a href="#L19">body</a> <k>then</k> <a s=8>dest_imp</a> <a href="#L19">body</a> <k>else</k> <t>`<a s=9>T</a>`</t>,<a href="#L19">body</a> <k>in</k>
+  <c>(* ^^^ use these new_uvs and new_assum..! *)</c>
+  <c>(* get the subtracted offset ('word ..') from stackpointer. *)</c>
+  <k>let</k> stackofs:term option =
+    <k>try</k>
+      <k>let</k> ofs = <a s=10>find_term</a> (<k>fun</k> t -&gt; <a s=11>is_binary</a> <g>"word_sub"</g> <a href="#L24">t</a> &amp;&amp;
+          fst (<a s=12>dest_binary</a> <g>"word_sub"</g> <a href="#L24">t</a>) = stackptr) <a href="#L19">new_assum</a> <k>in</k>
+      Some (<a s=13>rand</a> <a href="#L24">ofs</a>)
+    <k>with</k> Failure _ -&gt;
+      <k>let</k> _ = Printf.printf <g>"(* Has no \"word_sub stackpointer (word ..)\"; stackofs is None *)\n"</g> <k>in</k>
+      None <k>in</k>
+
+  <k>let</k> _::pre_fn::post_fn::new_frame::[] = snd (<a s=14>strip_comb</a> <a s=15>body</a>) <k>in</k>
+  <c>(* ^^^ use new_frame *)</c>
+  <k>let</k> pre_fn_var,pre_fn_clauses = <a s=16>dest_abs</a> pre_fn <k>in</k>
+  <k>let</k> pre_bytes_loaded::pre_rip::pre_rsp::pre_retaddr::pre_c_args::_ =
+    <a s=17>conjuncts</a> pre_fn_clauses <k>in</k>
+  <k>let</k> post_fn_var,post_fn_clauses = <a s=16>dest_abs</a> post_fn <k>in</k>
+  <k>let</k> post_rip::post_rsp::_ = <a s=17>conjuncts</a> post_fn_clauses <k>in</k>
+
+  <k>let</k> old_f_ev,sbody = <a s=18>dest_exists</a> <a href="#L14">safe_t</a> <k>in</k>
+  <k>let</k> s_uvs,sbody = <a s=5>strip_forall</a> <a href="#L40">sbody</a> <k>in</k>
+  <k>let</k> already_has_stackptr = <a s=19>last</a> <a href="#L40">s_uvs</a> = stackptr <k>in</k>
+  <k>let</k> new_uvs =
+    <k>if</k> <a href="#L41">already_has_stackptr</a> <k>then</k> <a href="#L40">s_uvs</a> @ [<a href="#L18">retaddr</a>]
+    <k>else</k> <a href="#L40">s_uvs</a> @ [stackptr;<a href="#L18">retaddr</a>] <k>in</k>
+
+  <k>let</k> safe_ensures =
+    <k>let</k> sbody_noq = snd (<a s=5>strip_forall</a> sbody) <k>in</k>
+    <k>if</k> <a s=7>is_imp</a> <a href="#L47">sbody_noq</a> <k>then</k> snd (<a s=8>dest_imp</a> <a href="#L47">sbody_noq</a>) <k>else</k> <a href="#L47">sbody_noq</a> <k>in</k>
+  <k>let</k> ensures_const,(x86_const::pre::post::_) = <a s=14>strip_comb</a> <a href="#L46">safe_ensures</a> <k>in</k>
+  <k>let</k> pre_read_events::_ = <a s=6>rev</a> (<a s=17>conjuncts</a> (snd (<a s=16>dest_abs</a> pre))) <k>in</k>
+  <k>let</k> post_e2_pred::_ = <a s=6>rev</a> (<a s=17>conjuncts</a> (snd (<a s=16>dest_abs</a> post))) <k>in</k>
+  <c>(* post_e2_pred is:
+    `exists e2.
+        read events s = APPEND e2 e /\
+        e2 = f_events ... /\
+        memaccess_inbounds ...` *)</c>
+  <c>(* prepare new f_events, with stackpointer and returnaddress *)</c>
+  <k>let</k> new_f_ev_ty =
+    <k>let</k> ty = <a s=20>type_of</a> <a href="#L39">old_f_ev</a> <k>in</k>
+    <k>let</k> <k>rec</k> f (t:hol_type) =
+      <k>try</k> <k>let</k> a,t' = <a s=21>dest_fun_ty</a> <a href="#L60">t</a> <k>in</k>
+          <k>let</k> args,t0 = <a href="#L60">f</a> t' <k>in</k>
+          (<a href="#L61">a</a>::<a href="#L62">args</a>),t0
+      <k>with</k> Failure _ -&gt; [],<a href="#L60">t</a> <k>in</k>
+    <k>let</k> args,retty = <a href="#L60">f</a> <a href="#L59">ty</a> <k>in</k>
+    <k>let</k> new_args = <a href="#L65">args</a> @
+      (<k>if</k> <a href="#L41">already_has_stackptr</a> <k>then</k> [<a s=20>type_of</a> <a href="#L18">retaddr</a>]
+       <k>else</k> [<a s=20>type_of</a> stackptr;<a s=20>type_of</a> <a href="#L18">retaddr</a>]) <k>in</k>
+    <a s=22>itlist</a> <a s=23>mk_fun_ty</a> <a href="#L66">new_args</a> retty <k>in</k>
+  <k>let</k> new_f_events = <a s=24>mk_var</a>(<g>"f_events"</g>,<a href="#L58">new_f_ev_ty</a>) <k>in</k>
+  <k>let</k> new_post_e2_pred =
+    <c>(* word_sub stackpointer (ofs) *)</c>
+    <k>let</k> stackptr_with_ofs =
+      <k>match</k> <a href="#L22">stackofs</a> <k>with</k>
+      | None -&gt; stackptr
+      | Some ofs -&gt; <a s=25>list_mk_icomb</a> <g>"word_sub"</g> [stackptr;<a href="#L76">ofs</a>] <k>in</k>
+    <k>let</k> e2,ebody = <a s=18>dest_exists</a> <a href="#L51">post_e2_pred</a> <k>in</k>
+    <k>let</k> read_events::old_e2_eq::old_meminb::[] = <a s=17>conjuncts</a> ebody <k>in</k>
+    <k>let</k> new_e2_eq =
+      <k>let</k> old_f_ev_expr = <a s=26>rhs</a> old_e2_eq <k>in</k>
+      <k>let</k> _,old_f_ev_args = <a s=14>strip_comb</a> <a href="#L80">old_f_ev_expr</a> <k>in</k>
+      <k>let</k> new_f_ev_args =
+        (<k>if</k> <a href="#L41">already_has_stackptr</a> <k>then</k> <a s=27>butlast</a> old_f_ev_args
+         <k>else</k> old_f_ev_args) @ [<a href="#L73">stackptr_with_ofs</a>;<a href="#L18">retaddr</a>] <k>in</k>
+      <a s=28>mk_eq</a>(<a s=29>lhs</a> old_e2_eq, <a s=30>list_mk_comb</a>(<a href="#L70">new_f_events</a>,<a href="#L82">new_f_ev_args</a>)) <k>in</k>
+    <k>let</k> new_meminb =
+      <k>let</k> meminb_const,_::readlist::writelist::[] = <a s=14>strip_comb</a> old_meminb <k>in</k>
+      <k>let</k> old_readlist,old_writelist = (<a s=31>dest_list</a> readlist),(<a s=31>dest_list</a> writelist) <k>in</k>
+      <k>let</k> stackofs_num = <k>match</k> <a href="#L22">stackofs</a> <k>with</k>
+        | Some so -&gt; snd (<a s=32>dest_comb</a> <a href="#L90">so</a>) | None -&gt; <t>`0`</t> <k>in</k>
+      <k>let</k> new_readlist,new_writelist =
+        <k>if</k> <a href="#L41">already_has_stackptr</a> <k>then</k>
+          <k>let</k> ofs_int = <a s=33>dest_small_numeral</a> <a href="#L89">stackofs_num</a> <k>in</k>
+          <c>(* stack+8 is read because it is where returnaddress is stored *)</c>
+          <k>let</k> range_read = <a s=34>mk_pair</a> (<a href="#L73">stackptr_with_ofs</a>,<a s=3>mk_small_numeral</a>(<a href="#L93">ofs_int</a>+8)) <k>in</k>
+          <k>let</k> range_write = <a s=34>mk_pair</a> (<a href="#L73">stackptr_with_ofs</a>,<a href="#L89">stackofs_num</a>) <k>in</k>
+          <c>(* remove the old stack range *)</c>
+          <k>let</k> old_readlist_nosp = <a s=35>filter</a> (<k>fun</k> t -&gt;
+              not (<a s=36>can</a> (<a s=10>find_term</a> (<k>fun</k> t' -&gt; <a href="#L99">t'</a> = stackptr)) <a href="#L98">t</a>)) <a href="#L88">old_readlist</a> <k>in</k>
+          <k>let</k> old_writelist_nosp = <a s=35>filter</a> (<k>fun</k> t -&gt;
+              not (<a s=36>can</a> (<a s=10>find_term</a> (<k>fun</k> t' -&gt; <a href="#L101">t'</a> = stackptr)) <a href="#L100">t</a>)) old_writelist <k>in</k>
+          (<a href="#L98">old_readlist_nosp</a> @ [<a href="#L95">range_read</a>]),
+          (<a href="#L100">old_writelist_nosp</a> @ [<a href="#L96">range_write</a>])
+        <k>else</k>
+          <k>let</k> stackofs_num_plus_8 =
+            <a s=3>mk_small_numeral</a>((<a s=33>dest_small_numeral</a> <a href="#L89">stackofs_num</a>) + 8) <k>in</k>
+          <k>let</k> range_read = <a s=34>mk_pair</a> (<a href="#L73">stackptr_with_ofs</a>, <a href="#L105">stackofs_num_plus_8</a>) <k>in</k>
+          <k>let</k> range_write = <a s=34>mk_pair</a> (<a href="#L73">stackptr_with_ofs</a>, <a href="#L89">stackofs_num</a>) <k>in</k>
+          (<a href="#L88">old_readlist</a> @ [<a href="#L107">range_read</a>]),
+          (old_writelist @ [<a href="#L108">range_write</a>]) <k>in</k>
+      <a s=30>list_mk_comb</a> (<a href="#L87">meminb_const</a>,[<a href="#L77">e2</a>;<a s=37>mk_flist</a> <a href="#L91">new_readlist</a>; <a s=37>mk_flist</a> new_writelist]) <k>in</k>
+    <a s=38>mk_exists</a> (<a href="#L77">e2</a>, <a s=39>list_mk_conj</a> [<a href="#L78">read_events</a>; <a href="#L79">new_e2_eq</a>; <a href="#L86">new_meminb</a>]) <k>in</k>
+
+  <k>let</k> new_pre = <a s=40>mk_abs</a>(<a href="#L33">pre_fn_var</a>,
+    <a s=39>list_mk_conj</a> [<a href="#L34">pre_bytes_loaded</a>;pre_rip;pre_rsp;pre_retaddr;pre_c_args;<a href="#L50">pre_read_events</a>]) <k>in</k>
+  <k>let</k> new_post = <a s=40>mk_abs</a>(<a href="#L36">post_fn_var</a>,
+    <a s=39>list_mk_conj</a> [<a href="#L37">post_rip</a>;post_rsp;<a href="#L71">new_post_e2_pred</a>]) <k>in</k>
+
+  <k>let</k> new_body = <a s=30>list_mk_comb</a>(<a href="#L49">ensures_const</a>,[x86_const;<a href="#L114">new_pre</a>;<a href="#L116">new_post</a>;new_frame]) <k>in</k>
+  <a s=38>mk_exists</a>(<a href="#L70">new_f_events</a>,
+    <a s=41>list_mk_forall</a>(<a href="#L42">new_uvs</a>,<a s=42>mk_imp</a>(<a href="#L19">new_assum</a>,<a href="#L119">new_body</a>)));;
+
+<c>(* Usage:
+  generate_four_variants_of_x86_safety_specs
+      "p384_montjadd_alt"
+      P384_MONTJADD_ALT_CORRECT
+      P384_MONTJADD_ALT_EXEC
+      P384_MONTJADD_ALT_NOIBT_SUBROUTINE_CORRECT
+      P384_MONTJADD_ALT_NOIBT_WINDOWS_SUBROUTINE_CORRECT;;
+
+  Needs these two files already loaded:
+    x86/proofs/consttime.ml
+    x86/proofs/subroutine_signatures.ml
+
+  NOTE: the assumptions of generated *_SUBROUTINE_SAFE (no IBT) may have wrong
+  nonoverlapping ranges on (pc,&lt;program length&gt;) if the program lengths are
+  hard-coded as integer constants. It must be corrected by adding 4.
+  An example is edwards25519_scalarmuldouble which has coda mc.
+*)</c>
+<k>let</k> <d s=43>generate_four_variants_of_x86_safety_specs</d> (fnname:string)
+    correct_th exec_th
+    noibt_subroutine_correct_th noibt_windows_subroutine_correct_th =
+  <k>let</k> fnname_u = String.uppercase_ascii <a href="#L140">fnname</a> <k>in</k>
+  <c>(* 0. preamble *)</c>
+  print_endline (<g>"(* ------------------------------------------------------------------------- *)"</g>);
+  print_endline (<g>"(* Constant-time and memory safety proof.                                    *)"</g>);
+  print_endline (<g>"(* (specs generated with generate_four_variants_of_x86_safety_specs)         *)"</g>);
+  print_endline (<g>"(* ------------------------------------------------------------------------- *)"</g>);
+  print_endline (<g>""</g>);
+
+  <c>(* 1. generate the spec of the 'core' part *)</c>
+  print_endline (<g>"needs \"x86/proofs/consttime.ml\";;"</g>);
+  print_endline (<g>"needs \"x86/proofs/subroutine_signatures.ml\";;"</g>);
+  print_endline (<g>""</g>);
+  print_endline (<g>"let full_spec,public_vars = mk_safety_spec"</g>);
+  print_endline (<g>"    ~keep_maychanges:true"</g>);
+  print_endline (<g>"    (assoc \""</g> ^ <a href="#L140">fnname</a> ^ <g>"\" subroutine_signatures)"</g>);
+  print_endline (<g>"    "</g> ^ <a href="#L143">fnname_u</a> ^ <g>"_CORRECT"</g>);
+  print_endline (<g>"    "</g> ^ <a href="#L143">fnname_u</a> ^ <g>"_EXEC;;"</g>);
+  print_endline (<g>""</g>);
+
+  <c>(* 2. write its proof *)</c>
+  print_endline (<g>"let "</g> ^ <a href="#L143">fnname_u</a> ^ <g>"_SAFE = time prove"</g>);
+
+  <k>let</k> full_spec,_ = mk_safety_spec
+    ~keep_maychanges:<k>true</k>
+    (<a s=44>assoc</a> <a href="#L140">fnname</a> subroutine_signatures)
+    <a href="#L141">correct_th</a>
+    <a href="#L141">exec_th</a> <k>in</k>
+  Format.printf <g>" (%a,\n"</g> <a s=45>pp_print_qterm</a> <a href="#L165">full_spec</a>;
+  Format.printf <g>"  ASSERT_CONCL_TAC full_spec THEN\n"</g>;
+  Format.printf <g>"  PROVE_SAFETY_SPEC_TAC ~public_vars:public_vars %s_EXEC);;\n\n"</g>
+      <a href="#L143">fnname_u</a>;
+
+  <c>(* 3. NOIBT_SUBROUTINE_SAFE and SUBROUTINE_SAFE *)</c>
+  <k>let</k> noibt_subroutine_safe_spec = <a s=0>mk_noibt_subroutine_safe_spec</a>
+    (<a s=46>ASSUME</a> (<a href="#L165">full_spec</a>)) <a href="#L142">noibt_subroutine_correct_th</a> <k>in</k>
+  Format.printf <g>"let %s_NOIBT_SUBROUTINE_SAFE = time prove\n"</g> <a href="#L143">fnname_u</a>;
+  Format.printf <g>" (%a,\n"</g> <a s=45>pp_print_qterm</a> <a href="#L176">noibt_subroutine_safe_spec</a>;
+  Format.printf <g>"  &lt;TACTIC&gt; THEN DISCHARGE_SAFETY_PROPERTY_TAC);;\n\n"</g>;
+
+  <k>let</k> subroutine_safe_spec =
+    <k>let</k> t = <a s=10>find_term</a> (<k>fun</k> t -&gt; <a s=47>is_const</a> <a href="#L183">t</a> &amp;&amp; <a s=48>name_of</a> <a href="#L183">t</a> = <a href="#L140">fnname</a> ^ <g>"_tmc"</g>)
+      <a href="#L176">noibt_subroutine_safe_spec</a> <k>in</k>
+    <a s=49>subst</a> [<a s=24>mk_var</a>(<a href="#L140">fnname</a> ^ <g>"_mc"</g>,<a s=20>type_of</a> <a href="#L183">t</a>),<a href="#L183">t</a>] <a href="#L176">noibt_subroutine_safe_spec</a> <k>in</k>
+  Format.printf <g>"let %s_SUBROUTINE_SAFE = time prove\n"</g> <a href="#L143">fnname_u</a>;
+  Format.printf <g>" (%a,\n"</g> <a s=45>pp_print_qterm</a> <a href="#L182">subroutine_safe_spec</a>;
+  Format.printf <g>"  MATCH_ACCEPT_TAC(ADD_IBT_RULE %s_NOIBT_SUBROUTINE_SAFE));;\n\n"</g> <a href="#L143">fnname_u</a>;
+
+  <c>(* 4. NOIBT_WINDOWS_SUBROUTINE_SAFE and WINDOWS_SUBROUTINE_SAFE *)</c>
+  print_endline <g>"(* ------------------------------------------------------------------------- *)"</g>;
+  print_endline <g>"(* Constant-time and memory safety proof of Windows ABI version.             *)"</g>;
+  print_endline <g>"(* ------------------------------------------------------------------------- *)\n"</g>;
+
+  <c>(* Replace `&lt;fnname&gt;_tmc` with `&lt;fnname&gt;_windows_tmc` *)</c>
+  <k>let</k> full_spec_w =
+    <k>let</k> the_tmc = <a s=10>find_term</a>
+        (<k>fun</k> t -&gt; <a s=47>is_const</a> <a href="#L198">t</a> &amp;&amp; <a s=48>name_of</a> <a href="#L198">t</a> = <a href="#L140">fnname</a> ^ <g>"_tmc"</g>) <a href="#L165">full_spec</a> <k>in</k>
+    <k>let</k> windows_tmc = <a s=50>mk_mconst</a> (<a href="#L140">fnname</a> ^ <g>"_windows_tmc"</g>, <a s=20>type_of</a> <a href="#L197">the_tmc</a>) <k>in</k>
+    <k>let</k> data_tmc = <k>match</k> <a s=51>find_terms</a>
+        (<k>fun</k> t -&gt; <a s=47>is_const</a> <a href="#L201">t</a> &amp;&amp; <a s=48>name_of</a> <a href="#L201">t</a> = <a href="#L140">fnname</a> ^ <g>"_data"</g>) <a href="#L165">full_spec</a> <k>with</k>
+      | [] -&gt; []
+      | the_tmc::[] -&gt;
+        [<a s=50>mk_mconst</a> (<a href="#L140">fnname</a> ^ <g>"_windows_data"</g>, <a s=20>type_of</a> <a href="#L203">the_tmc</a>), <a href="#L203">the_tmc</a>] <k>in</k>
+    <a s=49>subst</a> ((<a href="#L199">windows_tmc</a>,<a href="#L203">the_tmc</a>)::<a href="#L200">data_tmc</a>) <a href="#L165">full_spec</a> <k>in</k>
+  <k>let</k> noibt_windows_subroutine_safe_spec = <a s=0>mk_noibt_subroutine_safe_spec</a>
+    (<a s=46>ASSUME</a> (<a href="#L196">full_spec_w</a>)) <a href="#L142">noibt_windows_subroutine_correct_th</a> <k>in</k>
+  Format.printf <g>"let %s_NOIBT_WINDOWS_SUBROUTINE_SAFE = time prove\n"</g> <a href="#L143">fnname_u</a>;
+  Format.printf <g>" (%a,\n"</g> <a s=45>pp_print_qterm</a> <a href="#L206">noibt_windows_subroutine_safe_spec</a>;
+  Format.printf <g>"  &lt;TACTIC&gt; THEN DISCHARGE_SAFETY_PROPERTY_TAC);;\n\n"</g>;
+
+  <k>let</k> windows_subroutine_safe_spec =
+    <k>let</k> t = <a s=10>find_term</a> (<k>fun</k> t -&gt; <a s=47>is_const</a> <a href="#L213">t</a> &amp;&amp; <a s=48>name_of</a> <a href="#L213">t</a> = <a href="#L140">fnname</a> ^ <g>"_windows_tmc"</g>)
+      <a href="#L206">noibt_windows_subroutine_safe_spec</a> <k>in</k>
+    <a s=49>subst</a> [<a s=24>mk_var</a>(<a href="#L140">fnname</a> ^ <g>"_windows_mc"</g>,<a s=20>type_of</a> <a href="#L213">t</a>),<a href="#L213">t</a>] <a href="#L206">noibt_windows_subroutine_safe_spec</a> <k>in</k>
+  Format.printf <g>"let %s_WINDOWS_SUBROUTINE_SAFE = time prove\n"</g> <a href="#L143">fnname_u</a>;
+  Format.printf <g>" (%a,\n"</g> <a s=45>pp_print_qterm</a> <a href="#L212">windows_subroutine_safe_spec</a>;
+  Format.printf <g>"  MATCH_ACCEPT_TAC(ADD_IBT_RULE %s_NOIBT_WINDOWS_SUBROUTINE_SAFE));;\n\n"</g> <a href="#L143">fnname_u</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[807,""],[72,"../../hol-light/fusion.ml.html"],[97,"../../hol-light/nums.ml.html"],[58,"../../hol-light/basics.ml.html"],[88,"../../hol-light/lib.ml.html"],[60,"../../hol-light/bool.ml.html"],[70,"../../hol-light/equal.ml.html"],[98,"../../hol-light/pair.ml.html"],[89,"../../hol-light/lists.ml.html"],[101,"../../hol-light/printer.ml.html"]];window.HOLDOC_SYMBOLS=[[0,11,0],[1,269,27],[2,62,38],[2,238,27],[1,492,52],[3,332,44],[4,70,16],[3,327,40],[3,328,41],[5,77,67],[3,259,27],[3,116,14],[3,121,15],[1,410,41],[3,106,12],[3,98,9],[1,288,31],[3,325,39],[3,335,46],[4,55,13],[1,234,19],[3,75,5],[4,118,23],[1,649,69],[1,257,24],[3,229,24],[6,26,2],[4,61,14],[1,657,72],[6,24,1],[3,102,10],[3,356,57],[1,285,30],[2,240,28],[7,121,25],[4,215,38],[4,93,19],[8,715,133],[5,328,41],[5,101,11],[1,264,26],[5,247,30],[5,161,18],[0,140,1],[4,298,56],[9,686,60],[1,541,57],[1,247,21],[9,160,32],[3,160,19],[3,209,22],[3,267,28]];window.HOLDOC_SETS=[];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

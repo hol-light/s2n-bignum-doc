@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/arm-aes.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/arm-aes.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/arm-aes.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (11)</summary><ul class="outline"><li class="k-value"><a href="#L12" title="SAIL_HL_AES_BYTES">SAIL_HL_AES_BYTES</a></li>
+<li class="k-value"><a href="#L15" title="SAIL_HL_AES_BYTE_LIST">SAIL_HL_AES_BYTE_LIST</a></li>
+<li class="k-value"><a href="#L18" title="SAIL_HL_AES_INSERT16">SAIL_HL_AES_INSERT16</a></li>
+<li class="k-value"><a href="#L30" title="SAIL_HL_AES_JOIN16">SAIL_HL_AES_JOIN16</a></li>
+<li class="k-value"><a href="#L47" title="SAIL_HL_AES_TABLES">SAIL_HL_AES_TABLES</a></li>
+<li class="k-theorem"><a href="#L57" title="SAIL_HL_AES_XOR_LEFT_COMM">SAIL_HL_AES_XOR_LEFT_COMM</a></li>
+<li class="k-value"><a href="#L62" title="SAIL_HL_ARM_AES_TAC">SAIL_HL_ARM_AES_TAC</a></li>
+<li class="k-theorem"><a href="#L82" title="SAIL_HL_ARM_AESE128_EQ">SAIL_HL_ARM_AESE128_EQ</a></li>
+<li class="k-theorem"><a href="#L88" title="SAIL_HL_ARM_AESD128_EQ">SAIL_HL_ARM_AESD128_EQ</a></li>
+<li class="k-theorem"><a href="#L94" title="SAIL_HL_ARM_AESMC128_EQ">SAIL_HL_ARM_AESMC128_EQ</a></li>
+<li class="k-theorem"><a href="#L100" title="SAIL_HL_ARM_AESIMC128_EQ">SAIL_HL_ARM_AESIMC128_EQ</a></li></ul></details>
+<details open><summary>Loads (4)</summary><ul><li><a href="../../../arm/proofs/base.ml.html">arm/proofs/base.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/arm-aes.ml.html">tools/sail/generated/arm-aes.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="report.ml.html">tools/sail/proofs/report.ml</a></li><li class="missing">tools/sail/_build/arm-aes.ml</li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="113"></pre><pre class="src"><c>(* Agreement of the original Sail AES calculations with the four HOL
+   instructions. Register parameters are unrestricted five-bit values,
+   including Q31 and every overlap. The enabled AdvSIMD access projection
+   is the same explicit boundary used by the other vector exports; decoder
+   agreement and full platform access checks are separate obligations. *)</c>
+<a s=0>needs</a> <a href="report.ml.html"><g>"tools/sail/proofs/report.ml"</g></a>;;
+<a s=1>loadt</a> <g>"tools/sail/_build/arm-aes.ml"</g>;;
+
+<c>(* Pure packing facts use sixteen independent bytes. In particular, the
+   initial word in INSERT16 is arbitrary: all its bits are overwritten.
+   These terms describe packing, not copied instruction or table bodies. *)</c>
+<k>let</k> <d s=2>SAIL_HL_AES_BYTES</d> =
+  List.init 16 (<k>fun</k> i -&gt; <g>"b"</g> ^ string_of_int <a href="#L13">i</a>);;
+
+<k>let</k> <d s=3>SAIL_HL_AES_BYTE_LIST</d> =
+  <g>"["</g> ^ String.concat <g>";"</g> (List.rev <a s=2>SAIL_HL_AES_BYTES</a>) ^ <g>"]"</g>;;
+
+<k>let</k> <d s=4>SAIL_HL_AES_INSERT16</d> =
+  <k>let</k> packed = List.fold_left (<k>fun</k> old (i,byte) -&gt;
+    <g>"(word_insert "</g> ^ <a href="#L19">old</a> ^ <g>" ("</g> ^ string_of_int (8 * <a href="#L19">i</a>) ^
+    <g>",8) ("</g> ^ <a href="#L19">byte</a> ^ <g>":8 word):128 word)"</g>)
+    <g>"(seed:128 word)"</g> (List.mapi (<k>fun</k> i byte -&gt; <a href="#L22">i</a>,<a href="#L22">byte</a>) <a s=2>SAIL_HL_AES_BYTES</a>) <k>in</k>
+  <a s=5>prove</a>(<a s=6>parse_term</a>
+    (<g>"!seed:128 word. !"</g> ^ String.concat <g>" "</g> <a s=2>SAIL_HL_AES_BYTES</a> ^
+     <g>":8 word. "</g> ^ <a href="#L19">packed</a> ^ <g>" = word_join_list_16_8 "</g> ^
+     <a s=3>SAIL_HL_AES_BYTE_LIST</a>),
+    <a s=7>REPEAT</a> <a s=8>GEN_TAC</a> <a s=9>THEN</a> <a s=10>REWRITE_TAC</a>[<a s=11>word_join_list_16_8</a>] <a s=9>THEN</a>
+    <a s=12>CONV_TAC</a>(<a s=13>DEPTH_CONV</a> <a s=14>EL_CONV</a>) <a s=9>THEN</a> <a s=12>CONV_TAC</a> <a s=15>WORD_BLAST</a>);;
+
+<k>let</k> <d s=16>SAIL_HL_AES_JOIN16</d> =
+  <k>let</k> descending = List.rev <a s=2>SAIL_HL_AES_BYTES</a> <k>in</k>
+  <k>let</k> packed = List.fold_left (<k>fun</k> (old,width) byte -&gt;
+    <k>let</k> width' = <a href="#L32">width</a> + 8 <k>in</k>
+    <g>"(word_join "</g> ^ <a href="#L32">old</a> ^ <g>" ("</g> ^ <a href="#L32">byte</a> ^ <g>":8 word):"</g> ^
+    string_of_int <a href="#L33">width'</a> ^ <g>" word)"</g>,<a href="#L33">width'</a>)
+    (<g>"("</g> ^ List.hd <a href="#L31">descending</a> ^ <g>":8 word)"</g>,8) (List.tl <a href="#L31">descending</a>) <a s=17>|&gt;</a> fst <k>in</k>
+  <a s=5>prove</a>(<a s=6>parse_term</a>
+    (<g>"!"</g> ^ String.concat <g>" "</g> <a s=2>SAIL_HL_AES_BYTES</a> ^ <g>":8 word. "</g> ^
+     <a href="#L32">packed</a> ^ <g>" = word_join_list_16_8 "</g> ^ <a s=3>SAIL_HL_AES_BYTE_LIST</a>),
+    <a s=7>REPEAT</a> <a s=8>GEN_TAC</a> <a s=9>THEN</a> <a s=10>REWRITE_TAC</a>[<a s=11>word_join_list_16_8</a>] <a s=9>THEN</a>
+    <a s=12>CONV_TAC</a>(<a s=13>DEPTH_CONV</a> <a s=14>EL_CONV</a>) <a s=9>THEN</a> <a s=12>CONV_TAC</a> <a s=15>WORD_BLAST</a>);;
+
+<c>(* Each clause is already a kernel-computed equality between a HOL table
+   and its full 2048-bit value. Reducing the original source's closed joins
+   and rewriting with these clauses checks every table bit without expanding
+   a symbolic table lookup into a 2048-way case split. *)</c>
+<k>let</k> <d s=18>SAIL_HL_AES_TABLES</d> = [
+  <a s=19>JOINED_GF2_CLAUSE</a>; <a s=20>JOINED_GF2_INV_CLAUSE</a>;
+  <a s=21>JOINED_FFMUL_02_CLAUSE</a>; <a s=22>JOINED_FFMUL_03_CLAUSE</a>;
+  <a s=23>JOINED_FFMUL_09_CLAUSE</a>; <a s=24>JOINED_FFMUL_0B_CLAUSE</a>;
+  <a s=25>JOINED_FFMUL_0D_CLAUSE</a>; <a s=26>JOINED_FFMUL_0E_CLAUSE</a>
+];;
+
+<c>(* The inverse mix source sums the same four bytes in a different order.
+   Ordered associative/commutative rewriting normalizes both expressions;
+   it does not evaluate or assume anything about the symbolic table lookups. *)</c>
+<k>let</k> <d s=27>SAIL_HL_AES_XOR_LEFT_COMM</d> = <a s=5>prove</a>
+ (<t>`<a s=28>!</a><v>x</v> <v>y</v> <v>z</v>:N <a s=29>word</a>.
+     <a s=30>word_xor</a> <v>x</v> (<a s=30>word_xor</a> <v>y</v> <v>z</v>) = <a s=30>word_xor</a> <v>y</v> (<a s=30>word_xor</a> <v>x</v> <v>z</v>)`</t>,
+  <a s=12>CONV_TAC</a> <a s=31>WORD_BITWISE_RULE</a>);;
+
+<k>let</k> <d s=32>SAIL_HL_ARM_AES_TAC</d> definitions =
+  <a s=7>REPEAT</a> <a s=8>GEN_TAC</a> <a s=9>THEN</a>
+  <a s=10>REWRITE_TAC</a>(<a href="#L62">definitions</a> @
+    [<a s=33>assign</a>; <a s=34>LET_DEF</a>; <a s=35>LET_END_DEF</a>; <a s=36>FST</a>; <a s=37>SND</a>; <a s=38>QREG'</a>; <a s=39>NUM_OF_INT_OF_NUM</a>;
+     <a s=40>aese</a>; <a s=41>aesd</a>; <a s=42>aesmc</a>; <a s=43>aesimc</a>; <a s=44>aes_sub_bytes</a>; <a s=45>aes_sub_bytes_select</a>;
+     <a s=46>aes_sub_byte</a>; <a s=47>aes_mix_columns</a>; <a s=48>aes_inv_mix_columns</a>;
+     <a s=49>aes_mix_word</a>; <a s=50>aes_inv_mix_word</a>;
+     <a s=51>FFmul02</a>; <a s=52>FFmul03</a>; <a s=53>FFmul09</a>; <a s=54>FFmul0B</a>; <a s=55>FFmul0D</a>; <a s=56>FFmul0E</a>; <a s=57>FFmul</a>;
+     <a s=58>INT_OF_NUM_MUL</a>]) <a s=9>THEN</a>
+  <a s=12>CONV_TAC</a> <a s=59>INT_REDUCE_CONV</a> <a s=9>THEN</a>
+  <a s=10>REWRITE_TAC</a>[<a s=39>NUM_OF_INT_OF_NUM</a>] <a s=9>THEN</a>
+  <a s=12>CONV_TAC</a> <a s=60>NUM_REDUCE_CONV</a> <a s=9>THEN</a>
+  <a s=12>CONV_TAC</a> <a s=61>WORD_REDUCE_CONV</a> <a s=9>THEN</a>
+  <a s=10>REWRITE_TAC</a>(<a s=62>map</a> <a s=63>SYM</a> <a s=18>SAIL_HL_AES_TABLES</a>) <a s=9>THEN</a>
+  <a s=10>REWRITE_TAC</a>[<a s=4>SAIL_HL_AES_INSERT16</a>; <a s=16>SAIL_HL_AES_JOIN16</a>] <a s=9>THEN</a>
+  <a s=10>REWRITE_TAC</a>[<a s=64>GSYM</a> <a s=65>aes_shift_rows</a>; <a s=64>GSYM</a> <a s=66>aes_inv_shift_rows</a>] <a s=9>THEN</a>
+  <a s=12>CONV_TAC</a>(<a s=67>REDEPTH_CONV</a> <a s=68>WORD_SIMPLE_SUBWORD_CONV</a>) <a s=9>THEN</a>
+  <a s=10>REWRITE_TAC</a>[<a s=16>SAIL_HL_AES_JOIN16</a>; <a s=64>GSYM</a> <a s=69>WORD_XOR_ASSOC</a>;
+    <a s=70>WORD_XOR_SYM</a>; <a s=27>SAIL_HL_AES_XOR_LEFT_COMM</a>; <a s=71>EQ_SYM_EQ</a>];;
+
+<k>let</k> <d s=72>SAIL_HL_ARM_AESE128_EQ</d> = <a s=5>prove</a>
+ (<t>`<a s=28>!</a><v>d</v> <v>n</v>:5 <a s=29>word</a>. <a s=28>!</a><v>s</v> <v>t</v>:armstate.
+    <a s=73>sail_hl_ARM_5fAESE128</a> <v>d</v> <v>n</v> <v>s</v> <v>t</v> &lt;=&gt;
+    <a s=74>arm_AESE</a> (<a s=75>QREG'</a> <v>d</v>) (<a s=75>QREG'</a> <v>n</v>) <v>s</v> <v>t</v>`</t>,
+  <a s=32>SAIL_HL_ARM_AES_TAC</a> [<m c=0>sail_hl_ARM_5fAESE128</m>; <a s=78>arm_AESE</a>]);;
+
+<k>let</k> <d s=79>SAIL_HL_ARM_AESD128_EQ</d> = <a s=5>prove</a>
+ (<t>`<a s=28>!</a><v>d</v> <v>n</v>:5 <a s=29>word</a>. <a s=28>!</a><v>s</v> <v>t</v>:armstate.
+    <a s=80>sail_hl_ARM_5fAESD128</a> <v>d</v> <v>n</v> <v>s</v> <v>t</v> &lt;=&gt;
+    <a s=81>arm_AESD</a> (<a s=75>QREG'</a> <v>d</v>) (<a s=75>QREG'</a> <v>n</v>) <v>s</v> <v>t</v>`</t>,
+  <a s=32>SAIL_HL_ARM_AES_TAC</a> [<m c=1>sail_hl_ARM_5fAESD128</m>; <a s=84>arm_AESD</a>]);;
+
+<k>let</k> <d s=85>SAIL_HL_ARM_AESMC128_EQ</d> = <a s=5>prove</a>
+ (<t>`<a s=28>!</a><v>d</v> <v>n</v>:5 <a s=29>word</a>. <a s=28>!</a><v>s</v> <v>t</v>:armstate.
+    <a s=86>sail_hl_ARM_5fAESMC128</a> <v>d</v> <v>n</v> <v>s</v> <v>t</v> &lt;=&gt;
+    <a s=87>arm_AESMC</a> (<a s=75>QREG'</a> <v>d</v>) (<a s=75>QREG'</a> <v>n</v>) <v>s</v> <v>t</v>`</t>,
+  <a s=32>SAIL_HL_ARM_AES_TAC</a> [<m c=2>sail_hl_ARM_5fAESMC128</m>; <a s=90>arm_AESMC</a>]);;
+
+<k>let</k> <d s=91>SAIL_HL_ARM_AESIMC128_EQ</d> = <a s=5>prove</a>
+ (<t>`<a s=28>!</a><v>d</v> <v>n</v>:5 <a s=29>word</a>. <a s=28>!</a><v>s</v> <v>t</v>:armstate.
+    <a s=92>sail_hl_ARM_5fAESIMC128</a> <v>d</v> <v>n</v> <v>s</v> <v>t</v> &lt;=&gt;
+    <a s=93>arm_AESIMC</a> (<a s=75>QREG'</a> <v>d</v>) (<a s=75>QREG'</a> <v>n</v>) <v>s</v> <v>t</v>`</t>,
+  <a s=32>SAIL_HL_ARM_AES_TAC</a> [<m c=3>sail_hl_ARM_5fAESIMC128</m>; <a s=96>arm_AESIMC</a>]);;
+
+List.iter <a s=97>sail_hl_report</a> [
+  <g>"SAIL_HL_ARM_AESE128_EQ"</g>, <a s=72>SAIL_HL_ARM_AESE128_EQ</a>;
+  <g>"SAIL_HL_ARM_AESD128_EQ"</g>, <a s=79>SAIL_HL_ARM_AESD128_EQ</a>;
+  <g>"SAIL_HL_ARM_AESMC128_EQ"</g>, <a s=85>SAIL_HL_ARM_AESMC128_EQ</a>;
+  <g>"SAIL_HL_ARM_AESIMC128_EQ"</g>, <a s=91>SAIL_HL_ARM_AESIMC128_EQ</a>
+];;
+<a s=98>check_axioms</a> ();;
+print_endline <g>"SAIL_HOL_LIGHT_ARM_AES_PROOFS_OK"</g>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[684,""],[112,"../../../../hol-light/tactics.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[532,"../../../common/aes.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[89,"../../../../hol-light/lists.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[564,"../../../common/relational.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[370,"../../../arm/proofs/decode.ml.html"],[85,"../../../../hol-light/int.ml.html"],[489,"../../../arm/proofs/utils/aes.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[114,"../../../../hol-light/theorems.ml.html"],[595,"../generated/arm-aes.ml.html"],[387,"../../../arm/proofs/instruction.ml.html"],[766,"report.ml.html"],[78,"../../../../hol-light/hol_lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[0,113,11],[1,12,0],[1,15,1],[1,18,2],[2,907,115],[3,564,24],[2,183,16],[2,518,65],[2,134,8],[4,666,55],[5,31,1],[2,350,46],[6,215,32],[7,781,138],[8,6777,844],[1,30,3],[9,32,9],[1,47,4],[5,413,42],[5,415,43],[5,417,44],[5,419,45],[5,427,49],[5,423,47],[5,425,48],[5,421,46],[1,57,5],[10,244,70],[8,397,1034],[8,2125,980],[8,3438,490],[1,62,6],[11,105,13],[12,17,0],[12,20,1],[12,87,18],[12,91,19],[13,14,4],[14,2080,479],[15,7,0],[15,12,2],[15,10,1],[15,15,3],[5,244,20],[5,237,19],[5,233,18],[5,318,31],[5,346,33],[5,311,30],[5,339,32],[5,304,24],[5,305,25],[5,306,26],[5,307,27],[5,308,28],[5,309,29],[5,302,23],[14,521,242],[14,1828,452],[16,1478,40],[8,8260,913],[9,48,12],[6,66,7],[6,373,43],[5,264,21],[5,283,22],[6,216,33],[8,4443,591],[8,4788,636],[8,4784,635],[17,29,3],[1,82,7],[18,868,37],[19,3620,964],[13,14,97],[18,867,15],[18,941,19],[19,3619,416],[1,88,8],[18,847,36],[19,3635,966],[18,846,14],[18,936,18],[19,3634,418],[1,94,9],[18,926,39],[19,3628,965],[18,925,17],[18,951,21],[19,3627,417],[1,100,10],[18,897,38],[19,3643,967],[18,896,16],[18,946,20],[19,3642,419],[20,466,25],[21,111,2]];window.HOLDOC_SETS=[[76,77],[82,83],[88,89],[94,95]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

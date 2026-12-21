@@ -1,0 +1,2049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/aes256_gcm_enc_alt.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/aes256_gcm_enc_alt.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/aes256_gcm_enc_alt.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (14)</summary><ul class="outline"><li class="k-value"><a href="#L42" title="aes256_gcm_enc_alt_mc">aes256_gcm_enc_alt_mc</a></li>
+<li class="k-value"><a href="#L1648" title="aes256_gcm_enc_alt_tmc">aes256_gcm_enc_alt_tmc</a></li>
+<li class="k-value"><a href="#L1651" title="AES256_GCM_ENC_ALT_EXEC">AES256_GCM_ENC_ALT_EXEC</a></li>
+<li class="k-theorem"><a href="#L1662" title="AES256_CIPHER_KEYLIST">AES256_CIPHER_KEYLIST</a></li>
+<li class="k-value"><a href="#L1676" title="enc_alt_kernel">enc_alt_kernel</a></li>
+<li class="k-theorem"><a href="#L1705" title="AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT">AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L1773" title="AES256_GCM_ENC_ALT_SUBROUTINE_CORRECT">AES256_GCM_ENC_ALT_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L1841" title="AES256_GCM_ENC_ALT_ZERO_KEY_CORRECT">AES256_GCM_ENC_ALT_ZERO_KEY_CORRECT</a></li>
+<li class="k-theorem"><a href="#L1847" title="AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_SAFE">AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_SAFE</a></li>
+<li class="k-value"><a href="#L1901" title="enc_safety_full_spec">enc_safety_full_spec</a></li>
+<li class="k-value"><a href="#L1901" title="enc_safety_public_vars">enc_safety_public_vars</a></li>
+<li class="k-theorem"><a href="#L1909" title="AES256_GCM_ENC_ALT_SUBROUTINE_SAFE">AES256_GCM_ENC_ALT_SUBROUTINE_SAFE</a></li>
+<li class="k-theorem"><a href="#L1977" title="AES256_GCM_ENC_ALT_NOIBT_REJECT_NOACCESS">AES256_GCM_ENC_ALT_NOIBT_REJECT_NOACCESS</a></li>
+<li class="k-theorem"><a href="#L1993" title="AES256_GCM_ENC_ALT_REJECT_NOACCESS">AES256_GCM_ENC_ALT_REJECT_NOACCESS</a></li></ul></details>
+<details open><summary>Loads (4)</summary><ul><li><a href="base.ml.html">arm/proofs/base.ml</a></li><li><a href="utils/aes_gcm_enc_alt_common.ml.html">arm/proofs/utils/aes_gcm_enc_alt_common.ml</a></li><li><a href="subroutine_signatures.ml.html">arm/proofs/subroutine_signatures.ml</a></li><li><a href="utils/aes_gcm_enc_alt_proof.ml.html">arm/proofs/utils/aes_gcm_enc_alt_proof.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="2009"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* AES-256-GCM encryption, 8-way kernel aes256_gcm_enc_alt.                  *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Correctness and safety proofs for the kernel derived from AWS-LC's        *)</c>
+<c>(* aesv8_gcm_8x_enc_256, which processes 8 blocks per main-loop iteration.   *)</c>
+<c>(*                                                                           *)</c>
+<c>(* For a bit length len_bits in X1 the kernel encrypts the                   *)</c>
+<c>(* nb = gcm_wb_blocks len_bits whole 16-byte blocks at in_p into out_p in    *)</c>
+<c>(* CTR mode (block j with the counter block ctr_block nonce (c+j), the ivec  *)</c>
+<c>(* holding ctr_block nonce c), updates the GHASH accumulator at tag_p over   *)</c>
+<c>(* the ciphertext, writes the next counter block back to the ivec and        *)</c>
+<c>(* returns 16*nb; the output may be the input buffer itself (in-place        *)</c>
+<c>(* operation).  A zero length or one that is not a multiple of 128 gives     *)</c>
+<c>(* nb = 0: it returns 0 without memory access, so there is no                *)</c>
+<c>(* partial-final-block masking.                                              *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The proof is shared with aes128_gcm_enc_alt: it is                        *)</c>
+<c>(* arm/proofs/utils/aes_gcm_enc_alt_proof.ml, which describes its structure, *)</c>
+<c>(* and this file gives the machine code and the kernel's parameters and      *)</c>
+<c>(* states the exported theorems.                                             *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The statements use the shared AES-GCM vocabulary of                       *)</c>
+<c>(* arm/proofs/utils/aes_gcm_spec.ml.  The theorems are proved for the code   *)</c>
+<c>(* without the BTI landing pad and lifted over it with ARM_ADD_IBT_RULE.     *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="utils/aes_gcm_enc_alt_common.ml.html"><g>"arm/proofs/utils/aes_gcm_enc_alt_common.ml"</g></a>;;
+<a s=0>needs</a> <a href="subroutine_signatures.ml.html"><g>"arm/proofs/subroutine_signatures.ml"</g></a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The machine code.                                                         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* print_literal_from_elf "arm/aes_gcm/aes256_gcm_enc_alt.o";;          *)</c>
+
+<k>let</k> <d s=1>aes256_gcm_enc_alt_mc</d> =
+  <a s=2>define_assert_from_elf</a> <g>"aes256_gcm_enc_alt_mc"</g>
+                         <g>"arm/aes_gcm/aes256_gcm_enc_alt.o"</g>
+[
+  0xd503245f;       <c>(* arm_BTI *)</c>
+  0xb4008b81;       <c>(* arm_CBZ X1 (word 4464) *)</c>
+  0xf240183f;       <c>(* arm_TST X1 (rvalue (word 127)) *)</c>
+  0x54008b41;       <c>(* arm_BNE (word 4456) *)</c>
+  0xd10143ff;       <c>(* arm_SUB SP SP (rvalue (word 80)) *)</c>
+  0x6d0027e8;       <c>(* arm_STP D8 D9 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xd343fc29;       <c>(* arm_LSR X9 X1 3 *)</c>
+  0xaa0403f0;       <c>(* arm_MOV X16 X4 *)</c>
+  0xaa0503eb;       <c>(* arm_MOV X11 X5 *)</c>
+  0x6d012fea;       <c>(* arm_STP D10 D11 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x6d0237ec;       <c>(* arm_STP D12 D13 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x6d033fee;       <c>(* arm_STP D14 D15 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0xd2f84005;       <c>(* arm_MOVZ X5 (word 49664) 48 *)</c>
+  0xa9047fe5;       <c>(* arm_STP X5 XZR SP (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x910103ea;       <c>(* arm_ADD X10 SP (rvalue (word 64)) *)</c>
+  0x4c407200;       <c>(* arm_LDR Q0 X16 No_Offset *)</c>
+  0xaa0903e5;       <c>(* arm_MOV X5 X9 *)</c>
+  0xd2c0002f;       <c>(* arm_MOVZ X15 (word 1) 32 *)</c>
+  0x4f00e41f;       <c>(* arm_MOVI Q31 (word 0) *)</c>
+  0x4e181dff;       <c>(* arm_INS_GEN Q31 X15 64 64 *)</c>
+  0xf101013f;       <c>(* arm_CMP X9 (rvalue (word 64)) *)</c>
+  0x5400a4ad;       <c>(* arm_BLE (word 5268) *)</c>
+  0x4ebf87fc;       <c>(* arm_ADD_VEC Q28 Q31 Q31 32 128 *)</c>
+  0x4ebf878a;       <c>(* arm_ADD_VEC Q10 Q28 Q31 32 128 *)</c>
+  0x4ebc878b;       <c>(* arm_ADD_VEC Q11 Q28 Q28 32 128 *)</c>
+  0x4ebf856c;       <c>(* arm_ADD_VEC Q12 Q11 Q31 32 128 *)</c>
+  0x4ebc856d;       <c>(* arm_ADD_VEC Q13 Q11 Q28 32 128 *)</c>
+  0x4eaa856e;       <c>(* arm_ADD_VEC Q14 Q11 Q10 32 128 *)</c>
+  0xd10004a5;       <c>(* arm_SUB X5 X5 (rvalue (word 1)) *)</c>
+  0x9279e0a5;       <c>(* arm_AND X5 X5 (rvalue (word 18446744073709551488)) *)</c>
+  0x8b0000a5;       <c>(* arm_ADD X5 X5 X0 *)</c>
+  0x6e20081d;       <c>(* arm_REV32_VEC Q29 Q0 8 *)</c>
+  0x4ebf87a8;       <c>(* arm_ADD_VEC Q8 Q29 Q31 32 128 *)</c>
+  0x4ebc87a9;       <c>(* arm_ADD_VEC Q9 Q29 Q28 32 128 *)</c>
+  0x4eaa87af;       <c>(* arm_ADD_VEC Q15 Q29 Q10 32 128 *)</c>
+  0x4eab87b0;       <c>(* arm_ADD_VEC Q16 Q29 Q11 32 128 *)</c>
+  0x4eac87b1;       <c>(* arm_ADD_VEC Q17 Q29 Q12 32 128 *)</c>
+  0x4ead87b2;       <c>(* arm_ADD_VEC Q18 Q29 Q13 32 128 *)</c>
+  0x4eae87be;       <c>(* arm_ADD_VEC Q30 Q29 Q14 32 128 *)</c>
+  0x6e200901;       <c>(* arm_REV32_VEC Q1 Q8 8 *)</c>
+  0x6e200922;       <c>(* arm_REV32_VEC Q2 Q9 8 *)</c>
+  0x6e2009e3;       <c>(* arm_REV32_VEC Q3 Q15 8 *)</c>
+  0x6e200a04;       <c>(* arm_REV32_VEC Q4 Q16 8 *)</c>
+  0x6e200a25;       <c>(* arm_REV32_VEC Q5 Q17 8 *)</c>
+  0x6e200a46;       <c>(* arm_REV32_VEC Q6 Q18 8 *)</c>
+  0x6e200bc7;       <c>(* arm_REV32_VEC Q7 Q30 8 *)</c>
+  0xad406d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x4c407073;       <c>(* arm_LDR Q19 X3 No_Offset *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x4e200a73;       <c>(* arm_REV64_VEC Q19 Q19 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xad41697c;       <c>(* arm_LDP Q28 Q26 X11 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xad42717b;       <c>(* arm_LDP Q27 Q28 X11 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xad436d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;96))) *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xad44697c;       <c>(* arm_LDP Q28 Q26 X11 (Immediate_Offset (iword (&amp;128))) *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xad45717b;       <c>(* arm_LDP Q27 Q28 X11 (Immediate_Offset (iword (&amp;160))) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xad466d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;192))) *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x3dc0397c;       <c>(* arm_LDR Q28 X11 (Immediate_Offset (word 224)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x8b410c04;       <c>(* arm_ADD X4 X0 (Shiftedreg X1 LSR 3) *)</c>
+  0xeb05001f;       <c>(* arm_CMP X0 X5 *)</c>
+  0x540054aa;       <c>(* arm_BGE (word 2708) *)</c>
+  0xacc12408;       <c>(* arm_LDP Q8 Q9 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xacc12c0a;       <c>(* arm_LDP Q10 Q11 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xce007108;       <c>(* arm_EOR3 Q8 Q8 Q0 Q28 *)</c>
+  0x6e200bc0;       <c>(* arm_REV32_VEC Q0 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0xce017129;       <c>(* arm_EOR3 Q9 Q9 Q1 Q28 *)</c>
+  0xce03716b;       <c>(* arm_EOR3 Q11 Q11 Q3 Q28 *)</c>
+  0x6e200bc1;       <c>(* arm_REV32_VEC Q1 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0xacc1340c;       <c>(* arm_LDP Q12 Q13 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xacc13c0e;       <c>(* arm_LDP Q14 Q15 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xce02714a;       <c>(* arm_EOR3 Q10 Q10 Q2 Q28 *)</c>
+  0xeb05001f;       <c>(* arm_CMP X0 X5 *)</c>
+  0x6e200bc2;       <c>(* arm_REV32_VEC Q2 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0xac812448;       <c>(* arm_STP Q8 Q9 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xac812c4a;       <c>(* arm_STP Q10 Q11 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x6e200bc3;       <c>(* arm_REV32_VEC Q3 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0xce04718c;       <c>(* arm_EOR3 Q12 Q12 Q4 Q28 *)</c>
+  0xce0771ef;       <c>(* arm_EOR3 Q15 Q15 Q7 Q28 *)</c>
+  0xce0671ce;       <c>(* arm_EOR3 Q14 Q14 Q6 Q28 *)</c>
+  0xce0571ad;       <c>(* arm_EOR3 Q13 Q13 Q5 Q28 *)</c>
+  0xac81344c;       <c>(* arm_STP Q12 Q13 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x6e200bc4;       <c>(* arm_REV32_VEC Q4 Q30 8 *)</c>
+  0xac813c4e;       <c>(* arm_STP Q14 Q15 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x54002aaa;       <c>(* arm_BGE (word 1364) *)</c>
+  0xad406d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x6e200bc5;       <c>(* arm_REV32_VEC Q5 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x3dc01cd5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 112)) *)</c>
+  0x3dc028d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 160)) *)</c>
+  0x4e20096b;       <c>(* arm_REV64_VEC Q11 Q11 8 *)</c>
+  0x3dc018d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 96)) *)</c>
+  0x3dc020d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 128)) *)</c>
+  0x4e200929;       <c>(* arm_REV64_VEC Q9 Q9 8 *)</c>
+  0x6e200bc6;       <c>(* arm_REV32_VEC Q6 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e200908;       <c>(* arm_REV64_VEC Q8 Q8 8 *)</c>
+  0x4e20098c;       <c>(* arm_REV64_VEC Q12 Q12 8 *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x3dc024d7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 144)) *)</c>
+  0x3dc02cd9;       <c>(* arm_LDR Q25 X6 (Immediate_Offset (word 176)) *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x6e200bc7;       <c>(* arm_REV32_VEC Q7 Q30 8 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0xad41697c;       <c>(* arm_LDP Q28 Q26 X11 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x6e331d08;       <c>(* arm_EOR_VEC Q8 Q8 Q19 128 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4ef9e111;       <c>(* arm_PMULL2_VEC Q17 Q8 Q25 64 *)</c>
+  0x0ef9e113;       <c>(* arm_PMULL_VEC Q19 Q8 Q25 64 *)</c>
+  0x4ef7e130;       <c>(* arm_PMULL2_VEC Q16 Q9 Q23 64 *)</c>
+  0x4ec82932;       <c>(* arm_TRN1 Q18 Q9 Q8 64 128 *)</c>
+  0x4ec86928;       <c>(* arm_TRN2 Q8 Q9 Q8 64 128 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x0ef7e137;       <c>(* arm_PMULL_VEC Q23 Q9 Q23 64 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e2009ce;       <c>(* arm_REV64_VEC Q14 Q14 8 *)</c>
+  0x4ef4e169;       <c>(* arm_PMULL2_VEC Q9 Q11 Q20 64 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0xad42717b;       <c>(* arm_LDP Q27 Q28 X11 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x4e20094a;       <c>(* arm_REV64_VEC Q10 Q10 8 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x6e301e31;       <c>(* arm_EOR_VEC Q17 Q17 Q16 128 *)</c>
+  0x4ef6e15d;       <c>(* arm_PMULL2_VEC Q29 Q10 Q22 64 *)</c>
+  0x4e2009ad;       <c>(* arm_REV64_VEC Q13 Q13 8 *)</c>
+  0x0ef4e174;       <c>(* arm_PMULL_VEC Q20 Q11 Q20 64 *)</c>
+  0x6e371e73;       <c>(* arm_EOR_VEC Q19 Q19 Q23 128 *)</c>
+  0x3dc00cd7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 48)) *)</c>
+  0x3dc014d9;       <c>(* arm_LDR Q25 X6 (Immediate_Offset (word 80)) *)</c>
+  0x4ecc29b0;       <c>(* arm_TRN1 Q16 Q13 Q12 64 128 *)</c>
+  0xce1d2631;       <c>(* arm_EOR3 Q17 Q17 Q29 Q9 *)</c>
+  0x0ef6e156;       <c>(* arm_PMULL_VEC Q22 Q10 Q22 64 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4eca297d;       <c>(* arm_TRN1 Q29 Q11 Q10 64 128 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4eca696a;       <c>(* arm_TRN2 Q10 Q11 Q10 64 128 *)</c>
+  0x6e321d08;       <c>(* arm_EOR_VEC Q8 Q8 Q18 128 *)</c>
+  0xad436d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;96))) *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x6e3d1d4a;       <c>(* arm_EOR_VEC Q10 Q10 Q29 128 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e2009ef;       <c>(* arm_REV64_VEC Q15 Q15 8 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4ef5e15d;       <c>(* arm_PMULL2_VEC Q29 Q10 Q21 64 *)</c>
+  0x4ef8e112;       <c>(* arm_PMULL2_VEC Q18 Q8 Q24 64 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x0ef8e118;       <c>(* arm_PMULL_VEC Q24 Q8 Q24 64 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x6e381e52;       <c>(* arm_EOR_VEC Q18 Q18 Q24 128 *)</c>
+  0x0ef5e155;       <c>(* arm_PMULL_VEC Q21 Q10 Q21 64 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0xce165273;       <c>(* arm_EOR3 Q19 Q19 Q22 Q20 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0xad44697c;       <c>(* arm_LDP Q28 Q26 X11 (Immediate_Offset (iword (&amp;128))) *)</c>
+  0x4ef9e188;       <c>(* arm_PMULL2_VEC Q8 Q12 Q25 64 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0xce157652;       <c>(* arm_EOR3 Q18 Q18 Q21 Q29 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x3dc010d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 64)) *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x0ef9e199;       <c>(* arm_PMULL_VEC Q25 Q12 Q25 64 *)</c>
+  0x4ecc69ac;       <c>(* arm_TRN2 Q12 Q13 Q12 64 128 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4ef7e1aa;       <c>(* arm_PMULL2_VEC Q10 Q13 Q23 64 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x0ef7e1b7;       <c>(* arm_PMULL_VEC Q23 Q13 Q23 64 *)</c>
+  0x4ece29ed;       <c>(* arm_TRN1 Q13 Q15 Q14 64 128 *)</c>
+  0x6e301d8c;       <c>(* arm_EOR_VEC Q12 Q12 Q16 128 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4ef8e190;       <c>(* arm_PMULL2_VEC Q16 Q12 Q24 64 *)</c>
+  0x0ef8e198;       <c>(* arm_PMULL_VEC Q24 Q12 Q24 64 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4ef6e1cb;       <c>(* arm_PMULL2_VEC Q11 Q14 Q22 64 *)</c>
+  0x0ef6e1d6;       <c>(* arm_PMULL_VEC Q22 Q14 Q22 64 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4ece69ee;       <c>(* arm_TRN2 Q14 Q15 Q14 64 128 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0xce184252;       <c>(* arm_EOR3 Q18 Q18 Q24 Q16 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x6e2d1dce;       <c>(* arm_EOR_VEC Q14 Q14 Q13 128 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0xad45717b;       <c>(* arm_LDP Q27 Q28 X11 (Immediate_Offset (iword (&amp;160))) *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4ef4e1ec;       <c>(* arm_PMULL2_VEC Q12 Q15 Q20 64 *)</c>
+  0xce195e73;       <c>(* arm_EOR3 Q19 Q19 Q25 Q23 *)</c>
+  0x0ef4e1f4;       <c>(* arm_PMULL_VEC Q20 Q15 Q20 64 *)</c>
+  0xfd400150;       <c>(* arm_LDR D16 X10 (Immediate_Offset (word 0)) *)</c>
+  0x4ef5e1cd;       <c>(* arm_PMULL2_VEC Q13 Q14 Q21 64 *)</c>
+  0x0ef5e1d5;       <c>(* arm_PMULL_VEC Q21 Q14 Q21 64 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0xce153652;       <c>(* arm_EOR3 Q18 Q18 Q21 Q13 *)</c>
+  0xce165273;       <c>(* arm_EOR3 Q19 Q19 Q22 Q20 *)</c>
+  0xce082a31;       <c>(* arm_EOR3 Q17 Q17 Q8 Q10 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0xce0b3231;       <c>(* arm_EOR3 Q17 Q17 Q11 Q12 *)</c>
+  0xad466d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;192))) *)</c>
+  0x6e200bd4;       <c>(* arm_REV32_VEC Q20 Q30 8 *)</c>
+  0x6e114235;       <c>(* arm_EXT Q21 Q17 Q17 64 *)</c>
+  0xacc12408;       <c>(* arm_LDP Q8 Q9 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x0ef0e23d;       <c>(* arm_PMULL_VEC Q29 Q17 Q16 64 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x6e200bd6;       <c>(* arm_REV32_VEC Q22 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0xce114e52;       <c>(* arm_EOR3 Q18 Q18 Q17 Q19 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x3dc0397c;       <c>(* arm_LDR Q28 X11 (Immediate_Offset (word 224)) *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0xacc12c0a;       <c>(* arm_LDP Q10 Q11 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0xce1d5652;       <c>(* arm_EOR3 Q18 Q18 Q29 Q21 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0xacc1340c;       <c>(* arm_LDP Q12 Q13 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xacc13c0e;       <c>(* arm_LDP Q14 Q15 X0 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x6e200bd7;       <c>(* arm_REV32_VEC Q23 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0xeb05001f;       <c>(* arm_CMP X0 X5 *)</c>
+  0xce02714a;       <c>(* arm_EOR3 Q10 Q10 Q2 Q28 *)</c>
+  0x6e200bd9;       <c>(* arm_REV32_VEC Q25 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0xce0571ad;       <c>(* arm_EOR3 Q13 Q13 Q5 Q28 *)</c>
+  0x6e124255;       <c>(* arm_EXT Q21 Q18 Q18 64 *)</c>
+  0x0ef0e251;       <c>(* arm_PMULL_VEC Q17 Q18 Q16 64 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0xce04718c;       <c>(* arm_EOR3 Q12 Q12 Q4 Q28 *)</c>
+  0x6e200bc4;       <c>(* arm_REV32_VEC Q4 Q30 8 *)</c>
+  0xce03716b;       <c>(* arm_EOR3 Q11 Q11 Q3 Q28 *)</c>
+  0x4eb91f23;       <c>(* arm_MOV_VEC Q3 Q25 128 *)</c>
+  0xce017129;       <c>(* arm_EOR3 Q9 Q9 Q1 Q28 *)</c>
+  0xce007108;       <c>(* arm_EOR3 Q8 Q8 Q0 Q28 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0xac812448;       <c>(* arm_STP Q8 Q9 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x4eb71ee2;       <c>(* arm_MOV_VEC Q2 Q23 128 *)</c>
+  0xce0771ef;       <c>(* arm_EOR3 Q15 Q15 Q7 Q28 *)</c>
+  0xce154673;       <c>(* arm_EOR3 Q19 Q19 Q21 Q17 *)</c>
+  0xac812c4a;       <c>(* arm_STP Q10 Q11 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xce0671ce;       <c>(* arm_EOR3 Q14 Q14 Q6 Q28 *)</c>
+  0x4eb61ec1;       <c>(* arm_MOV_VEC Q1 Q22 128 *)</c>
+  0xac81344c;       <c>(* arm_STP Q12 Q13 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0xac813c4e;       <c>(* arm_STP Q14 Q15 X2 (Postimmediate_Offset (iword (&amp;32))) *)</c>
+  0x4eb41e80;       <c>(* arm_MOV_VEC Q0 Q20 128 *)</c>
+  0x54ffd5ab;       <c>(* arm_BLT (word 2095796) *)</c>
+  0x6e200bc5;       <c>(* arm_REV32_VEC Q5 Q30 8 *)</c>
+  0xad406d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e20094a;       <c>(* arm_REV64_VEC Q10 Q10 8 *)</c>
+  0x6e200bc6;       <c>(* arm_REV32_VEC Q6 Q30 8 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e2009ad;       <c>(* arm_REV64_VEC Q13 Q13 8 *)</c>
+  0x3dc01cd5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 112)) *)</c>
+  0x3dc028d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 160)) *)</c>
+  0x6e200bc7;       <c>(* arm_REV32_VEC Q7 Q30 8 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x4e200908;       <c>(* arm_REV64_VEC Q8 Q8 8 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e200929;       <c>(* arm_REV64_VEC Q9 Q9 8 *)</c>
+  0xad41697c;       <c>(* arm_LDP Q28 Q26 X11 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x3dc024d7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 144)) *)</c>
+  0x3dc02cd9;       <c>(* arm_LDR Q25 X6 (Immediate_Offset (word 176)) *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x3dc018d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 96)) *)</c>
+  0x3dc020d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 128)) *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x6e331d08;       <c>(* arm_EOR_VEC Q8 Q8 Q19 128 *)</c>
+  0x4e20096b;       <c>(* arm_REV64_VEC Q11 Q11 8 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0xad42717b;       <c>(* arm_LDP Q27 Q28 X11 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x4ec82932;       <c>(* arm_TRN1 Q18 Q9 Q8 64 128 *)</c>
+  0x4ef9e111;       <c>(* arm_PMULL2_VEC Q17 Q8 Q25 64 *)</c>
+  0x4e2009ce;       <c>(* arm_REV64_VEC Q14 Q14 8 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4ef7e130;       <c>(* arm_PMULL2_VEC Q16 Q9 Q23 64 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x0ef9e113;       <c>(* arm_PMULL_VEC Q19 Q8 Q25 64 *)</c>
+  0x4ec86928;       <c>(* arm_TRN2 Q8 Q9 Q8 64 128 *)</c>
+  0x4ef6e15d;       <c>(* arm_PMULL2_VEC Q29 Q10 Q22 64 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x6e301e31;       <c>(* arm_EOR_VEC Q17 Q17 Q16 128 *)</c>
+  0x0ef7e137;       <c>(* arm_PMULL_VEC Q23 Q9 Q23 64 *)</c>
+  0x4ef4e169;       <c>(* arm_PMULL2_VEC Q9 Q11 Q20 64 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x6e321d08;       <c>(* arm_EOR_VEC Q8 Q8 Q18 128 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x0ef6e156;       <c>(* arm_PMULL_VEC Q22 Q10 Q22 64 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4ef8e112;       <c>(* arm_PMULL2_VEC Q18 Q8 Q24 64 *)</c>
+  0xce1d2631;       <c>(* arm_EOR3 Q17 Q17 Q29 Q9 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4eca297d;       <c>(* arm_TRN1 Q29 Q11 Q10 64 128 *)</c>
+  0x4eca696a;       <c>(* arm_TRN2 Q10 Q11 Q10 64 128 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x6e371e73;       <c>(* arm_EOR_VEC Q19 Q19 Q23 128 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x0ef4e174;       <c>(* arm_PMULL_VEC Q20 Q11 Q20 64 *)</c>
+  0x0ef8e118;       <c>(* arm_PMULL_VEC Q24 Q8 Q24 64 *)</c>
+  0x6e3d1d4a;       <c>(* arm_EOR_VEC Q10 Q10 Q29 128 *)</c>
+  0x4e20098c;       <c>(* arm_REV64_VEC Q12 Q12 8 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0xad436d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;96))) *)</c>
+  0x3dc00cd7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 48)) *)</c>
+  0x3dc014d9;       <c>(* arm_LDR Q25 X6 (Immediate_Offset (word 80)) *)</c>
+  0x4ef5e15d;       <c>(* arm_PMULL2_VEC Q29 Q10 Q21 64 *)</c>
+  0x0ef5e155;       <c>(* arm_PMULL_VEC Q21 Q10 Q21 64 *)</c>
+  0xce165273;       <c>(* arm_EOR3 Q19 Q19 Q22 Q20 *)</c>
+  0x6e381e52;       <c>(* arm_EOR_VEC Q18 Q18 Q24 128 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e2009ef;       <c>(* arm_REV64_VEC Q15 Q15 8 *)</c>
+  0x4ecc29b0;       <c>(* arm_TRN1 Q16 Q13 Q12 64 128 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0xce157652;       <c>(* arm_EOR3 Q18 Q18 Q21 Q29 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x3dc010d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 64)) *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4ef9e188;       <c>(* arm_PMULL2_VEC Q8 Q12 Q25 64 *)</c>
+  0x0ef9e199;       <c>(* arm_PMULL_VEC Q25 Q12 Q25 64 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0xad44697c;       <c>(* arm_LDP Q28 Q26 X11 (Immediate_Offset (iword (&amp;128))) *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4ef7e1aa;       <c>(* arm_PMULL2_VEC Q10 Q13 Q23 64 *)</c>
+  0x4ecc69ac;       <c>(* arm_TRN2 Q12 Q13 Q12 64 128 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x0ef7e1b7;       <c>(* arm_PMULL_VEC Q23 Q13 Q23 64 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x6e301d8c;       <c>(* arm_EOR_VEC Q12 Q12 Q16 128 *)</c>
+  0x4ef6e1cb;       <c>(* arm_PMULL2_VEC Q11 Q14 Q22 64 *)</c>
+  0x0ef6e1d6;       <c>(* arm_PMULL_VEC Q22 Q14 Q22 64 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4ece29ed;       <c>(* arm_TRN1 Q13 Q15 Q14 64 128 *)</c>
+  0x4ece69ee;       <c>(* arm_TRN2 Q14 Q15 Q14 64 128 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xce195e73;       <c>(* arm_EOR3 Q19 Q19 Q25 Q23 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x6e2d1dce;       <c>(* arm_EOR_VEC Q14 Q14 Q13 128 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4ef8e190;       <c>(* arm_PMULL2_VEC Q16 Q12 Q24 64 *)</c>
+  0x0ef8e198;       <c>(* arm_PMULL_VEC Q24 Q12 Q24 64 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4ef4e1ec;       <c>(* arm_PMULL2_VEC Q12 Q15 Q20 64 *)</c>
+  0x4ef5e1cd;       <c>(* arm_PMULL2_VEC Q13 Q14 Q21 64 *)</c>
+  0x0ef5e1d5;       <c>(* arm_PMULL_VEC Q21 Q14 Q21 64 *)</c>
+  0x0ef4e1f4;       <c>(* arm_PMULL_VEC Q20 Q15 Q20 64 *)</c>
+  0xce184252;       <c>(* arm_EOR3 Q18 Q18 Q24 Q16 *)</c>
+  0xce082a31;       <c>(* arm_EOR3 Q17 Q17 Q8 Q10 *)</c>
+  0xad45717b;       <c>(* arm_LDP Q27 Q28 X11 (Immediate_Offset (iword (&amp;160))) *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0xce0b3231;       <c>(* arm_EOR3 Q17 Q17 Q11 Q12 *)</c>
+  0xce153652;       <c>(* arm_EOR3 Q18 Q18 Q21 Q13 *)</c>
+  0xfd400150;       <c>(* arm_LDR D16 X10 (Immediate_Offset (word 0)) *)</c>
+  0xce165273;       <c>(* arm_EOR3 Q19 Q19 Q22 Q20 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x0ef0e23d;       <c>(* arm_PMULL_VEC Q29 Q17 Q16 64 *)</c>
+  0xce114e52;       <c>(* arm_EOR3 Q18 Q18 Q17 Q19 *)</c>
+  0x4e284b87;       <c>(* arm_AESE Q7 Q28 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0xad466d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;192))) *)</c>
+  0x6e114235;       <c>(* arm_EXT Q21 Q17 Q17 64 *)</c>
+  0x4e284b82;       <c>(* arm_AESE Q2 Q28 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0xce1d5652;       <c>(* arm_EOR3 Q18 Q18 Q29 Q21 *)</c>
+  0x4e284b81;       <c>(* arm_AESE Q1 Q28 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b86;       <c>(* arm_AESE Q6 Q28 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b80;       <c>(* arm_AESE Q0 Q28 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b84;       <c>(* arm_AESE Q4 Q28 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4e284b85;       <c>(* arm_AESE Q5 Q28 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x0ef0e251;       <c>(* arm_PMULL_VEC Q17 Q18 Q16 64 *)</c>
+  0x4e284b83;       <c>(* arm_AESE Q3 Q28 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x3dc0397c;       <c>(* arm_LDR Q28 X11 (Immediate_Offset (word 224)) *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b46;       <c>(* arm_AESE Q6 Q26 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4e284b45;       <c>(* arm_AESE Q5 Q26 *)</c>
+  0x4e2868a5;       <c>(* arm_AESMC Q5 Q5 *)</c>
+  0x6e124255;       <c>(* arm_EXT Q21 Q18 Q18 64 *)</c>
+  0x4e284b44;       <c>(* arm_AESE Q4 Q26 *)</c>
+  0x4e286884;       <c>(* arm_AESMC Q4 Q4 *)</c>
+  0x4ebf87de;       <c>(* arm_ADD_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x4e284b47;       <c>(* arm_AESE Q7 Q26 *)</c>
+  0x4e2868e7;       <c>(* arm_AESMC Q7 Q7 *)</c>
+  0x4e284b60;       <c>(* arm_AESE Q0 Q27 *)</c>
+  0xce154673;       <c>(* arm_EOR3 Q19 Q19 Q21 Q17 *)</c>
+  0x4e284b65;       <c>(* arm_AESE Q5 Q27 *)</c>
+  0x4e284b61;       <c>(* arm_AESE Q1 Q27 *)</c>
+  0x4e284b63;       <c>(* arm_AESE Q3 Q27 *)</c>
+  0x4e284b64;       <c>(* arm_AESE Q4 Q27 *)</c>
+  0x4e284b67;       <c>(* arm_AESE Q7 Q27 *)</c>
+  0x4e284b62;       <c>(* arm_AESE Q2 Q27 *)</c>
+  0x4e284b66;       <c>(* arm_AESE Q6 Q27 *)</c>
+  0xad4564d8;       <c>(* arm_LDP Q24 Q25 X6 (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xcb000085;       <c>(* arm_SUB X5 X4 X0 *)</c>
+  0x3cc10408;       <c>(* arm_LDR Q8 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0xad4354d4;       <c>(* arm_LDP Q20 Q21 X6 (Immediate_Offset (iword (&amp;96))) *)</c>
+  0x6e134270;       <c>(* arm_EXT Q16 Q19 Q19 64 *)</c>
+  0xad445cd6;       <c>(* arm_LDP Q22 Q23 X6 (Immediate_Offset (iword (&amp;128))) *)</c>
+  0x4ebc1f9d;       <c>(* arm_MOV_VEC Q29 Q28 128 *)</c>
+  0xf101c0bf;       <c>(* arm_CMP X5 (rvalue (word 112)) *)</c>
+  0xce007509;       <c>(* arm_EOR3 Q9 Q8 Q0 Q29 *)</c>
+  0x14000148;       <c>(* arm_B (word 1312) *)</c>
+  0x0f00e413;       <c>(* arm_MOVI D19 (word 0) *)</c>
+  0x4ea61cc7;       <c>(* arm_MOV_VEC Q7 Q6 128 *)</c>
+  0x0f00e411;       <c>(* arm_MOVI D17 (word 0) *)</c>
+  0x4ea51ca6;       <c>(* arm_MOV_VEC Q6 Q5 128 *)</c>
+  0x4ea41c85;       <c>(* arm_MOV_VEC Q5 Q4 128 *)</c>
+  0x4ea31c64;       <c>(* arm_MOV_VEC Q4 Q3 128 *)</c>
+  0x4ea21c43;       <c>(* arm_MOV_VEC Q3 Q2 128 *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4ea11c22;       <c>(* arm_MOV_VEC Q2 Q1 128 *)</c>
+  0x0f00e412;       <c>(* arm_MOVI D18 (word 0) *)</c>
+  0xf10180bf;       <c>(* arm_CMP X5 (rvalue (word 96)) *)</c>
+  0x5400046c;       <c>(* arm_BGT (word 140) *)</c>
+  0x4ea61cc7;       <c>(* arm_MOV_VEC Q7 Q6 128 *)</c>
+  0x4ea51ca6;       <c>(* arm_MOV_VEC Q6 Q5 128 *)</c>
+  0xf10140bf;       <c>(* arm_CMP X5 (rvalue (word 80)) *)</c>
+  0x4ea41c85;       <c>(* arm_MOV_VEC Q5 Q4 128 *)</c>
+  0x4ea31c64;       <c>(* arm_MOV_VEC Q4 Q3 128 *)</c>
+  0x4ea11c23;       <c>(* arm_MOV_VEC Q3 Q1 128 *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x5400052c;       <c>(* arm_BGT (word 164) *)</c>
+  0x4ea61cc7;       <c>(* arm_MOV_VEC Q7 Q6 128 *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4ea51ca6;       <c>(* arm_MOV_VEC Q6 Q5 128 *)</c>
+  0x4ea41c85;       <c>(* arm_MOV_VEC Q5 Q4 128 *)</c>
+  0xf10100bf;       <c>(* arm_CMP X5 (rvalue (word 64)) *)</c>
+  0x4ea11c24;       <c>(* arm_MOV_VEC Q4 Q1 128 *)</c>
+  0x5400062c;       <c>(* arm_BGT (word 196) *)</c>
+  0xf100c0bf;       <c>(* arm_CMP X5 (rvalue (word 48)) *)</c>
+  0x4ea61cc7;       <c>(* arm_MOV_VEC Q7 Q6 128 *)</c>
+  0x4ea51ca6;       <c>(* arm_MOV_VEC Q6 Q5 128 *)</c>
+  0x4ea11c25;       <c>(* arm_MOV_VEC Q5 Q1 128 *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x54001d0c;       <c>(* arm_BGT (word 928) *)</c>
+  0xf10080bf;       <c>(* arm_CMP X5 (rvalue (word 32)) *)</c>
+  0x4ea61cc7;       <c>(* arm_MOV_VEC Q7 Q6 128 *)</c>
+  0x3dc010d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 64)) *)</c>
+  0x4ea11c26;       <c>(* arm_MOV_VEC Q6 Q1 128 *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x5400068c;       <c>(* arm_BGT (word 208) *)</c>
+  0x4ea11c27;       <c>(* arm_MOV_VEC Q7 Q1 128 *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0xf10040bf;       <c>(* arm_CMP X5 (rvalue (word 16)) *)</c>
+  0x540007ec;       <c>(* arm_BGT (word 252) *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x1400004d;       <c>(* arm_B (word 308) *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x0ef7e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q23 64 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef7e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q23 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e3a1e73;       <c>(* arm_EOR_VEC Q19 Q19 Q26 128 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef8e37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q24 64 *)</c>
+  0xce027529;       <c>(* arm_EOR3 Q9 Q9 Q2 Q29 *)</c>
+  0x0f00e410;       <c>(* arm_MOVI D16 (word 0) *)</c>
+  0x6e3b1e52;       <c>(* arm_EOR_VEC Q18 Q18 Q27 128 *)</c>
+  0x6e3c1e31;       <c>(* arm_EOR_VEC Q17 Q17 Q28 128 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef6e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q22 64 *)</c>
+  0x6e3c1e31;       <c>(* arm_EOR_VEC Q17 Q17 Q28 128 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x6e1542ac;       <c>(* arm_EXT Q12 Q21 Q21 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x0ef6e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q22 64 *)</c>
+  0x0eece37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q12 64 *)</c>
+  0x0f00e410;       <c>(* arm_MOVI D16 (word 0) *)</c>
+  0x6e3a1e73;       <c>(* arm_EOR_VEC Q19 Q19 Q26 128 *)</c>
+  0x6e3b1e52;       <c>(* arm_EOR_VEC Q18 Q18 Q27 128 *)</c>
+  0xce037529;       <c>(* arm_EOR3 Q9 Q9 Q3 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0xce047529;       <c>(* arm_EOR3 Q9 Q9 Q4 Q29 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x6e3a1e73;       <c>(* arm_EOR_VEC Q19 Q19 Q26 128 *)</c>
+  0x0ef5e37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q21 64 *)</c>
+  0x0f00e410;       <c>(* arm_MOVI D16 (word 0) *)</c>
+  0x6e3b1e52;       <c>(* arm_EOR_VEC Q18 Q18 Q27 128 *)</c>
+  0x6e3c1e31;       <c>(* arm_EOR_VEC Q17 Q17 Q28 128 *)</c>
+  0x140000af;       <c>(* arm_B (word 700) *)</c>
+  0x3dc00cd7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 48)) *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x0f00e410;       <c>(* arm_MOVI D16 (word 0) *)</c>
+  0x4ef7e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q23 64 *)</c>
+  0xce067529;       <c>(* arm_EOR3 Q9 Q9 Q6 Q29 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x6e3c1e31;       <c>(* arm_EOR_VEC Q17 Q17 Q28 128 *)</c>
+  0x0ef8e37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q24 64 *)</c>
+  0x0ef7e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q23 64 *)</c>
+  0x6e3b1e52;       <c>(* arm_EOR_VEC Q18 Q18 Q27 128 *)</c>
+  0x6e3a1e73;       <c>(* arm_EOR_VEC Q19 Q19 Q26 128 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x0f00e410;       <c>(* arm_MOVI D16 (word 0) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef6e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q22 64 *)</c>
+  0xce077529;       <c>(* arm_EOR3 Q9 Q9 Q7 Q29 *)</c>
+  0x6e3c1e31;       <c>(* arm_EOR_VEC Q17 Q17 Q28 128 *)</c>
+  0x0ef6e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q22 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x6e1542aa;       <c>(* arm_EXT Q10 Q21 Q21 64 *)</c>
+  0x6e3a1e73;       <c>(* arm_EOR_VEC Q19 Q19 Q26 128 *)</c>
+  0x0eeae37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q10 64 *)</c>
+  0x6e3b1e52;       <c>(* arm_EOR_VEC Q18 Q18 Q27 128 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x6e3c1e31;       <c>(* arm_EOR_VEC Q17 Q17 Q28 128 *)</c>
+  0x6e3a1e73;       <c>(* arm_EOR_VEC Q19 Q19 Q26 128 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e210;       <c>(* arm_PMULL_VEC Q16 Q16 Q21 64 *)</c>
+  0x6e301e52;       <c>(* arm_EOR_VEC Q18 Q18 Q16 128 *)</c>
+  0xfd400150;       <c>(* arm_LDR D16 X10 (Immediate_Offset (word 0)) *)</c>
+  0x6e114235;       <c>(* arm_EXT Q21 Q17 Q17 64 *)</c>
+  0xce114e52;       <c>(* arm_EOR3 Q18 Q18 Q17 Q19 *)</c>
+  0x0ef0e23d;       <c>(* arm_PMULL_VEC Q29 Q17 Q16 64 *)</c>
+  0xce1d5652;       <c>(* arm_EOR3 Q18 Q18 Q29 Q21 *)</c>
+  0x0ef0e251;       <c>(* arm_PMULL_VEC Q17 Q18 Q16 64 *)</c>
+  0x6e124255;       <c>(* arm_EXT Q21 Q18 Q18 64 *)</c>
+  0xce115673;       <c>(* arm_EOR3 Q19 Q19 Q17 Q21 *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x4e200a73;       <c>(* arm_REV64_VEC Q19 Q19 8 *)</c>
+  0x4c007073;       <c>(* arm_STR Q19 X3 No_Offset *)</c>
+  0xaa0903e0;       <c>(* arm_MOV X0 X9 *)</c>
+  0x6d412fea;       <c>(* arm_LDP D10 D11 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x6d4237ec;       <c>(* arm_LDP D12 D13 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x6d433fee;       <c>(* arm_LDP D14 D15 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x6d4027e8;       <c>(* arm_LDP D8 D9 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x910143ff;       <c>(* arm_ADD SP SP (rvalue (word 80)) *)</c>
+  0xd65f03c0;       <c>(* arm_RET X30 *)</c>
+  0x52800000;       <c>(* arm_MOV W0 (rvalue (word 0)) *)</c>
+  0xd65f03c0;       <c>(* arm_RET X30 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x4ef9e111;       <c>(* arm_PMULL2_VEC Q17 Q8 Q25 64 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x6e084712;       <c>(* arm_INS Q18 Q24 0 64 64 128 *)</c>
+  0x0f00e410;       <c>(* arm_MOVI D16 (word 0) *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0xce017529;       <c>(* arm_EOR3 Q9 Q9 Q1 Q29 *)</c>
+  0x0ef2e372;       <c>(* arm_PMULL_VEC Q18 Q27 Q18 64 *)</c>
+  0x0ef9e113;       <c>(* arm_PMULL_VEC Q19 Q8 Q25 64 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x0ef7e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q23 64 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef7e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q23 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef8e36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q24 64 *)</c>
+  0xce027529;       <c>(* arm_EOR3 Q9 Q9 Q2 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef6e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q22 64 *)</c>
+  0xce1c3631;       <c>(* arm_EOR3 Q17 Q17 Q28 Q13 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x6e1542ac;       <c>(* arm_EXT Q12 Q21 Q21 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x0ef6e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q22 64 *)</c>
+  0x0eece37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q12 64 *)</c>
+  0xce1a3a73;       <c>(* arm_EOR3 Q19 Q19 Q26 Q14 *)</c>
+  0xce1b3e52;       <c>(* arm_EOR3 Q18 Q18 Q27 Q15 *)</c>
+  0xce037529;       <c>(* arm_EOR3 Q9 Q9 Q3 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef4e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q20 64 *)</c>
+  0xce047529;       <c>(* arm_EOR3 Q9 Q9 Q4 Q29 *)</c>
+  0x0ef4e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q20 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef5e36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q21 64 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc014d9;       <c>(* arm_LDR Q25 X6 (Immediate_Offset (word 80)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef9e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q25 64 *)</c>
+  0xce1c3631;       <c>(* arm_EOR3 Q17 Q17 Q28 Q13 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3dc010d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 64)) *)</c>
+  0x6e18430b;       <c>(* arm_EXT Q11 Q24 Q24 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x0eebe37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q11 64 *)</c>
+  0x0ef9e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q25 64 *)</c>
+  0xce057529;       <c>(* arm_EOR3 Q9 Q9 Q5 Q29 *)</c>
+  0xce1b3e52;       <c>(* arm_EOR3 Q18 Q18 Q27 Q15 *)</c>
+  0xce1a3a73;       <c>(* arm_EOR3 Q19 Q19 Q26 Q14 *)</c>
+  0x3dc00cd7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 48)) *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef7e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q23 64 *)</c>
+  0xce067529;       <c>(* arm_EOR3 Q9 Q9 Q6 Q29 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef8e36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q24 64 *)</c>
+  0x0ef7e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q23 64 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef6e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q22 64 *)</c>
+  0xce077529;       <c>(* arm_EOR3 Q9 Q9 Q7 Q29 *)</c>
+  0xce1c3631;       <c>(* arm_EOR3 Q17 Q17 Q28 Q13 *)</c>
+  0x0ef6e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q22 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x6e1542aa;       <c>(* arm_EXT Q10 Q21 Q21 64 *)</c>
+  0xce1a3a73;       <c>(* arm_EOR3 Q19 Q19 Q26 Q14 *)</c>
+  0x0eeae37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q10 64 *)</c>
+  0xce1b3e52;       <c>(* arm_EOR3 Q18 Q18 Q27 Q15 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x6e3c1e31;       <c>(* arm_EOR_VEC Q17 Q17 Q28 128 *)</c>
+  0x6e3a1e73;       <c>(* arm_EOR_VEC Q19 Q19 Q26 128 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e210;       <c>(* arm_PMULL_VEC Q16 Q16 Q21 64 *)</c>
+  0x6e301e52;       <c>(* arm_EOR_VEC Q18 Q18 Q16 128 *)</c>
+  0xfd400150;       <c>(* arm_LDR D16 X10 (Immediate_Offset (word 0)) *)</c>
+  0x6e114235;       <c>(* arm_EXT Q21 Q17 Q17 64 *)</c>
+  0xce114e52;       <c>(* arm_EOR3 Q18 Q18 Q17 Q19 *)</c>
+  0x0ef0e23d;       <c>(* arm_PMULL_VEC Q29 Q17 Q16 64 *)</c>
+  0xce1d5652;       <c>(* arm_EOR3 Q18 Q18 Q29 Q21 *)</c>
+  0x0ef0e251;       <c>(* arm_PMULL_VEC Q17 Q18 Q16 64 *)</c>
+  0x6e124255;       <c>(* arm_EXT Q21 Q18 Q18 64 *)</c>
+  0xce115673;       <c>(* arm_EOR3 Q19 Q19 Q17 Q21 *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x4e200a73;       <c>(* arm_REV64_VEC Q19 Q19 8 *)</c>
+  0x4c007073;       <c>(* arm_STR Q19 X3 No_Offset *)</c>
+  0x17ffff8c;       <c>(* arm_B (word 268434992) *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc014d9;       <c>(* arm_LDR Q25 X6 (Immediate_Offset (word 80)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef9e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q25 64 *)</c>
+  0x3dc010d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 64)) *)</c>
+  0x6e18430b;       <c>(* arm_EXT Q11 Q24 Q24 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x0eebe36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q11 64 *)</c>
+  0x0ef9e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q25 64 *)</c>
+  0xce057529;       <c>(* arm_EOR3 Q9 Q9 Q5 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc00cd7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 48)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef7e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q23 64 *)</c>
+  0xce067529;       <c>(* arm_EOR3 Q9 Q9 Q6 Q29 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef7e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q23 64 *)</c>
+  0x0ef8e37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q24 64 *)</c>
+  0xce1c3631;       <c>(* arm_EOR3 Q17 Q17 Q28 Q13 *)</c>
+  0xce1a3a73;       <c>(* arm_EOR3 Q19 Q19 Q26 Q14 *)</c>
+  0xce1b3e52;       <c>(* arm_EOR3 Q18 Q18 Q27 Q15 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef6e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q22 64 *)</c>
+  0xce077529;       <c>(* arm_EOR3 Q9 Q9 Q7 Q29 *)</c>
+  0x0ef6e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q22 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x6e1542aa;       <c>(* arm_EXT Q10 Q21 Q21 64 *)</c>
+  0x0eeae36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q10 64 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e210;       <c>(* arm_PMULL_VEC Q16 Q16 Q21 64 *)</c>
+  0xce1c3631;       <c>(* arm_EOR3 Q17 Q17 Q28 Q13 *)</c>
+  0xce1a3a73;       <c>(* arm_EOR3 Q19 Q19 Q26 Q14 *)</c>
+  0xce103e52;       <c>(* arm_EOR3 Q18 Q18 Q16 Q15 *)</c>
+  0xfd400150;       <c>(* arm_LDR D16 X10 (Immediate_Offset (word 0)) *)</c>
+  0x6e114235;       <c>(* arm_EXT Q21 Q17 Q17 64 *)</c>
+  0xce114e52;       <c>(* arm_EOR3 Q18 Q18 Q17 Q19 *)</c>
+  0x0ef0e23d;       <c>(* arm_PMULL_VEC Q29 Q17 Q16 64 *)</c>
+  0xce1d5652;       <c>(* arm_EOR3 Q18 Q18 Q29 Q21 *)</c>
+  0x0ef0e251;       <c>(* arm_PMULL_VEC Q17 Q18 Q16 64 *)</c>
+  0x6e124255;       <c>(* arm_EXT Q21 Q18 Q18 64 *)</c>
+  0xce115673;       <c>(* arm_EOR3 Q19 Q19 Q17 Q21 *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x4e200a73;       <c>(* arm_REV64_VEC Q19 Q19 8 *)</c>
+  0x4c007073;       <c>(* arm_STR Q19 X3 No_Offset *)</c>
+  0x17ffff4d;       <c>(* arm_B (word 268434740) *)</c>
+  0x54ffeaac;       <c>(* arm_BGT (word 2096468) *)</c>
+  0xf10080bf;       <c>(* arm_CMP X5 (rvalue (word 32)) *)</c>
+  0x54000040;       <c>(* arm_BEQ (word 8) *)</c>
+  0x17fffeb6;       <c>(* arm_B (word 268434136) *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6ebf87de;       <c>(* arm_SUB_VEC Q30 Q30 Q31 32 128 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x6e1542aa;       <c>(* arm_EXT Q10 Q21 Q21 64 *)</c>
+  0x4ef6e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q22 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef6e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q22 64 *)</c>
+  0xce017529;       <c>(* arm_EOR3 Q9 Q9 Q1 Q29 *)</c>
+  0x0eeae36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q10 64 *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e210;       <c>(* arm_PMULL_VEC Q16 Q16 Q21 64 *)</c>
+  0x6e3c1db1;       <c>(* arm_EOR_VEC Q17 Q13 Q28 128 *)</c>
+  0x6e3a1dd3;       <c>(* arm_EOR_VEC Q19 Q14 Q26 128 *)</c>
+  0x6e301df2;       <c>(* arm_EOR_VEC Q18 Q15 Q16 128 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0xfd400150;       <c>(* arm_LDR D16 X10 (Immediate_Offset (word 0)) *)</c>
+  0x6e114235;       <c>(* arm_EXT Q21 Q17 Q17 64 *)</c>
+  0xce114e52;       <c>(* arm_EOR3 Q18 Q18 Q17 Q19 *)</c>
+  0x0ef0e23d;       <c>(* arm_PMULL_VEC Q29 Q17 Q16 64 *)</c>
+  0xce1d5652;       <c>(* arm_EOR3 Q18 Q18 Q29 Q21 *)</c>
+  0x0ef0e251;       <c>(* arm_PMULL_VEC Q17 Q18 Q16 64 *)</c>
+  0x6e124255;       <c>(* arm_EXT Q21 Q18 Q18 64 *)</c>
+  0xce115673;       <c>(* arm_EOR3 Q19 Q19 Q17 Q21 *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x4e200a73;       <c>(* arm_REV64_VEC Q19 Q19 8 *)</c>
+  0x4c007073;       <c>(* arm_STR Q19 X3 No_Offset *)</c>
+  0x17ffff1d;       <c>(* arm_B (word 268434548) *)</c>
+  0x6e20081d;       <c>(* arm_REV32_VEC Q29 Q0 8 *)</c>
+  0xad406d7a;       <c>(* arm_LDP Q26 Q27 X11 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x4c407073;       <c>(* arm_LDR Q19 X3 No_Offset *)</c>
+  0x6e134273;       <c>(* arm_EXT Q19 Q19 Q19 64 *)</c>
+  0x4e200a73;       <c>(* arm_REV64_VEC Q19 Q19 8 *)</c>
+  0x4ebf87fc;       <c>(* arm_ADD_VEC Q28 Q31 Q31 32 128 *)</c>
+  0x4ebf878a;       <c>(* arm_ADD_VEC Q10 Q28 Q31 32 128 *)</c>
+  0x4ebc878b;       <c>(* arm_ADD_VEC Q11 Q28 Q28 32 128 *)</c>
+  0xd281c1e7;       <c>(* arm_MOV X7 (rvalue (word 3599)) *)</c>
+  0xf2a181a7;       <c>(* arm_MOVK X7 (word 3085) 16 *)</c>
+  0xf2c14167;       <c>(* arm_MOVK X7 (word 2571) 32 *)</c>
+  0xf2e10127;       <c>(* arm_MOVK X7 (word 2057) 48 *)</c>
+  0xd280c0e8;       <c>(* arm_MOV X8 (rvalue (word 1543)) *)</c>
+  0xf2a080a8;       <c>(* arm_MOVK X8 (word 1029) 16 *)</c>
+  0xf2c04068;       <c>(* arm_MOVK X8 (word 515) 32 *)</c>
+  0xf2e00028;       <c>(* arm_MOVK X8 (word 1) 48 *)</c>
+  0x9e6700ec;       <c>(* arm_FMOV_ItoF Q12 X7 0 *)</c>
+  0x4e181d0c;       <c>(* arm_INS_GEN Q12 X8 64 64 *)</c>
+  0xf100413f;       <c>(* arm_CMP X9 (rvalue (word 16)) *)</c>
+  0x54001900;       <c>(* arm_BEQ (word 800) *)</c>
+  0xf100813f;       <c>(* arm_CMP X9 (rvalue (word 32)) *)</c>
+  0x540012e0;       <c>(* arm_BEQ (word 604) *)</c>
+  0xf100c13f;       <c>(* arm_CMP X9 (rvalue (word 48)) *)</c>
+  0x54000ac0;       <c>(* arm_BEQ (word 344) *)</c>
+  0x4eab87be;       <c>(* arm_ADD_VEC Q30 Q29 Q11 32 128 *)</c>
+  0x4ebf87a8;       <c>(* arm_ADD_VEC Q8 Q29 Q31 32 128 *)</c>
+  0x6e200901;       <c>(* arm_REV32_VEC Q1 Q8 8 *)</c>
+  0x4ebc87a9;       <c>(* arm_ADD_VEC Q9 Q29 Q28 32 128 *)</c>
+  0x6e200922;       <c>(* arm_REV32_VEC Q2 Q9 8 *)</c>
+  0x4eaa87af;       <c>(* arm_ADD_VEC Q15 Q29 Q10 32 128 *)</c>
+  0x6e2009e3;       <c>(* arm_REV32_VEC Q3 Q15 8 *)</c>
+  0xaa0b03ec;       <c>(* arm_MOV X12 X11 *)</c>
+  0x528001ad;       <c>(* arm_MOV W13 (rvalue (word 13)) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x4e286863;       <c>(* arm_AESMC Q3 Q3 *)</c>
+  0x710005ad;       <c>(* arm_SUBS W13 W13 (rvalue (word 1)) *)</c>
+  0x54fffec1;       <c>(* arm_BNE (word 2097112) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e284b43;       <c>(* arm_AESE Q3 Q26 *)</c>
+  0x3dc0019c;       <c>(* arm_LDR Q28 X12 (Immediate_Offset (word 0)) *)</c>
+  0x3cc10408;       <c>(* arm_LDR Q8 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e134270;       <c>(* arm_EXT Q16 Q19 Q19 64 *)</c>
+  0x4ebc1f9d;       <c>(* arm_MOV_VEC Q29 Q28 128 *)</c>
+  0x0f00e411;       <c>(* arm_MOVI D17 (word 0) *)</c>
+  0x0f00e412;       <c>(* arm_MOVI D18 (word 0) *)</c>
+  0x0f00e413;       <c>(* arm_MOVI D19 (word 0) *)</c>
+  0xce007509;       <c>(* arm_EOR3 Q9 Q8 Q0 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc014d9;       <c>(* arm_LDR Q25 X6 (Immediate_Offset (word 80)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef9e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q25 64 *)</c>
+  0x3dc010d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 64)) *)</c>
+  0x6e18430b;       <c>(* arm_EXT Q11 Q24 Q24 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x0eebe36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q11 64 *)</c>
+  0x0ef9e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q25 64 *)</c>
+  0xce017529;       <c>(* arm_EOR3 Q9 Q9 Q1 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc00cd7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 48)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef7e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q23 64 *)</c>
+  0xce027529;       <c>(* arm_EOR3 Q9 Q9 Q2 Q29 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef7e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q23 64 *)</c>
+  0x0ef8e37b;       <c>(* arm_PMULL_VEC Q27 Q27 Q24 64 *)</c>
+  0xce1c3631;       <c>(* arm_EOR3 Q17 Q17 Q28 Q13 *)</c>
+  0xce1a3a73;       <c>(* arm_EOR3 Q19 Q19 Q26 Q14 *)</c>
+  0xce1b3e52;       <c>(* arm_EOR3 Q18 Q18 Q27 Q15 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef6e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q22 64 *)</c>
+  0xce037529;       <c>(* arm_EOR3 Q9 Q9 Q3 Q29 *)</c>
+  0x0ef6e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q22 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x6e1542aa;       <c>(* arm_EXT Q10 Q21 Q21 64 *)</c>
+  0x0eeae36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q10 64 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e210;       <c>(* arm_PMULL_VEC Q16 Q16 Q21 64 *)</c>
+  0xce1c3631;       <c>(* arm_EOR3 Q17 Q17 Q28 Q13 *)</c>
+  0xce1a3a73;       <c>(* arm_EOR3 Q19 Q19 Q26 Q14 *)</c>
+  0xce103e52;       <c>(* arm_EOR3 Q18 Q18 Q16 Q15 *)</c>
+  0x1400008a;       <c>(* arm_B (word 552) *)</c>
+  0x4eaa87be;       <c>(* arm_ADD_VEC Q30 Q29 Q10 32 128 *)</c>
+  0x4ebf87a8;       <c>(* arm_ADD_VEC Q8 Q29 Q31 32 128 *)</c>
+  0x6e200901;       <c>(* arm_REV32_VEC Q1 Q8 8 *)</c>
+  0x4ebc87a9;       <c>(* arm_ADD_VEC Q9 Q29 Q28 32 128 *)</c>
+  0x6e200922;       <c>(* arm_REV32_VEC Q2 Q9 8 *)</c>
+  0xaa0b03ec;       <c>(* arm_MOV X12 X11 *)</c>
+  0x528001ad;       <c>(* arm_MOV W13 (rvalue (word 13)) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x4e286842;       <c>(* arm_AESMC Q2 Q2 *)</c>
+  0x710005ad;       <c>(* arm_SUBS W13 W13 (rvalue (word 1)) *)</c>
+  0x54ffff01;       <c>(* arm_BNE (word 2097120) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e284b42;       <c>(* arm_AESE Q2 Q26 *)</c>
+  0x3dc0019c;       <c>(* arm_LDR Q28 X12 (Immediate_Offset (word 0)) *)</c>
+  0x3cc10408;       <c>(* arm_LDR Q8 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e134270;       <c>(* arm_EXT Q16 Q19 Q19 64 *)</c>
+  0x4ebc1f9d;       <c>(* arm_MOV_VEC Q29 Q28 128 *)</c>
+  0xce007509;       <c>(* arm_EOR3 Q9 Q8 Q0 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc00cd7;       <c>(* arm_LDR Q23 X6 (Immediate_Offset (word 48)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x3dc010d8;       <c>(* arm_LDR Q24 X6 (Immediate_Offset (word 64)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef7e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q23 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x0ef7e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q23 64 *)</c>
+  0x0ef8e36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q24 64 *)</c>
+  0xce017529;       <c>(* arm_EOR3 Q9 Q9 Q1 Q29 *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x4ef6e103;       <c>(* arm_PMULL2_VEC Q3 Q8 Q22 64 *)</c>
+  0xce027529;       <c>(* arm_EOR3 Q9 Q9 Q2 Q29 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef6e104;       <c>(* arm_PMULL_VEC Q4 Q8 Q22 64 *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x6e1542aa;       <c>(* arm_EXT Q10 Q21 Q21 64 *)</c>
+  0x0eeae365;       <c>(* arm_PMULL_VEC Q5 Q27 Q10 64 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e210;       <c>(* arm_PMULL_VEC Q16 Q16 Q21 64 *)</c>
+  0xce033791;       <c>(* arm_EOR3 Q17 Q28 Q3 Q13 *)</c>
+  0xce043b53;       <c>(* arm_EOR3 Q19 Q26 Q4 Q14 *)</c>
+  0xce053e12;       <c>(* arm_EOR3 Q18 Q16 Q5 Q15 *)</c>
+  0x1400004b;       <c>(* arm_B (word 300) *)</c>
+  0x4ebc87be;       <c>(* arm_ADD_VEC Q30 Q29 Q28 32 128 *)</c>
+  0x4ebf87a8;       <c>(* arm_ADD_VEC Q8 Q29 Q31 32 128 *)</c>
+  0x6e200901;       <c>(* arm_REV32_VEC Q1 Q8 8 *)</c>
+  0xaa0b03ec;       <c>(* arm_MOV X12 X11 *)</c>
+  0x528001ad;       <c>(* arm_MOV W13 (rvalue (word 13)) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x4e286821;       <c>(* arm_AESMC Q1 Q1 *)</c>
+  0x710005ad;       <c>(* arm_SUBS W13 W13 (rvalue (word 1)) *)</c>
+  0x54ffff41;       <c>(* arm_BNE (word 2097128) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e284b41;       <c>(* arm_AESE Q1 Q26 *)</c>
+  0x3dc0019c;       <c>(* arm_LDR Q28 X12 (Immediate_Offset (word 0)) *)</c>
+  0x3cc10408;       <c>(* arm_LDR Q8 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e134270;       <c>(* arm_EXT Q16 Q19 Q19 64 *)</c>
+  0x4ebc1f9d;       <c>(* arm_MOV_VEC Q29 Q28 128 *)</c>
+  0xce007509;       <c>(* arm_EOR3 Q9 Q8 Q0 Q29 *)</c>
+  0x3dc008d6;       <c>(* arm_LDR Q22 X6 (Immediate_Offset (word 32)) *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x4c9f7049;       <c>(* arm_STR Q9 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x3cc10409;       <c>(* arm_LDR Q9 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6e08411b;       <c>(* arm_EXT Q27 Q8 Q8 64 *)</c>
+  0x6e1542aa;       <c>(* arm_EXT Q10 Q21 Q21 64 *)</c>
+  0x4ef6e10d;       <c>(* arm_PMULL2_VEC Q13 Q8 Q22 64 *)</c>
+  0x2e281f7b;       <c>(* arm_EOR_VEC Q27 Q27 Q8 64 *)</c>
+  0x0ef6e10e;       <c>(* arm_PMULL_VEC Q14 Q8 Q22 64 *)</c>
+  0xce017529;       <c>(* arm_EOR3 Q9 Q9 Q1 Q29 *)</c>
+  0x0eeae36f;       <c>(* arm_PMULL_VEC Q15 Q27 Q10 64 *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e11c;       <c>(* arm_PMULL2_VEC Q28 Q8 Q20 64 *)</c>
+  0x0ef4e11a;       <c>(* arm_PMULL_VEC Q26 Q8 Q20 64 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e210;       <c>(* arm_PMULL_VEC Q16 Q16 Q21 64 *)</c>
+  0x6e3c1db1;       <c>(* arm_EOR_VEC Q17 Q13 Q28 128 *)</c>
+  0x6e3a1dd3;       <c>(* arm_EOR_VEC Q19 Q14 Q26 128 *)</c>
+  0x6e301df2;       <c>(* arm_EOR_VEC Q18 Q15 Q16 128 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0x1400001c;       <c>(* arm_B (word 112) *)</c>
+  0x4ebf87be;       <c>(* arm_ADD_VEC Q30 Q29 Q31 32 128 *)</c>
+  0xaa0b03ec;       <c>(* arm_MOV X12 X11 *)</c>
+  0x528001ad;       <c>(* arm_MOV W13 (rvalue (word 13)) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x4e286800;       <c>(* arm_AESMC Q0 Q0 *)</c>
+  0x710005ad;       <c>(* arm_SUBS W13 W13 (rvalue (word 1)) *)</c>
+  0x54ffff81;       <c>(* arm_BNE (word 2097136) *)</c>
+  0x4cdf719a;       <c>(* arm_LDR Q26 X12 (Postimmediate_Offset (word 16)) *)</c>
+  0x4e284b40;       <c>(* arm_AESE Q0 Q26 *)</c>
+  0x3dc0019c;       <c>(* arm_LDR Q28 X12 (Immediate_Offset (word 0)) *)</c>
+  0x3dc00008;       <c>(* arm_LDR Q8 X0 (Immediate_Offset (word 0)) *)</c>
+  0x6e134270;       <c>(* arm_EXT Q16 Q19 Q19 64 *)</c>
+  0x4ebc1f9d;       <c>(* arm_MOV_VEC Q29 Q28 128 *)</c>
+  0xce007509;       <c>(* arm_EOR3 Q9 Q8 Q0 Q29 *)</c>
+  0x3dc000d4;       <c>(* arm_LDR Q20 X6 (Immediate_Offset (word 0)) *)</c>
+  0x3dc004d5;       <c>(* arm_LDR Q21 X6 (Immediate_Offset (word 16)) *)</c>
+  0x4e200928;       <c>(* arm_REV64_VEC Q8 Q9 8 *)</c>
+  0x6e301d08;       <c>(* arm_EOR_VEC Q8 Q8 Q16 128 *)</c>
+  0x4c007049;       <c>(* arm_STR Q9 X2 No_Offset *)</c>
+  0x6e084510;       <c>(* arm_INS Q16 Q8 0 64 64 128 *)</c>
+  0x4ef4e111;       <c>(* arm_PMULL2_VEC Q17 Q8 Q20 64 *)</c>
+  0x0ef4e113;       <c>(* arm_PMULL_VEC Q19 Q8 Q20 64 *)</c>
+  0x2e281e10;       <c>(* arm_EOR_VEC Q16 Q16 Q8 64 *)</c>
+  0x0ef5e212;       <c>(* arm_PMULL_VEC Q18 Q16 Q21 64 *)</c>
+  0x6e200bde;       <c>(* arm_REV32_VEC Q30 Q30 8 *)</c>
+  0x3d80021e;       <c>(* arm_STR Q30 X16 (Immediate_Offset (word 0)) *)</c>
+  0xfd400150;       <c>(* arm_LDR D16 X10 (Immediate_Offset (word 0)) *)</c>
+  0x6e114235;       <c>(* arm_EXT Q21 Q17 Q17 64 *)</c>
+  0xce114e52;       <c>(* arm_EOR3 Q18 Q18 Q17 Q19 *)</c>
+  0x0ef0e23d;       <c>(* arm_PMULL_VEC Q29 Q17 Q16 64 *)</c>
+  0xce1d5652;       <c>(* arm_EOR3 Q18 Q18 Q29 Q21 *)</c>
+  0x0ef0e251;       <c>(* arm_PMULL_VEC Q17 Q18 Q16 64 *)</c>
+  0x6e124255;       <c>(* arm_EXT Q21 Q18 Q18 64 *)</c>
+  0xce115673;       <c>(* arm_EOR3 Q19 Q19 Q17 Q21 *)</c>
+  0x4e0c0273;       <c>(* arm_TBL Q19 [Q19] Q12 128 *)</c>
+  0x4c007073;       <c>(* arm_STR Q19 X3 No_Offset *)</c>
+  0x17fffe1c        <c>(* arm_B (word 268433520) *)</c>
+];;
+
+<c>(* The kernel's .text begins with the AARCH64_VALID_CALL_TARGET landing pad  *)</c>
+<c>(* (`bti c`).  Following the x86 IBT convention, the proof runs against the  *)</c>
+<c>(* trimmed code (the pad removed), and the default build's theorem is then   *)</c>
+<c>(* derived from the -DNO_IBT one by ARM_ADD_IBT_RULE.                        *)</c>
+
+<k>let</k> <d s=3>aes256_gcm_enc_alt_tmc</d> =
+  <a s=4>define_trimmed</a> <g>"aes256_gcm_enc_alt_tmc"</g> <a s=1>aes256_gcm_enc_alt_mc</a>;;
+
+<k>let</k> <d s=5>AES256_GCM_ENC_ALT_EXEC</d> = <a s=6>ARM_MK_EXEC_RULE</a> <a s=3>aes256_gcm_enc_alt_tmc</a>;;
+
+<c>(* aes256_cipher reads only EL 0..14 of its key list (see                    *)</c>
+<c>(* common/fips197.ml), so replacing the key argument by its explicit         *)</c>
+<c>(* first-15 EL-projection is a no-op; this holds without a `LENGTH rk = 15`  *)</c>
+<c>(* premise.  It closes the final residual left on each ciphertext out-block  *)</c>
+<c>(* conjunct after XOR_AES256_CIPHER_RECONSTRUCT + MAP +                      *)</c>
+<c>(* WORD_REVERSEFIELDS_REVERSEFIELDS: those rewrites collapse the per-element *)</c>
+<c>(* `word_reversefields` but leave the key as the explicit list `[EL 0 rk;    *)</c>
+<c>(* ...; EL 14 rk]` rather than `rk`; this lemma folds it back, so `rk` stays *)</c>
+<c>(* a free variable in the statement.                                         *)</c>
+<k>let</k> <d s=7>AES256_CIPHER_KEYLIST</d> = <a s=8>prove</a>
+ (<t>`<a s=9>aes256_cipher</a> p
+     [<a s=10>EL</a> 0 rk; <a s=10>EL</a> 1 rk; <a s=10>EL</a> 2 rk; <a s=10>EL</a> 3 rk; <a s=10>EL</a> 4 rk; <a s=10>EL</a> 5 rk; <a s=10>EL</a> 6 rk; <a s=10>EL</a> 7 rk;
+      <a s=10>EL</a> 8 rk; <a s=10>EL</a> 9 rk; <a s=10>EL</a> 10 rk; <a s=10>EL</a> 11 rk; <a s=10>EL</a> 12 rk; <a s=10>EL</a> 13 rk; <a s=10>EL</a> 14 rk] =
+   <a s=9>aes256_cipher</a> p rk`</t>,
+  <a s=11>REWRITE_TAC</a>[<a s=12>aes256_cipher</a>] <a s=13>THEN</a>
+  <a s=14>CONV_TAC</a>(<a s=15>DEPTH_CONV</a> <a s=16>EL_CONV</a>) <a s=13>THEN</a>
+  <a s=11>REWRITE_TAC</a>[]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The proof, shared with the other key size: this kernel's parameters, then *)</c>
+<c>(* arm/proofs/utils/aes_gcm_enc_alt_proof.ml.                                *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=17>enc_alt_kernel</d> =
+  { eak_name = <g>"aes256_gcm_enc_alt"</g>;
+    eak_exec = <a s=5>AES256_GCM_ENC_ALT_EXEC</a>;
+    eak_cipher = <t>`<a s=9>aes256_cipher</a>`</t>;
+    eak_tmc = <t>`aes256_gcm_enc_alt_tmc`</t>;
+    eak_rounds = 14;
+    eak_key_split = <a s=18>KEY15_SPLIT</a>;
+    eak_cipher_keylist = <a s=7>AES256_CIPHER_KEYLIST</a>;
+    eak_cipher_reconstruct = <a s=19>AES256_CIPHER_RECONSTRUCT</a>;
+    eak_xor_cipher_reconstruct = <a s=20>XOR_AES256_CIPHER_RECONSTRUCT</a>;
+    eak_pc_loop = 0x4c0; eak_pc_backedge = 0xa0c; eak_pc_prepretail = 0xa10;
+    eak_pc_tail = 0xee0; eak_pc_end = 0x1154;
+    eak_pc_fast = (0x187c,0x17d4,0x16ec,0x15ac);
+    eak_setup_tail_branch = 262;
+    eak_loop_ldp = (295,303,304); eak_loop_backedge = 340;
+    eak_native_loop = <k>false</k>;
+    eak_prepretail_steps = 308;
+    eak_fast_steps = (98,129,160,189) };;
+
+<a s=21>loadt</a> <a href="utils/aes_gcm_enc_alt_proof.ml.html"><g>"arm/proofs/utils/aes_gcm_enc_alt_proof.ml"</g></a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The exported theorems.  The shared proof has proved the -DNO_IBT ones     *)</c>
+<c>(* (AES_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT and                             *)</c>
+<c>(* AES_GCM_ENC_ALT_NOIBT_SUBROUTINE_SAFE), which are written out here for    *)</c>
+<c>(* this kernel; the padded ones are lifted over the BTI landing pad with     *)</c>
+<c>(* ARM_ADD_IBT_RULE.                                                         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=22>AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=23>!</a><v>in_p</v> <v>len_bits</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v> <v>key_p</v> <v>htable_p</v>
+     <v>inblock</v> <v>tag0</v> <v>nonce</v> <v>c</v> <v>rk</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+    <a s=24>aligned</a> 16 <v>stackpointer</v> <a s=25>/\</a>
+    <a s=26>val</a> <v>in_p</v> <m c=0>+</m> 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v> <m c=2>&lt;</m> 2 <a s=35>EXP</a> 63 <a s=25>/\</a>
+    <a s=36>ALLPAIRS</a> <a s=37>nonoverlapping</a>
+      [(<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>); (<v>tag_p</v>, 16); (<v>ivec_p</v>, 16);
+       (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)]
+      [(<a s=39>word</a> <v>pc</v>, <a s=40>LENGTH</a> aes256_gcm_enc_alt_tmc); (<v>key_p</v>, 240);
+       (<v>htable_p</v>, 192)] <a s=25>/\</a>
+    <a s=41>ALL</a> (<a s=37>nonoverlapping</a> (<v>in_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>))
+      [(<v>tag_p</v>, 16); (<v>ivec_p</v>, 16); (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)] <a s=25>/\</a>
+    (<v>in_p</v> = <v>out_p</v> <a s=42>\/</a>
+     <a s=37>nonoverlapping</a> (<v>in_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)
+                    (<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)) <a s=25>/\</a>
+    <a s=43>PAIRWISE</a> <a s=37>nonoverlapping</a>
+      [(<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>); (<v>tag_p</v>, 16); (<v>ivec_p</v>, 16);
+       (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)]
+    <a s=44>==&gt;</a> <a s=45>ensures</a> <a s=46>arm</a>
+      (\<v>s</v>. <a s=47>aligned_bytes_loaded</a> <v>s</v> (<a s=39>word</a> <v>pc</v>) aes256_gcm_enc_alt_tmc <a s=25>/\</a>
+           <a s=48>read</a> PC <v>s</v> = <a s=39>word</a> <v>pc</v> <a s=25>/\</a>
+           <a s=48>read</a> <a s=49>SP</a> <v>s</v> = <v>stackpointer</v> <a s=25>/\</a>
+           <a s=48>read</a> <a s=50>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=51>C_ARGUMENTS</a>
+            [<v>in_p</v>; <v>len_bits</v>; <v>out_p</v>; <v>tag_p</v>; <v>ivec_p</v>; <v>key_p</v>; <v>htable_p</v>] <v>s</v> <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>tag_p</v>) <v>s</v> = <a s=54>word_reversefields</a> 8 <v>tag0</v> <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>ivec_p</v>) <v>s</v> =
+             <a s=54>word_reversefields</a> 8 (<a s=55>ctr_block</a> <v>nonce</v> <v>c</v>) <a s=25>/\</a>
+           <a s=56>wordlist_from_memory</a>(<v>key_p</v>,15) <v>s</v> =
+             <a s=57>MAP</a> (<a s=54>word_reversefields</a> 8) <v>rk</v> <a s=25>/\</a>
+           <a s=58>htable_mem_8</a> (<a s=59>ghash_twist</a> (<a s=9>aes256_cipher</a> (<a s=39>word</a> 0) <v>rk</v>)) <v>htable_p</v> <v>s</v> <a s=25>/\</a>
+           (<a s=23>!</a><v>j</v>. <v>j</v> <m c=2>&lt;</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>
+                <a s=44>==&gt;</a> <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a>
+                          (<a s=60>word_add</a> <v>in_p</v> (<a s=39>word</a> (16 <m c=1>*</m> <v>j</v>)))) <v>s</v> =
+                    <v>inblock</v> <v>j</v>))
+      (\<v>s</v>. <a s=48>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=61>C_RETURN</a> <v>s</v> = <a s=39>word</a> (16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>) <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>ivec_p</v>) <v>s</v> =
+             <a s=54>word_reversefields</a> 8
+               (<a s=55>ctr_block</a> <v>nonce</v> (<a s=31>gcm_wb_blocks</a> <v>len_bits</v> <m c=0>+</m> <v>c</v>)) <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>tag_p</v>) <v>s</v> =
+             <a s=54>word_reversefields</a> 8
+               (<a s=62>nist_ghash</a> (<a s=9>aes256_cipher</a> (<a s=39>word</a> 0) <v>rk</v>) <v>tag0</v>
+                  (<a s=63>list_of_seq</a>
+                   (<a s=64>nist_cipher_block</a> <a s=9>aes256_cipher</a> <v>c</v> <v>nonce</v> <v>rk</v> <v>inblock</v>)
+                               (<a s=31>gcm_wb_blocks</a> <v>len_bits</v>))) <a s=25>/\</a>
+           (<a s=23>!</a><v>j</v>. <v>j</v> <m c=2>&lt;</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>
+                <a s=44>==&gt;</a> <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a>
+                          (<a s=60>word_add</a> <v>out_p</v> (<a s=39>word</a> (16 <m c=1>*</m> <v>j</v>)))) <v>s</v> =
+                    <a s=65>word_xor</a> (<a s=66>aes_ctr_block</a> <a s=9>aes256_cipher</a> <v>c</v> <v>nonce</v> <v>rk</v> (<v>j</v>))
+                      (<v>inblock</v> <v>j</v>)))
+      (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+       <a s=67>MAYCHANGE</a> [memory <a s=52>:&gt;</a> bytes(<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>);
+                  memory <a s=52>:&gt;</a> bytes(<v>tag_p</v>, 16);
+                  memory <a s=52>:&gt;</a> bytes(<v>ivec_p</v>, 16);
+                  memory <a s=52>:&gt;</a> bytes(<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)])`</t>,
+  <a s=68>ACCEPT_TAC</a> <a s=69>AES_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The default build keeps the `bti c` landing pad, so its machine code is   *)</c>
+<c>(* aes256_gcm_enc_alt_mc rather than the trimmed variant proved above.  The  *)</c>
+<c>(* statement is written out and discharged by ARM_ADD_IBT_RULE, matching the *)</c>
+<c>(* x86 convention (cf. x86/proofs/sha3_keccak_f1600.ml); nothing is          *)</c>
+<c>(* re-proved.  `~extra` supplies htable_mem_8's definition, which the wrap   *)</c>
+<c>(* theorem needs in order to see that writing PC leaves the precondition     *)</c>
+<c>(* alone -- that cannot be done through an opaque state predicate.           *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=70>AES256_GCM_ENC_ALT_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=23>!</a><v>in_p</v> <v>len_bits</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v> <v>key_p</v> <v>htable_p</v>
+     <v>inblock</v> <v>tag0</v> <v>nonce</v> <v>c</v> <v>rk</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+    <a s=24>aligned</a> 16 <v>stackpointer</v> <a s=25>/\</a>
+    <a s=26>val</a> <v>in_p</v> <m c=0>+</m> 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v> <m c=2>&lt;</m> 2 <a s=35>EXP</a> 63 <a s=25>/\</a>
+    <a s=36>ALLPAIRS</a> <a s=37>nonoverlapping</a>
+      [(<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>); (<v>tag_p</v>, 16); (<v>ivec_p</v>, 16);
+       (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)]
+      [(<a s=39>word</a> <v>pc</v>, <a s=40>LENGTH</a> aes256_gcm_enc_alt_mc); (<v>key_p</v>, 240);
+       (<v>htable_p</v>, 192)] <a s=25>/\</a>
+    <a s=41>ALL</a> (<a s=37>nonoverlapping</a> (<v>in_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>))
+      [(<v>tag_p</v>, 16); (<v>ivec_p</v>, 16); (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)] <a s=25>/\</a>
+    (<v>in_p</v> = <v>out_p</v> <a s=42>\/</a>
+     <a s=37>nonoverlapping</a> (<v>in_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)
+                    (<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)) <a s=25>/\</a>
+    <a s=43>PAIRWISE</a> <a s=37>nonoverlapping</a>
+      [(<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>); (<v>tag_p</v>, 16); (<v>ivec_p</v>, 16);
+       (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)]
+    <a s=44>==&gt;</a> <a s=45>ensures</a> <a s=46>arm</a>
+      (\<v>s</v>. <a s=47>aligned_bytes_loaded</a> <v>s</v> (<a s=39>word</a> <v>pc</v>) aes256_gcm_enc_alt_mc <a s=25>/\</a>
+           <a s=48>read</a> PC <v>s</v> = <a s=39>word</a> <v>pc</v> <a s=25>/\</a>
+           <a s=48>read</a> <a s=49>SP</a> <v>s</v> = <v>stackpointer</v> <a s=25>/\</a>
+           <a s=48>read</a> <a s=50>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=51>C_ARGUMENTS</a>
+            [<v>in_p</v>; <v>len_bits</v>; <v>out_p</v>; <v>tag_p</v>; <v>ivec_p</v>; <v>key_p</v>; <v>htable_p</v>] <v>s</v> <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>tag_p</v>) <v>s</v> = <a s=54>word_reversefields</a> 8 <v>tag0</v> <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>ivec_p</v>) <v>s</v> =
+             <a s=54>word_reversefields</a> 8 (<a s=55>ctr_block</a> <v>nonce</v> <v>c</v>) <a s=25>/\</a>
+           <a s=56>wordlist_from_memory</a>(<v>key_p</v>,15) <v>s</v> =
+             <a s=57>MAP</a> (<a s=54>word_reversefields</a> 8) <v>rk</v> <a s=25>/\</a>
+           <a s=58>htable_mem_8</a> (<a s=59>ghash_twist</a> (<a s=9>aes256_cipher</a> (<a s=39>word</a> 0) <v>rk</v>)) <v>htable_p</v> <v>s</v> <a s=25>/\</a>
+           (<a s=23>!</a><v>j</v>. <v>j</v> <m c=2>&lt;</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>
+                <a s=44>==&gt;</a> <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a>
+                          (<a s=60>word_add</a> <v>in_p</v> (<a s=39>word</a> (16 <m c=1>*</m> <v>j</v>)))) <v>s</v> =
+                    <v>inblock</v> <v>j</v>))
+      (\<v>s</v>. <a s=48>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=61>C_RETURN</a> <v>s</v> = <a s=39>word</a> (16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>) <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>ivec_p</v>) <v>s</v> =
+             <a s=54>word_reversefields</a> 8
+               (<a s=55>ctr_block</a> <v>nonce</v> (<a s=31>gcm_wb_blocks</a> <v>len_bits</v> <m c=0>+</m> <v>c</v>)) <a s=25>/\</a>
+           <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a> <v>tag_p</v>) <v>s</v> =
+             <a s=54>word_reversefields</a> 8
+               (<a s=62>nist_ghash</a> (<a s=9>aes256_cipher</a> (<a s=39>word</a> 0) <v>rk</v>) <v>tag0</v>
+                  (<a s=63>list_of_seq</a>
+                   (<a s=64>nist_cipher_block</a> <a s=9>aes256_cipher</a> <v>c</v> <v>nonce</v> <v>rk</v> <v>inblock</v>)
+                               (<a s=31>gcm_wb_blocks</a> <v>len_bits</v>))) <a s=25>/\</a>
+           (<a s=23>!</a><v>j</v>. <v>j</v> <m c=2>&lt;</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>
+                <a s=44>==&gt;</a> <a s=48>read</a> (memory <a s=52>:&gt;</a> <a s=53>bytes128</a>
+                          (<a s=60>word_add</a> <v>out_p</v> (<a s=39>word</a> (16 <m c=1>*</m> <v>j</v>)))) <v>s</v> =
+                    <a s=65>word_xor</a> (<a s=66>aes_ctr_block</a> <a s=9>aes256_cipher</a> <v>c</v> <v>nonce</v> <v>rk</v> (<v>j</v>))
+                      (<v>inblock</v> <v>j</v>)))
+      (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+       <a s=67>MAYCHANGE</a> [memory <a s=52>:&gt;</a> bytes(<v>out_p</v>, 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>);
+                  memory <a s=52>:&gt;</a> bytes(<v>tag_p</v>, 16);
+                  memory <a s=52>:&gt;</a> bytes(<v>ivec_p</v>, 16);
+                  memory <a s=52>:&gt;</a> bytes(<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80), 80)])`</t>,
+  <a s=71>MATCH_ACCEPT_TAC</a>(<a s=72>ARM_ADD_IBT_RULE</a>
+                   ~extra:[<a s=73>htable_mem_8</a>; <a s=74>htable_mem_4</a>; <a s=75>wordlist_from_memory</a>]
+                     <a s=1>aes256_gcm_enc_alt_mc</a> <a s=3>aes256_gcm_enc_alt_tmc</a>
+                     <a s=22>AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The exported theorem at the all-zero key:                                 *)</c>
+<c>(* AES256_GCM_ENC_ALT_SUBROUTINE_CORRECT with rk the FIPS-197 schedule of    *)</c>
+<c>(* that key and the key-table precondition evaluated to the real table (see  *)</c>
+<c>(* ALT_ZERO_KEY_RULE in arm/proofs/utils/aes_gcm_common.ml).                 *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=76>AES256_GCM_ENC_ALT_ZERO_KEY_CORRECT</d> =
+  <a s=77>ALT_ZERO_KEY_RULE</a> <g>"AES256_GCM_ENC_ALT_ZERO_KEY_CORRECT"</g>
+    <a s=12>aes256_cipher</a> <a s=78>AESAVS_ZERO_KEY_256_SCHEDULE</a>
+    <t>`<a s=39>word</a> 0x5a9144292508410f7b2b80f144811313:<a s=79>int128</a>`</t>
+    <a s=70>AES256_GCM_ENC_ALT_SUBROUTINE_CORRECT</a>;;
+
+<k>let</k> <d s=80>AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_SAFE</d> = <a s=8>prove</a>
+ (<t>`exists <v>f_events</v>.
+    forall <v>e</v> <v>in_p</v> <v>len_bits</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v> <v>key_p</v> <v>htable_p</v> <v>pc</v> <v>stackpointer</v>
+      <v>returnaddress</v>.
+        <a s=24>aligned</a> 16 <v>stackpointer</v> <a s=25>/\</a>
+        <a s=26>val</a> <v>in_p</v> <m c=0>+</m> 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v> <m c=2>&lt;</m> 2 <a s=35>EXP</a> 63 <a s=25>/\</a>
+        <a s=36>ALLPAIRS</a> <a s=37>nonoverlapping</a>
+        [<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+         <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]
+        [<a s=39>word</a> <v>pc</v>,<a s=40>LENGTH</a> aes256_gcm_enc_alt_tmc; <v>key_p</v>,240; <v>htable_p</v>,192] <a s=25>/\</a>
+        <a s=41>ALL</a> (<a s=37>nonoverlapping</a> (<v>in_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>))
+        [<v>tag_p</v>,16; <v>ivec_p</v>,16; <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80] <a s=25>/\</a>
+        (<v>in_p</v> = <v>out_p</v> <a s=42>\/</a>
+         <a s=37>nonoverlapping</a> (<v>in_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)
+                        (<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)) <a s=25>/\</a>
+        <a s=43>PAIRWISE</a> <a s=37>nonoverlapping</a>
+        [<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+         <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]
+        <a s=44>==&gt;</a> <a s=45>ensures</a> <a s=46>arm</a>
+            (\<v>s</v>.
+                 <a s=47>aligned_bytes_loaded</a> <v>s</v> (<a s=39>word</a> <v>pc</v>) aes256_gcm_enc_alt_tmc <a s=25>/\</a>
+                 <a s=48>read</a> PC <v>s</v> = <a s=39>word</a> <v>pc</v> <a s=25>/\</a>
+                 <a s=48>read</a> <a s=49>SP</a> <v>s</v> = <v>stackpointer</v> <a s=25>/\</a>
+                 <a s=48>read</a> <a s=50>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                 <a s=51>C_ARGUMENTS</a>
+                 [<v>in_p</v>; <v>len_bits</v>; <v>out_p</v>; <v>tag_p</v>; <v>ivec_p</v>; <v>key_p</v>; <v>htable_p</v>]
+                 <v>s</v> <a s=25>/\</a>
+                 <a s=48>read</a> events <v>s</v> = <v>e</v>)
+            (\<v>s</v>.
+                 <a s=48>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                 (exists <v>e2</v>.
+                      <a s=48>read</a> events <v>s</v> = <a s=81>APPEND</a> <v>e2</v> <v>e</v> <a s=25>/\</a>
+                      <v>e2</v> =
+                      <v>f_events</v> <v>in_p</v> <v>key_p</v> <v>htable_p</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v>
+                      <v>len_bits</v>
+                      <v>pc</v>
+                      (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80))
+                      <v>returnaddress</v> <a s=25>/\</a>
+                      <a s=82>memaccess_inbounds</a> <v>e2</v>
+                      [<v>in_p</v>,<a s=26>val</a> <v>len_bits</v> DIV 8 <m c=1>*</m> 1; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+                       <v>key_p</v>,240; <v>htable_p</v>,192; <v>out_p</v>,<a s=26>val</a> <v>len_bits</v> DIV 8 <m c=1>*</m> 1;
+                       <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]
+                      [<v>out_p</v>,<a s=26>val</a> <v>len_bits</v> DIV 8 <m c=1>*</m> 1; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+                       <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]))
+            (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+             <a s=67>MAYCHANGE</a>
+             [memory <a s=52>:&gt;</a> bytes (<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>);
+              memory <a s=52>:&gt;</a> bytes (<v>tag_p</v>,16); memory <a s=52>:&gt;</a> bytes (<v>ivec_p</v>,16);
+              memory <a s=52>:&gt;</a> bytes (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80)])`</t>,
+  <a s=68>ACCEPT_TAC</a> <a s=83>AES_GCM_ENC_ALT_NOIBT_SUBROUTINE_SAFE</a>);;
+
+<c>(* The statement mk_safety_spec generates for the padded code, which pins    *)</c>
+<c>(* the written statement of AES256_GCM_ENC_ALT_SUBROUTINE_SAFE (see          *)</c>
+<c>(* enc_safety_full_spec_tmc in the shared proof).                            *)</c>
+<k>let</k> <d s=84>enc_safety_full_spec</d>,<d s=85>enc_safety_public_vars</d> = <a s=86>mk_safety_spec</a>
+    ~keep_maychanges:<k>true</k>
+    (<a s=87>assoc</a> <g>"aes256_gcm_enc_alt"</g> <a s=88>subroutine_signatures</a>)
+    <a s=70>AES256_GCM_ENC_ALT_SUBROUTINE_CORRECT</a>
+    <a s=5>AES256_GCM_ENC_ALT_EXEC</a>;;
+
+<c>(* --- IBT subroutine safety: derived from the NOIBT one by
+   ARM_ADD_IBT_RULE, as for AES256_GCM_ENC_ALT_SUBROUTINE_CORRECT. --- *)</c>
+<k>let</k> <d s=89>AES256_GCM_ENC_ALT_SUBROUTINE_SAFE</d> = <a s=8>prove</a>
+ (<t>`exists <v>f_events</v>.
+    forall <v>e</v> <v>in_p</v> <v>len_bits</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v> <v>key_p</v> <v>htable_p</v> <v>pc</v> <v>stackpointer</v>
+      <v>returnaddress</v>.
+        <a s=24>aligned</a> 16 <v>stackpointer</v> <a s=25>/\</a>
+        <a s=26>val</a> <v>in_p</v> <m c=0>+</m> 16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v> <m c=2>&lt;</m> 2 <a s=35>EXP</a> 63 <a s=25>/\</a>
+        <a s=36>ALLPAIRS</a> <a s=37>nonoverlapping</a>
+        [<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+         <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]
+        [<a s=39>word</a> <v>pc</v>,<a s=40>LENGTH</a> aes256_gcm_enc_alt_mc; <v>key_p</v>,240; <v>htable_p</v>,192] <a s=25>/\</a>
+        <a s=41>ALL</a> (<a s=37>nonoverlapping</a> (<v>in_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>))
+        [<v>tag_p</v>,16; <v>ivec_p</v>,16; <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80] <a s=25>/\</a>
+        (<v>in_p</v> = <v>out_p</v> <a s=42>\/</a>
+         <a s=37>nonoverlapping</a> (<v>in_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)
+                        (<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>)) <a s=25>/\</a>
+        <a s=43>PAIRWISE</a> <a s=37>nonoverlapping</a>
+        [<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+         <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]
+        <a s=44>==&gt;</a> <a s=45>ensures</a> <a s=46>arm</a>
+            (\<v>s</v>.
+                 <a s=47>aligned_bytes_loaded</a> <v>s</v> (<a s=39>word</a> <v>pc</v>) aes256_gcm_enc_alt_mc <a s=25>/\</a>
+                 <a s=48>read</a> PC <v>s</v> = <a s=39>word</a> <v>pc</v> <a s=25>/\</a>
+                 <a s=48>read</a> <a s=49>SP</a> <v>s</v> = <v>stackpointer</v> <a s=25>/\</a>
+                 <a s=48>read</a> <a s=50>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                 <a s=51>C_ARGUMENTS</a>
+                 [<v>in_p</v>; <v>len_bits</v>; <v>out_p</v>; <v>tag_p</v>; <v>ivec_p</v>; <v>key_p</v>; <v>htable_p</v>]
+                 <v>s</v> <a s=25>/\</a>
+                 <a s=48>read</a> events <v>s</v> = <v>e</v>)
+            (\<v>s</v>.
+                 <a s=48>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                 (exists <v>e2</v>.
+                      <a s=48>read</a> events <v>s</v> = <a s=81>APPEND</a> <v>e2</v> <v>e</v> <a s=25>/\</a>
+                      <v>e2</v> =
+                      <v>f_events</v> <v>in_p</v> <v>key_p</v> <v>htable_p</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v>
+                      <v>len_bits</v>
+                      <v>pc</v>
+                      (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80))
+                      <v>returnaddress</v> <a s=25>/\</a>
+                      <a s=82>memaccess_inbounds</a> <v>e2</v>
+                      [<v>in_p</v>,<a s=26>val</a> <v>len_bits</v> DIV 8 <m c=1>*</m> 1; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+                       <v>key_p</v>,240; <v>htable_p</v>,192; <v>out_p</v>,<a s=26>val</a> <v>len_bits</v> DIV 8 <m c=1>*</m> 1;
+                       <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]
+                      [<v>out_p</v>,<a s=26>val</a> <v>len_bits</v> DIV 8 <m c=1>*</m> 1; <v>tag_p</v>,16; <v>ivec_p</v>,16;
+                       <a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80]))
+            (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+             <a s=67>MAYCHANGE</a>
+             [memory <a s=52>:&gt;</a> bytes (<v>out_p</v>,16 <m c=1>*</m> <a s=31>gcm_wb_blocks</a> <v>len_bits</v>);
+              memory <a s=52>:&gt;</a> bytes (<v>tag_p</v>,16); memory <a s=52>:&gt;</a> bytes (<v>ivec_p</v>,16);
+              memory <a s=52>:&gt;</a> bytes (<a s=38>word_sub</a> <v>stackpointer</v> (<a s=39>word</a> 80),80)])`</t>,
+  <a s=90>ASSERT_CONCL_TAC</a> <a s=84>enc_safety_full_spec</a> <a s=13>THEN</a>
+  <a s=71>MATCH_ACCEPT_TAC</a>(<a s=72>ARM_ADD_IBT_RULE</a>
+                     <a s=1>aes256_gcm_enc_alt_mc</a> <a s=3>aes256_gcm_enc_alt_tmc</a>
+                     <a s=80>AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_SAFE</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* No-access early-return guarantee.                                         *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The exported CORRECT and SAFE theorems still carry the key, table, tag,   *)</c>
+<c>(* counter, stack and separation premises on a rejected call.  These two     *)</c>
+<c>(* theorems state what holds there without any of them: when len_bits is     *)</c>
+<c>(* zero or not a whole number of 128-bit blocks, the routine returns 0 with  *)</c>
+<c>(* no memory access (see ALT_GUARD_REJECT_TAC in aes_gcm_common.ml).  They   *)</c>
+<c>(* are not named *_SUBROUTINE_CORRECT/_SAFE, so tools/count-proofs.sh does   *)</c>
+<c>(* not count them and arm/proofs/specifications.txt does not list them.      *)</c>
+<c>(* The padded form follows from the trimmed one by ARM_ADD_IBT_RULE, and     *)</c>
+<c>(* needs no ~extra, as the precondition has no opaque state predicate.       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=91>AES256_GCM_ENC_ALT_NOIBT_REJECT_NOACCESS</d> = <a s=8>prove</a>
+ (<t>`<a s=23>!</a><v>in_p</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v> <v>key_p</v> <v>htable_p</v> <v>len_bits</v> <v>pc</v> <v>returnaddress</v> <v>e</v>.
+    <a s=26>val</a> <v>len_bits</v> = 0 <a s=42>\/</a> <a s=92>~</a>(<a s=26>val</a> <v>len_bits</v> MOD 128 = 0)
+    <a s=44>==&gt;</a> <a s=45>ensures</a> <a s=46>arm</a>
+      (\<v>s</v>. <a s=47>aligned_bytes_loaded</a> <v>s</v> (<a s=39>word</a> <v>pc</v>) aes256_gcm_enc_alt_tmc <a s=25>/\</a>
+           <a s=48>read</a> PC <v>s</v> = <a s=39>word</a> <v>pc</v> <a s=25>/\</a>
+           <a s=48>read</a> <a s=50>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=51>C_ARGUMENTS</a>
+            [<v>in_p</v>; <v>len_bits</v>; <v>out_p</v>; <v>tag_p</v>; <v>ivec_p</v>; <v>key_p</v>; <v>htable_p</v>] <v>s</v> <a s=25>/\</a>
+           <a s=48>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=48>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=61>C_RETURN</a> <v>s</v> = <a s=39>word</a> 0 <a s=25>/\</a>
+           (<a s=93>?</a><v>e2</v>. <a s=48>read</a> events <v>s</v> = <a s=81>APPEND</a> <v>e2</v> <v>e</v> <a s=25>/\</a> <a s=82>memaccess_inbounds</a> <v>e2</v> [] []))
+      (<a s=67>MAYCHANGE</a> [PC; <a s=94>X0</a>] ,, <a s=67>MAYCHANGE</a> [events] ,, <a s=67>MAYCHANGE</a> <a s=95>SOME_FLAGS</a>)`</t>,
+  <a s=96>ALT_GUARD_REJECT_TAC</a> <a s=5>AES256_GCM_ENC_ALT_EXEC</a>);;
+
+<k>let</k> <d s=97>AES256_GCM_ENC_ALT_REJECT_NOACCESS</d> = <a s=8>prove</a>
+ (<t>`<a s=23>!</a><v>in_p</v> <v>out_p</v> <v>tag_p</v> <v>ivec_p</v> <v>key_p</v> <v>htable_p</v> <v>len_bits</v> <v>pc</v> <v>returnaddress</v> <v>e</v>.
+    <a s=26>val</a> <v>len_bits</v> = 0 <a s=42>\/</a> <a s=92>~</a>(<a s=26>val</a> <v>len_bits</v> MOD 128 = 0)
+    <a s=44>==&gt;</a> <a s=45>ensures</a> <a s=46>arm</a>
+      (\<v>s</v>. <a s=47>aligned_bytes_loaded</a> <v>s</v> (<a s=39>word</a> <v>pc</v>) aes256_gcm_enc_alt_mc <a s=25>/\</a>
+           <a s=48>read</a> PC <v>s</v> = <a s=39>word</a> <v>pc</v> <a s=25>/\</a>
+           <a s=48>read</a> <a s=50>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=51>C_ARGUMENTS</a>
+            [<v>in_p</v>; <v>len_bits</v>; <v>out_p</v>; <v>tag_p</v>; <v>ivec_p</v>; <v>key_p</v>; <v>htable_p</v>] <v>s</v> <a s=25>/\</a>
+           <a s=48>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=48>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+           <a s=61>C_RETURN</a> <v>s</v> = <a s=39>word</a> 0 <a s=25>/\</a>
+           (<a s=93>?</a><v>e2</v>. <a s=48>read</a> events <v>s</v> = <a s=81>APPEND</a> <v>e2</v> <v>e</v> <a s=25>/\</a> <a s=82>memaccess_inbounds</a> <v>e2</v> [] []))
+      (<a s=67>MAYCHANGE</a> [PC; <a s=94>X0</a>] ,, <a s=67>MAYCHANGE</a> [events] ,, <a s=67>MAYCHANGE</a> <a s=95>SOME_FLAGS</a>)`</t>,
+  <a s=71>MATCH_ACCEPT_TAC</a>(<a s=72>ARM_ADD_IBT_RULE</a>
+                     <a s=1>aes256_gcm_enc_alt_mc</a> <a s=3>aes256_gcm_enc_alt_tmc</a>
+                     <a s=91>AES256_GCM_ENC_ALT_NOIBT_REJECT_NOACCESS</a>));;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[124,""],[370,"decode.ml.html"],[128,"arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[544,"../../common/fips197.ml.html"],[89,"../../../hol-light/lists.ml.html"],[109,"../../../hol-light/simp.ml.html"],[70,"../../../hol-light/equal.ml.html"],[492,"utils/aes_gcm_common.ml.html"],[60,"../../../hol-light/bool.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[496,"utils/aes_gcm_spec.ml.html"],[105,"../../../hol-light/realax.ml.html"],[559,"../../common/overlap.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"instruction.ml.html"],[536,"../../common/components.ml.html"],[569,"../../common/wordlist.ml.html"],[563,"../../common/polyval_ghash.ml.html"],[552,"../../common/ghash_nist_defs.ml.html"],[495,"utils/aes_gcm_enc_alt_proof.ml.html"],[567,"../../common/safety.ml.html"],[357,"consttime.ml.html"],[88,"../../../hol-light/lib.ml.html"],[487,"subroutine_signatures.ml.html"],[537,"../../common/consttime.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,42,0],[2,2162,75],[1,1648,1],[2,2176,76],[1,1651,2],[3,79,6],[1,1662,3],[4,907,115],[5,320,65],[6,104,165],[7,666,55],[5,319,28],[4,134,8],[4,350,46],[8,215,32],[6,781,138],[1,1676,4],[9,491,38],[9,250,15],[9,302,16],[0,113,11],[1,1705,5],[10,244,70],[11,6151,1018],[10,98,68],[11,526,955],[12,105,570],[13,49,270],[12,130,572],[13,146,271],[14,118,19],[12,78,565],[15,1767,256],[13,278,274],[13,219,272],[6,133,170],[16,680,78],[11,2262,982],[11,535,956],[6,43,153],[6,66,159],[10,373,72],[6,137,171],[10,159,69],[17,1248,209],[3,138,84],[18,91,28],[19,76,51],[20,137,615],[20,125,614],[20,593,749],[19,121,54],[21,1835,343],[11,5878,1015],[14,33,12],[22,385,49],[6,47,154],[14,93,18],[23,474,38],[11,2165,981],[20,625,750],[24,91,13],[6,141,172],[14,53,15],[11,2125,980],[14,38,13],[17,631,204],[4,337,45],[25,3431,93],[1,1773,6],[4,574,72],[3,1504,81],[14,92,6],[14,70,5],[22,384,31],[1,1841,7],[9,1007,72],[5,507,47],[11,423,1040],[1,1847,8],[6,35,151],[26,179,20],[25,4974,126],[1,1901,9],[1,1901,10],[27,18,0],[28,298,56],[29,1,0],[1,1909,11],[30,640,13],[1,1977,12],[10,429,74],[10,326,71],[20,95,584],[20,580,748],[9,1723,129],[1,1993,13]];window.HOLDOC_SETS=[[27,28],[29,30],[32,33,34]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

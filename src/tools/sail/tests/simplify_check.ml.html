@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/tests/simplify_check.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/tests/simplify_check.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/tests/simplify_check.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (15)</summary><ul class="outline"><li class="k-value"><a href="#L20" title="counter">counter</a></li>
+<li class="k-value"><a href="#L21" title="fresh_id">fresh_id</a></li>
+<li class="k-value"><a href="#L25" title="bind_pattern">bind_pattern</a></li>
+<li class="k-value"><a href="#L36" title="abstract_pattern">abstract_pattern</a></li>
+<li class="k-value"><a href="#L45" title="pat_ids">pat_ids</a></li>
+<li class="k-value"><a href="#L46" title="mentions_id">mentions_id</a></li>
+<li class="k-value"><a href="#L52" title="eval">eval</a></li>
+<li class="k-value"><a href="#L77" title="canonical">canonical</a></li>
+<li class="k-value"><a href="#L93" title="names">names</a></li>
+<li class="k-value"><a href="#L94" title="constants">constants</a></li>
+<li class="k-value"><a href="#L95" title="heads_const">heads_const</a></li>
+<li class="k-value"><a href="#L96" title="variable_heads">variable_heads</a></li>
+<li class="k-value"><a href="#L97" title="pick">pick</a></li>
+<li class="k-value"><a href="#L99" title="gen_pattern">gen_pattern</a></li>
+<li class="k-value"><a href="#L105" title="gen">gen</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="153"></pre><pre class="src"><c>(* Differential test of Hol_term.simplify_bindings, run by
+   tests/test_simplify.py. Random terms over a small name pool, so that
+   shadowing and capture are frequent, are evaluated symbolically before
+   and after simplification: free names stand for themselves, let binds by
+   value, tuple patterns bind projections, and binders get fresh ids that
+   are then renamed by order of appearance. The two values must be equal.
+   With variable call heads, which the translator never builds,
+   simplify_bindings must refuse the term instead. *)</c>
+<k>open</k> Hol_term
+
+<k>type</k> v =
+  | Sym <k>of</k> string
+  | Ap <k>of</k> string * v list
+  | Tup <k>of</k> v list
+  | Bv <k>of</k> int
+  | Lam <k>of</k> pat * v
+  | Ex <k>of</k> pat * v
+<k>and</k> pat = PVar <k>of</k> int | PTup <k>of</k> pat list
+
+<k>let</k> <d s=0>counter</d> = ref 0
+<k>let</k> <d s=1>fresh_id</d> () = incr <a s=0>counter</a>; !<a s=0>counter</a>
+
+<k>exception</k> Skip
+
+<k>let</k> <k>rec</k> <d s=2>bind_pattern</d> env p value =
+  <k>match</k> <a href="#L25">p</a> <k>with</k>
+  | Atom n | Typed (Atom n, _) -&gt; (<a href="#L27">n</a>, <a href="#L25">value</a>) :: <a href="#L25">env</a>
+  | Tuple_term ps | Typed (Tuple_term ps, _) -&gt;
+      <k>let</k> n = List.length <a href="#L28">ps</a> <k>in</k>
+      <k>let</k> parts = <k>match</k> <a href="#L25">value</a> <k>with</k>
+        | Tup vs <k>when</k> List.length vs = <a href="#L29">n</a> -&gt; <a href="#L31">vs</a>
+        | _ -&gt; List.mapi (<k>fun</k> i _ -&gt; Ap (<g>"PROJ"</g> ^ string_of_int <a href="#L32">i</a> ^ <g>"_"</g> ^ string_of_int <a href="#L29">n</a>, [<a href="#L25">value</a>])) ps <k>in</k>
+      List.fold_left2 <a s=2>bind_pattern</a> <a href="#L25">env</a> ps <a href="#L30">parts</a>
+  | _ -&gt; raise Skip
+
+<k>let</k> <k>rec</k> <d s=3>abstract_pattern</d> env p =
+  <k>match</k> <a href="#L36">p</a> <k>with</k>
+  | Atom n | Typed (Atom n, _) -&gt; <k>let</k> k = <a s=1>fresh_id</a> () <k>in</k> PVar <a href="#L38">k</a>, (<a href="#L38">n</a>, Bv <a href="#L38">k</a>) :: <a href="#L36">env</a>
+  | Tuple_term ps | Typed (Tuple_term ps, _) -&gt;
+      <k>let</k> ps', env = List.fold_left (<k>fun</k> (acc, env) p -&gt;
+        <k>let</k> p', env = <a s=3>abstract_pattern</a> <a href="#L41">env</a> <a href="#L40">p</a> <k>in</k> <a href="#L40">acc</a> @ [<a href="#L41">p'</a>], <a href="#L40">env</a>) ([], <a href="#L40">env</a>) <a href="#L39">ps</a> <k>in</k>
+      PTup <a href="#L40">ps'</a>, <a href="#L36">env</a>
+  | _ -&gt; raise Skip
+
+<k>let</k> <k>rec</k> <d s=4>pat_ids</d> = <k>function</k> PVar k -&gt; [<a href="#L45">k</a>] | PTup ps -&gt; List.concat_map <a s=4>pat_ids</a> <a href="#L45">ps</a>
+<k>let</k> <k>rec</k> <d s=5>mentions_id</d> k = <k>function</k>
+  | Bv j -&gt; <a href="#L47">j</a> = <a href="#L46">k</a>
+  | Sym _ -&gt; <k>false</k>
+  | Ap (_, vs) | Tup vs -&gt; List.exists (<a s=5>mentions_id</a> <a href="#L46">k</a>) <a href="#L49">vs</a>
+  | Lam (_, b) | Ex (_, b) -&gt; <a s=5>mentions_id</a> <a href="#L46">k</a> <a href="#L50">b</a>
+
+<k>let</k> <k>rec</k> <d s=6>eval</d> env term =
+  <k>match</k> <a href="#L52">term</a> <k>with</k>
+  | Atom n -&gt; (<k>match</k> List.assoc_opt <a href="#L54">n</a> <a href="#L52">env</a> <k>with</k> Some v -&gt; <a href="#L54">v</a> | None -&gt; Sym <a href="#L54">n</a>)
+  | String_literal s -&gt; Sym (<g>"\""</g> ^ <a href="#L55">s</a>)
+  | App (f, args) -&gt;
+      <k>let</k> args = List.map (<a s=6>eval</a> <a href="#L52">env</a>) <a href="#L56">args</a> <k>in</k>
+      (<k>match</k> List.assoc_opt <a href="#L56">f</a> <a href="#L52">env</a> <k>with</k>
+       | Some fv -&gt; Ap (<g>"@"</g>, <a href="#L59">fv</a> :: <a href="#L57">args</a>)
+       | None -&gt; Ap (<a href="#L56">f</a>, <a href="#L57">args</a>))
+  | Tuple_term vs -&gt; Tup (List.map (<a s=6>eval</a> <a href="#L52">env</a>) <a href="#L61">vs</a>)
+  | Infix (op, l, r) -&gt; Ap (<a href="#L62">op</a>, [<a s=6>eval</a> <a href="#L52">env</a> <a href="#L62">l</a>; <a s=6>eval</a> <a href="#L52">env</a> <a href="#L62">r</a>])
+  | Cond (c, y, n) -&gt; Ap (<g>"COND"</g>, [<a s=6>eval</a> <a href="#L52">env</a> <a href="#L63">c</a>; <a s=6>eval</a> <a href="#L52">env</a> <a href="#L63">y</a>; <a s=6>eval</a> <a href="#L52">env</a> <a href="#L63">n</a>])
+  | Let (p, value, body) -&gt; <a s=6>eval</a> (<a s=2>bind_pattern</a> <a href="#L52">env</a> <a href="#L64">p</a> (<a s=6>eval</a> <a href="#L52">env</a> <a href="#L64">value</a>)) <a href="#L64">body</a>
+  | Typed (value, _) -&gt; <a s=6>eval</a> <a href="#L52">env</a> <a href="#L65">value</a>
+  | Lambda (p, body) -&gt;
+      <k>let</k> p', env' = <a s=3>abstract_pattern</a> <a href="#L52">env</a> <a href="#L66">p</a> <k>in</k> Lam (<a href="#L67">p'</a>, <a s=6>eval</a> env' <a href="#L66">body</a>)
+  | Exists (p, body) -&gt;
+      <k>let</k> p', env' = <a s=3>abstract_pattern</a> <a href="#L52">env</a> <a href="#L68">p</a> <k>in</k>
+      <k>let</k> b = <a s=6>eval</a> env' <a href="#L68">body</a> <k>in</k>
+      <k>if</k> List.exists (<k>fun</k> k -&gt; <a s=5>mentions_id</a> <a href="#L71">k</a> <a href="#L70">b</a>) (<a s=4>pat_ids</a> <a href="#L69">p'</a>) <k>then</k> Ex (<a href="#L69">p'</a>, <a href="#L70">b</a>) <k>else</k> <a href="#L70">b</a>
+  | Partial_word (v, _, _) | Bounded_value (v, _, _) | Shared_value (v, _) -&gt; <a s=6>eval</a> <a href="#L52">env</a> <a href="#L72">v</a>
+  | Fault | Reject | Stop _ | Choose _ -&gt; raise Skip
+
+<c>(* Rename binder ids by order of appearance, so that alpha-equivalent
+   values compare equal. *)</c>
+<k>let</k> <d s=7>canonical</d> value =
+  <k>let</k> table = Hashtbl.create 16 <k>and</k> next = ref 0 <k>in</k>
+  <k>let</k> <k>rec</k> cp = <k>function</k>
+    | PVar k -&gt; incr <a href="#L78">next</a>; Hashtbl.replace <a href="#L78">table</a> <a href="#L80">k</a> !<a href="#L78">next</a>; <a href="#L80">PVar</a> !<a href="#L78">next</a>
+    | PTup ps -&gt; <a href="#L81">PTup</a> (List.map <a href="#L79">cp</a> <a href="#L81">ps</a>) <k>in</k>
+  <k>let</k> <k>rec</k> go = <k>function</k>
+    | Bv k -&gt; <a href="#L83">Bv</a> (<k>try</k> Hashtbl.find <a href="#L78">table</a> <a href="#L83">k</a> <k>with</k> Not_found -&gt; -<a href="#L83">k</a>)
+    | Sym s -&gt; <a href="#L84">Sym</a> <a href="#L84">s</a>
+    | Ap (f, vs) -&gt; <a href="#L85">Ap</a> (<a href="#L85">f</a>, List.map <a href="#L82">go</a> <a href="#L85">vs</a>)
+    | Tup vs -&gt; <a href="#L86">Tup</a> (List.map <a href="#L82">go</a> <a href="#L86">vs</a>)
+    | Lam (p, b) -&gt; <k>let</k> p = <a href="#L79">cp</a> <a href="#L87">p</a> <k>in</k> <a href="#L87">Lam</a> (<a href="#L87">p</a>, <a href="#L82">go</a> <a href="#L87">b</a>)
+    | Ex (p, b) -&gt; <k>let</k> p = <a href="#L79">cp</a> <a href="#L88">p</a> <k>in</k> <a href="#L88">Ex</a> (<a href="#L88">p</a>, <a href="#L82">go</a> <a href="#L88">b</a>) <k>in</k>
+  <a href="#L82">go</a> <a href="#L77">value</a>
+
+<c>(* Random terms over a small name pool, so that shadowing, reuse and
+   capture are frequent. *)</c>
+<k>let</k> <d s=8>names</d> = [| <g>"a"</g>; <g>"b"</g>; <g>"c"</g>; <g>"x"</g>; <g>"y"</g> |]
+<k>let</k> <d s=9>constants</d> = [| <g>"T"</g>; <g>"one"</g>; <g>"k"</g> |]
+<k>let</k> <d s=10>heads_const</d> = [| <g>"f"</g>; <g>"g"</g>; <g>"word"</g> |]
+<k>let</k> <d s=11>variable_heads</d> = ref <k>false</k>
+<k>let</k> <d s=12>pick</d> a = a.(Random.int (Array.length <a href="#L97">a</a>))
+
+<k>let</k> <k>rec</k> <d s=13>gen_pattern</d> depth =
+  <k>match</k> Random.int 6 <k>with</k>
+  | 0 <k>when</k> <a href="#L99">depth</a> &gt; 0 -&gt; Tuple_term (List.init (2 + Random.int 2) (<k>fun</k> _ -&gt; <a s=13>gen_pattern</a> (<a href="#L99">depth</a> - 1)))
+  | 1 -&gt; Typed (Atom (<a s=12>pick</a> <a s=8>names</a>), Bool)
+  | _ -&gt; Atom (<a s=12>pick</a> <a s=8>names</a>)
+
+<k>let</k> <k>rec</k> <d s=14>gen</d> depth =
+  <k>if</k> <a href="#L105">depth</a> = 0 <k>then</k>
+    (<k>match</k> Random.int 4 <k>with</k>
+     | 0 -&gt; Atom (<a s=12>pick</a> <m c=0>constants</m>)
+     | 1 -&gt; Typed (Atom (<a s=12>pick</a> <a s=8>names</a>), Bool)
+     | _ -&gt; Atom (<a s=12>pick</a> <a s=8>names</a>))
+  <k>else</k>
+    <k>match</k> Random.int 12 <k>with</k>
+    | 0 | 1 | 2 -&gt;
+        <k>let</k> p = <a s=13>gen_pattern</a> 1 <k>in</k>
+        <k>let</k> value = <k>match</k> <a href="#L114">p</a>, Random.int 3 <k>with</k>
+          | Tuple_term ps, 0 -&gt; <a href="#L116">Tuple_term</a> (List.map (<k>fun</k> _ -&gt; <a s=14>gen</a> (<a href="#L105">depth</a> - 1)) <a href="#L116">ps</a>)
+          | _, 1 -&gt; Atom (<a s=12>pick</a> <a s=8>names</a>)
+          | _ -&gt; <a s=14>gen</a> (<a href="#L105">depth</a> - 1) <k>in</k>
+        Let (<a href="#L114">p</a>, <a href="#L115">value</a>, <a s=14>gen</a> (<a href="#L105">depth</a> - 1))
+    | 3 -&gt; Lambda (<a s=13>gen_pattern</a> 1, <a s=14>gen</a> (<a href="#L105">depth</a> - 1))
+    | 4 -&gt; Exists (<a s=13>gen_pattern</a> 1, <a s=14>gen</a> (<a href="#L105">depth</a> - 1))
+    | 5 -&gt; <k>let</k> h = <k>if</k> !<a s=11>variable_heads</a> &amp;&amp; Random.bool () <k>then</k> <a s=12>pick</a> <a s=8>names</a> <k>else</k> <a s=12>pick</a> <a s=10>heads_const</a> <k>in</k>
+           App (<a href="#L122">h</a>, List.init (1 + Random.int 2) (<k>fun</k> _ -&gt; <a s=14>gen</a> (<a href="#L105">depth</a> - 1)))
+    | 6 -&gt; Tuple_term (List.init (2 + Random.int 2) (<k>fun</k> _ -&gt; <a s=14>gen</a> (<a href="#L105">depth</a> - 1)))
+    | 7 -&gt; Infix (<g>"+"</g>, <a s=14>gen</a> (<a href="#L105">depth</a> - 1), <a s=14>gen</a> (<a href="#L105">depth</a> - 1))
+    | 8 -&gt; Cond (<a s=14>gen</a> (<a href="#L105">depth</a> - 1), <a s=14>gen</a> (<a href="#L105">depth</a> - 1), <a s=14>gen</a> (<a href="#L105">depth</a> - 1))
+    | 9 -&gt; Typed (<a s=14>gen</a> (<a href="#L105">depth</a> - 1), Bool)
+    | 10 -&gt; Typed (Typed (<a s=14>gen</a> (<a href="#L105">depth</a> - 1), Bool), Bool)
+    | _ -&gt; Atom (<a s=12>pick</a> <a s=8>names</a>)
+
+
+<k>let</k> () =
+  <k>let</k> trials = int_of_string Sys.argv.(1) <k>in</k>
+  Random.init 42;
+  <k>let</k> run heads =
+    <a s=11>variable_heads</a> := heads;
+    <k>let</k> checked = ref 0 <k>and</k> refused = ref 0 <k>and</k> mismatches = ref 0 <k>in</k>
+    <k>for</k> _ = 1 <k>to</k> trials <k>do</k>
+      <k>let</k> term = <a s=14>gen</a> (2 + Random.int 5) <k>in</k>
+      <k>match</k> <a s=7>canonical</a> (<a s=6>eval</a> [] term) <k>with</k>
+      | <k>exception</k> Skip -&gt; ()
+      | before -&gt;
+          <k>match</k> simplify_bindings term <k>with</k>
+          | <k>exception</k> Failure _ -&gt; incr refused
+          | after -&gt;
+              incr checked;
+              <k>if</k> <a s=7>canonical</a> (<a s=6>eval</a> [] after) &lt;&gt; before <k>then</k> incr mismatches
+    <k>done</k>;
+    Printf.printf <g>"%s heads: %d checked, %d refused, %d mismatches\n"</g>
+      (<k>if</k> heads <k>then</k> <g>"variable"</g> <k>else</k> <g>"constant"</g>) !checked !refused !mismatches;
+    !mismatches <k>in</k>
+  <k>let</k> constant = run <k>false</k> <k>and</k> variable = run <k>true</k> <k>in</k>
+  exit (<k>if</k> constant = 0 &amp;&amp; variable = 0 <k>then</k> 0 <k>else</k> 1)
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[804,""],[72,"../../../../hol-light/fusion.ml.html"]];window.HOLDOC_SYMBOLS=[[0,20,0],[0,21,1],[0,25,2],[0,36,3],[0,45,4],[0,46,5],[0,52,6],[0,77,7],[0,93,8],[0,94,9],[0,95,10],[0,96,11],[0,97,12],[0,99,13],[0,105,14],[1,213,16]];window.HOLDOC_SETS=[[9,15]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

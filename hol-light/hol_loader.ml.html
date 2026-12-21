@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: hol_loader.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../static/style.css">
+</head>
+<body data-root="..">
+<header>
+<a class="home" href="../index.html">s2n-bignum</a>
+<span class="path">HOL Light: hol_loader.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/hol_loader.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (13)</summary><ul class="outline"><li class="k-value"><a href="#L13" title="hol_dir">hol_dir</a></li>
+<li class="k-value"><a href="#L28" title="use_file_raise_failure">use_file_raise_failure</a></li>
+<li class="k-value"><a href="#L30" title="file_loader">file_loader</a></li>
+<li class="k-value"><a href="#L32" title="use_file">use_file</a></li>
+<li class="k-value"><a href="#L39" title="hol_expand_directory">hol_expand_directory</a></li>
+<li class="k-value"><a href="#L48" title="load_path">load_path</a></li>
+<li class="k-value"><a href="#L51" title="p">p</a></li>
+<li class="k-value"><a href="#L91" title="loaded_files">loaded_files</a></li>
+<li class="k-value"><a href="#L93" title="file_on_path">file_on_path</a></li>
+<li class="k-value"><a href="#L99" title="load_on_path">load_on_path</a></li>
+<li class="k-value"><a href="#L111" title="loads">loads</a></li>
+<li class="k-value"><a href="#L113" title="loadt">loadt</a></li>
+<li class="k-value"><a href="#L115" title="needs">needs</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="119"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(*                               HOL LIGHT                                   *)</c>
+<c>(*                                                                           *)</c>
+<c>(*              Modern OCaml version of the HOL theorem prover               *)</c>
+<c>(*                                                                           *)</c>
+<c>(*                            John Harrison                                  *)</c>
+<c>(*                                                                           *)</c>
+<c>(*            (c) Copyright, University of Cambridge 1998                    *)</c>
+<c>(*              (c) Copyright, John Harrison 1998-2024                       *)</c>
+<c>(*              (c) Copyright, Juneyoung Lee 2024                            *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=0>hol_dir</d> = ref
+  (<k>try</k> Sys.getenv <g>"HOLLIGHT_DIR"</g> <k>with</k> Not_found -&gt; Sys.getcwd());;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Load files from system and/or user-settable directories.                  *)</c>
+<c>(* Paths map initial "$/" to !hol_dir dynamically; use $$ to get the actual  *)</c>
+<c>(* $ character at the start of a directory.                                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* A flag that sets whether use_file must raise Failure if loading the file  *)</c>
+<c>(* did not succeed. If set to true, this helps (nested) loading of files fail*)</c>
+<c>(* early. However, propagation of the failure will cause Toplevel to forget  *)</c>
+<c>(* bindings ('let .. = ..;;') that have been made before the erroneous       *)</c>
+<c>(* statement in the file. This leads to an inconsistent state between        *)</c>
+<c>(* variable and defined constants in HOL Light.                              *)</c>
+<k>let</k> <d s=1>use_file_raise_failure</d> = ref <k>false</k>;;
+
+<k>let</k> <d s=2>file_loader</d> = ref (<k>fun</k> (s:string) -&gt; failwith <g>"uninitialized"</g>; <k>false</k>);;
+
+<k>let</k> <d s=3>use_file</d> s =
+  <k>if</k> !<m c=0>file_loader</m> <a href="#L32">s</a> <k>then</k> ()
+  <k>else</k> <k>if</k> !<a s=1>use_file_raise_failure</a>
+  <k>then</k> failwith(<g>"Error in included file "</g>^<a href="#L32">s</a>)
+  <k>else</k> (Format.print_string(<g>"Error in included file "</g>^<a href="#L32">s</a>);
+        Format.print_newline());;
+
+<k>let</k> <d s=5>hol_expand_directory</d> s =
+  <k>if</k> <a href="#L39">s</a> = <g>"$"</g> || <a href="#L39">s</a> = <g>"$/"</g> <k>then</k> !<a s=0>hol_dir</a>
+  <k>else</k> <k>if</k> <a href="#L39">s</a> = <g>"$$"</g> <k>then</k> <g>"$"</g>
+  <k>else</k> <k>if</k> String.length <a href="#L39">s</a> &lt;= 2 <k>then</k> <a href="#L39">s</a>
+  <k>else</k> <k>if</k> String.sub <a href="#L39">s</a> 0 2 = <g>"$$"</g> <k>then</k> (String.sub <a href="#L39">s</a> 1 (String.length <a href="#L39">s</a> - 1))
+  <k>else</k> <k>if</k> String.sub <a href="#L39">s</a> 0 2 = <g>"$/"</g>
+  <k>then</k> Filename.concat (!<a s=0>hol_dir</a>) (String.sub <a href="#L39">s</a> 2 (String.length <a href="#L39">s</a> - 2))
+  <k>else</k> <a href="#L39">s</a>;;
+
+<k>let</k> <d s=6>load_path</d> = ref [<g>"."</g>; <g>"$"</g>];;
+
+<c>(* Read the HOLLIGHT_LOAD_PATH env variable *)</c>
+<k>let</k> <d s=7>p</d> = <k>try</k> Sys.getenv <g>"HOLLIGHT_LOAD_PATH"</g> <k>with</k> Not_found -&gt; <g>""</g> <k>in</k>
+<k>let</k> new_paths:string list =
+  <c>(* Separator, to split p into multiple paths *)</c>
+  <k>let</k> sep = <k>if</k> Sys.win32 <k>then</k> ';' <k>else</k> <c>(* Cygwin and Unix *)</c> ':' <k>in</k>
+
+  <c>(* Tokenize. Avoid using Str.regexp which needs to load the Str module *)</c>
+  <k>let</k> prev_idx = ref 0 <k>in</k>
+  <k>let</k> escaped = ref <k>false</k> <k>in</k>
+  <k>let</k> quote = ref None <c>(* either Some '\'' or Some '"' *)</c> <k>in</k>
+  <k>let</k> l = String.length <m c=1>p</m> <k>in</k>
+  <k>let</k> new_paths = ref [] <k>in</k>
+
+  <k>for</k> i = 0 <k>to</k> <a href="#L60">l</a> - 1 <k>do</k>
+    <c>(* Was p[i-1] a backslash ('\\')? *)</c>
+    <k>if</k> !<a href="#L58">escaped</a> <k>then</k> <a href="#L58">escaped</a> := <k>false</k> <k>else</k>
+
+    <c>(* Is it inside a quotation ("..." or '...')? *)</c>
+    <k>if</k> !<a href="#L59">quote</a> &lt;&gt; None <k>then</k>
+      <c>(* Is p[i] closing the quotation? *)</c>
+      <k>if</k> !<a href="#L59">quote</a> = Some p.[<a href="#L63">i</a>] <k>then</k> <a href="#L59">quote</a> := None
+      <k>else</k> ()
+    <k>else</k>
+
+    <c>(* Is it a separator (':' or ';')? *)</c>
+    <k>if</k> p.[<a href="#L63">i</a>] = <a href="#L54">sep</a> <k>then</k> <k>begin</k>
+      <a href="#L61">new_paths</a> := !<a href="#L61">new_paths</a> @ [String.sub <m c=1>p</m> !<a href="#L57">prev_idx</a> (<a href="#L63">i</a> - !<a href="#L57">prev_idx</a>)];
+      <a href="#L57">prev_idx</a> := <a href="#L63">i</a> + 1
+    <k>end</k> <k>else</k> <k>if</k> p.[<a href="#L63">i</a>] = '\\' <k>then</k>
+      <c>(* escaping the next character *)</c>
+      <a href="#L58">escaped</a> := <k>true</k>
+    <k>else</k> <k>if</k> (p.[<a href="#L63">i</a>] = '\'' || p.[<a href="#L63">i</a>] = '"') <k>then</k>
+      <c>(* it is opening a quotation *)</c>
+      <a href="#L59">quote</a> := Some p.[<a href="#L63">i</a>]
+    <k>else</k> ()
+  <k>done</k>;
+  <c>(* add the remaining string *)</c>
+  <a href="#L61">new_paths</a> := !<a href="#L61">new_paths</a> @ [String.sub <m c=1>p</m> !<a href="#L57">prev_idx</a> (<a href="#L60">l</a> - !<a href="#L57">prev_idx</a>)];
+  !<a href="#L61">new_paths</a> <k>in</k>
+<a s=6>load_path</a> := !<a s=6>load_path</a> @ <a href="#L52">new_paths</a>;;
+
+<k>let</k> <d s=9>loaded_files</d> = ref [];;
+
+<k>let</k> <d s=10>file_on_path</d> p s =
+  <k>if</k> not (Filename.is_relative <a href="#L93">s</a>) <k>then</k> <a href="#L93">s</a> <k>else</k>
+  <k>let</k> p' = List.map <a s=5>hol_expand_directory</a> <a href="#L93">p</a> <k>in</k>
+  <k>let</k> d = List.find (<k>fun</k> d -&gt; Sys.file_exists(Filename.concat <a href="#L96">d</a> <a href="#L93">s</a>)) <a href="#L95">p'</a> <k>in</k>
+  Filename.concat (<k>if</k> <a href="#L96">d</a> = <g>"."</g> <k>then</k> Sys.getcwd() <k>else</k> <a href="#L96">d</a>) <a href="#L93">s</a>;;
+
+<k>let</k> <d s=11>load_on_path</d> p s =
+  <k>let</k> s' = <a s=10>file_on_path</a> <a href="#L99">p</a> <a href="#L99">s</a> <k>in</k>
+  <k>let</k> fileid = (Filename.basename <a href="#L100">s'</a>,Digest.file <a href="#L100">s'</a>) <k>in</k>
+  <k>let</k> old_loaded_files = !<a s=9>loaded_files</a> <k>in</k>
+  <k>try</k>
+    <a s=3>use_file</a> <a href="#L100">s'</a>; <a s=9>loaded_files</a> := <a href="#L101">fileid</a>::(!<a s=9>loaded_files</a>)
+  <k>with</k> f -&gt;
+    <c>(* Exception in use_file implies that s' could not be loaded and
+       use_file_raise_failure was true. Rollback any updates in
+       loaded_files. *)</c>
+    (<a s=9>loaded_files</a> := <a href="#L102">old_loaded_files</a>; raise <a href="#L105">f</a>);;
+
+<k>let</k> <d s=12>loads</d> s = <a s=11>load_on_path</a> [<g>"$"</g>] <a href="#L111">s</a>;;
+
+<k>let</k> <d s=13>loadt</d> s = <a s=11>load_on_path</a> (!<a s=6>load_path</a>) <a href="#L113">s</a>;;
+
+<k>let</k> <d s=14>needs</d> s =
+  <k>let</k> s' = <a s=10>file_on_path</a> (!<a s=6>load_path</a>) <a href="#L115">s</a> <k>in</k>
+  <k>let</k> fileid = (Filename.basename <a href="#L116">s'</a>,Digest.file <a href="#L116">s'</a>) <k>in</k>
+  <k>if</k> List.mem <a href="#L117">fileid</a> (!<a s=9>loaded_files</a>)
+  <k>then</k> Format.print_string(<g>"File \""</g>^<a href="#L115">s</a>^<g>"\" already loaded\n"</g>) <k>else</k> <a s=13>loadt</a> <a href="#L115">s</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,""],[75,"hol.ml.html"],[112,"tactics.ml.html"]];window.HOLDOC_SYMBOLS=[[0,13,0],[0,28,1],[0,30,2],[0,32,3],[1,33,2],[0,39,4],[0,48,5],[0,51,6],[2,988,125],[0,91,7],[0,93,8],[0,99,9],[0,111,10],[0,113,11],[0,115,12]];window.HOLDOC_SETS=[[2,4],[7,8]];</script>
+<script src="../static/app.js"></script>
+</body>
+</html>

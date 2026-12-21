@@ -1,0 +1,1 @@
+HOLDOC.defs(733,[["value","SAIL_HL_ARM_VECTOR_FPBITS_NORM","","tools/sail/proofs/arm-vector-fpbits.ml:18"],["value","SAIL_HL_ARM_VECTOR_FPBITS_MOVE_CLAIM","","tools/sail/proofs/arm-vector-fpbits.ml:39"],["value","SAIL_HL_ARM_VECTOR_FPBITS_MOVE_CLAIMS","","tools/sail/proofs/arm-vector-fpbits.ml:57"]]);

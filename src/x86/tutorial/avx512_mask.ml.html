@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/tutorial/avx512_mask.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/tutorial/avx512_mask.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/tutorial/avx512_mask.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (9)</summary><ul class="outline"><li class="k-value"><a href="#L34" title="avx512_mask_mc">avx512_mask_mc</a></li>
+<li class="k-value"><a href="#L46" title="EXEC">EXEC</a></li>
+<li class="k-value"><a href="#L86" title="DIMINDEX_192">DIMINDEX_192</a></li>
+<li class="k-value"><a href="#L87" title="DIMINDEX_320">DIMINDEX_320</a></li>
+<li class="k-theorem"><a href="#L89" title="BIT_WORD7">BIT_WORD7</a></li>
+<li class="k-theorem"><a href="#L94" title="MASK7_BITS">MASK7_BITS</a></li>
+<li class="k-theorem"><a href="#L108" title="MERGE_192">MERGE_192</a></li>
+<li class="k-theorem"><a href="#L129" title="SPLIT_512">SPLIT_512</a></li>
+<li class="k-theorem"><a href="#L158" title="AVX512_MASK_SPEC">AVX512_MASK_SPEC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="230"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Prove a property of a program that stores through an AVX-512 write mask.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(* The following program, 'avx512_mask.S',
+
+  0:   c5 fc 46 c8             kxnorw    %k0,%k0,%k1
+  4:   c4 e3 f9 30 c9 0d       kshiftrw  $0xd,%k1,%k1
+  a:   62 f1 fe 49 7f 07       vmovdqu64 %zmm0,(%rdi) with write mask k1
+ 10:   62 f2 ed 49 64 cb       vpblendmq %zmm3,%zmm2,%zmm1 with mask k1
+
+  .. sets the low 16 bits of the 64-bit opmask register k1 to ones and the
+  other bits to zero (kxnorw of k0 with itself), shifts those 16 bits right
+  by 13 so that only the low three bits are left (k1 = 7), and then stores
+  zmm0 to the 64 bytes at rdi under the write mask k1. A masked store
+  writes quadword i (bytes 8*i .. 8*i+7) only if bit i of the mask is set.
+  So only the first three quadwords, the low 24 bytes of zmm0, are written,
+  and the other 40 bytes of memory keep their old values. Finally it
+  blends zmm2 and zmm3 into zmm1 under the same mask: a masked instruction
+  with register operands only.
+
+  Let's prove this. We also prove what the program leaves in the list of
+  events (read events s), which records the memory accesses and other
+  observable behaviour of the program, for the safety and constant-time
+  proofs; see safety.ml. *)</c>
+
+<k>let</k> <d s=1>avx512_mask_mc</d> = <a s=2>define_assert_from_elf</a> <g>"avx512_mask_mc"</g>
+  <g>"x86/tutorial/avx512_mask.o"</g>
+[
+  0xc5; 0xfc; 0x46; 0xc8;        <c>(* KXNORW (%_% k1) (%_% k0) (%_% k0) *)</c>
+  0xc4; 0xe3; 0xf9; 0x30; 0xc9; 0x0d;
+                                 <c>(* KSHIFTRW (%_% k1) (%_% k1) (word 13) *)</c>
+  0x62; 0xf1; 0xfe; 0x49; 0x7f; 0x07;
+                                 <c>(* VMOVDQU64 (Memop ..) (%_% zmm0) .. *)</c>
+  0x62; 0xf2; 0xed; 0x49; 0x64; 0xcb
+                       <c>(* VPBLENDMQ (%_% zmm1) (%_% zmm2) (%_% zmm3) .. *)</c>
+];;
+
+<k>let</k> <d s=3>EXEC</d> = <a s=4>X86_MK_EXEC_RULE</a> <a s=1>avx512_mask_mc</a>;;
+
+<c>(* The proof differs from the earlier tutorials in three ways.
+
+   1. zmm0 is a 512-bit register. X86_STEPS_TAC records what it learns
+      about the vector registers in one of two equivalent forms, called
+      views, chosen by the flag x86_zmm_view. In the default YMM view, a
+      vector operand becomes YMMn or XMMn: YMMn is the low 256 bits of
+      the 512-bit register ZMMn, and writing YMMn clears bits 256..511.
+      The facts then say nothing about bits 256..511, so this view
+      refuses 512-bit operands. In the ZMM view, every vector operand is
+      a part of ZMMn, so the facts are about whole 512-bit registers.
+      The existing AVX2 proofs use the YMM view. X86_ZMM_VIEW_TAC tac
+      runs the tactic tac in the ZMM view and then restores the previous
+      view.
+
+   2. The opmask registers k0..k7 are components like RAX or ZMM0, called
+      K0..K7 in the model. Here we only need K1.
+
+   3. A masked store records two events: the value of the mask,
+      EventX86Opmask (word 7), then the store, EventStore (rdi,64). On
+      the hardware the store writes only the bytes that the mask selects,
+      and the other bytes cannot fault. The model records a store of all
+      64 bytes, which over-approximates the access, and it records the
+      mask, so that a constant-time proof must show that the mask is
+      public. New events go in front of the old list e, so the newest
+      event comes first.
+
+   4. The blend, which only has register operands, records no event:
+      its mask stays out of the events. On the hardware the timing of a
+      masked operation that does not access memory does not depend on
+      the mask, so a constant-time proof may use a secret mask there,
+      for example to select between two values. *)</c>
+
+<c>(* After the four steps, the symbolic simulator knows the 512-bit memory
+   value at rdi. The write mask k1 = 7 has been read from K1, and the model
+   expands it to a 512-bit mask in which bit i is set if bit (i DIV 64) of
+   the opmask is set (one opmask bit per quadword). So we first show that for
+   k1 = 7 this is the set of the lowest 192 bits (3 quadwords). *)</c>
+
+<k>let</k> <d s=5>DIMINDEX_192</d> = <a s=6>DIMINDEX_CONV</a> <t>`<a s=7>dimindex</a>(:192)`</t>;;
+<k>let</k> <d s=8>DIMINDEX_320</d> = <a s=6>DIMINDEX_CONV</a> <t>`<a s=7>dimindex</a>(:320)`</t>;;
+
+<k>let</k> <d s=9>BIT_WORD7</d> = <a s=10>prove</a>
+ (<t>`forall <v>j</v>. <v>j</v> <m c=0>&lt;</m> 8 <a s=14>==&gt;</a> (<a s=15>bit</a> <v>j</v> (<a s=16>word</a> 7:64 <a s=17>word</a>) &lt;=&gt; <v>j</v> <m c=0>&lt;</m> 3)`</t>,
+  <a s=18>REWRITE_TAC</a>[<a s=19>BIT_WORD</a>; <a s=20>DIMINDEX_64</a>] <a s=21>THEN</a>
+  <a s=22>CONV_TAC</a> <a s=23>EXPAND_CASES_CONV</a> <a s=21>THEN</a> <a s=22>CONV_TAC</a> <a s=24>NUM_REDUCE_CONV</a>);;
+
+<k>let</k> <d s=25>MASK7_BITS</d> = <a s=10>prove</a>
+ (<t>`{i | i <m c=0>&lt;</m> 512 <a s=26>/\</a> <a s=15>bit</a> (i DIV 64) (<a s=16>word</a> 7:64 <a s=17>word</a>)} = {i | i <m c=0>&lt;</m> 192}`</t>,
+  <a s=18>REWRITE_TAC</a>[<a s=27>EXTENSION</a>; <a s=28>IN_ELIM_THM</a>] <a s=21>THEN</a> <a s=29>X_GEN_TAC</a> <t>`i:<a s=30>num</a>`</t> <a s=21>THEN</a>
+  <a s=31>ASM_CASES_TAC</a> <t>`i <m c=0>&lt;</m> 512`</t> <a s=32>THENL</a>
+   [<a s=33>MP_TAC</a>(<a s=34>SPEC</a> <t>`i DIV 64`</t> <a s=9>BIT_WORD7</a>) <a s=21>THEN</a> <a s=35>ANTS_TAC</a> <a s=32>THENL</a>
+     [<a s=36>ASM_ARITH_TAC</a>; <a s=37>ALL_TAC</a>] <a s=21>THEN</a>
+    <a s=38>DISCH_THEN</a> <a s=39>SUBST1_TAC</a> <a s=21>THEN</a> <a s=40>ASM_REWRITE_TAC</a>[] <a s=21>THEN</a> <a s=41>ARITH_TAC</a>;
+    <a s=40>ASM_REWRITE_TAC</a>[] <a s=21>THEN</a> <a s=42>POP_ASSUM</a> <a s=33>MP_TAC</a> <a s=21>THEN</a> <a s=41>ARITH_TAC</a>]);;
+
+<c>(* Merging masking keeps the masked bits from the new value z and the
+   others from the old value. With the mask of the low 192 bits, the
+   result is the low 192 bits of z on top of bits 192..511 of the old
+   value. *)</c>
+
+<k>let</k> <d s=43>MERGE_192</d> = <a s=10>prove</a>
+ (<t>`forall <v>z</v> <v>old</v>:512 <a s=17>word</a>.
+     <a s=44>word_or</a> (<a s=45>word_and</a> (<a s=46>word_of_bits</a> {i | i <m c=0>&lt;</m> 192}) <v>z</v>)
+             (<a s=45>word_and</a> (<a s=47>word_not</a> (<a s=46>word_of_bits</a> {i | i <m c=0>&lt;</m> 192})) <v>old</v>) =
+     <a s=48>word_join</a> (<a s=49>word_subword</a> <v>old</v> (192,320):320 <a s=17>word</a>) (<a s=50>word_zx</a> <v>z</v>:192 <a s=17>word</a>)`</t>,
+  <a s=51>REPEAT</a> <a s=52>GEN_TAC</a> <a s=21>THEN</a> <a s=18>REWRITE_TAC</a>[<a s=53>WORD_EQ_BITS_ALT</a>] <a s=21>THEN</a>
+  <a s=18>REWRITE_TAC</a>[<a s=54>BIT_WORD_OR</a>; <a s=55>BIT_WORD_AND</a>; <a s=56>BIT_WORD_NOT</a>; <a s=57>BIT_WORD_OF_BITS</a>;
+              <a s=28>IN_ELIM_THM</a>; <a s=58>BIT_WORD_JOIN</a>; <a s=59>BIT_WORD_SUBWORD</a>; <a s=60>BIT_WORD_ZX</a>;
+              <a s=61>DIMINDEX_512</a>; <a s=8>DIMINDEX_320</a>; <a s=5>DIMINDEX_192</a>] <a s=21>THEN</a>
+  <a s=29>X_GEN_TAC</a> <t>`i:<a s=30>num</a>`</t> <a s=21>THEN</a> <a s=62>DISCH_TAC</a> <a s=21>THEN</a>
+  <a s=31>ASM_CASES_TAC</a> <t>`i <m c=0>&lt;</m> 192`</t> <a s=21>THEN</a> <a s=40>ASM_REWRITE_TAC</a>[] <a s=21>THEN</a>
+  <a s=63>SUBGOAL_THEN</a> <t>`192 <m c=1>+</m> (i <m c=2>-</m> 192) = i`</t> <a s=39>SUBST1_TAC</a> <a s=32>THENL</a>
+   [<a s=36>ASM_ARITH_TAC</a>; <a s=37>ALL_TAC</a>] <a s=21>THEN</a>
+  <a s=63>SUBGOAL_THEN</a> <t>`i <m c=2>-</m> 192 <m c=0>&lt;</m> <a s=69>MIN</a> 320 320`</t> (<k>fun</k> th -&gt; <a s=18>REWRITE_TAC</a>[<a href="#L121">th</a>]) <a s=21>THEN</a>
+  <a s=18>REWRITE_TAC</a>[<a s=70>MIN</a>] <a s=21>THEN</a> <a s=36>ASM_ARITH_TAC</a>);;
+
+<c>(* Memory reads are numbers, so we also need to go from the 512-bit word
+   that was written to the numbers stored in the first 24 bytes and the
+   last 40 bytes. If the number n is the word hi:lo, then n MOD 2^192 is lo
+   and n DIV 2^192 is hi. *)</c>
+
+<k>let</k> <d s=71>SPLIT_512</d> = <a s=10>prove</a>
+ (<t>`forall (<v>n</v>:<a s=30>num</a>) (<v>hi</v>:320 <a s=17>word</a>) (<v>lo</v>:192 <a s=17>word</a>).
+      <v>n</v> <m c=0>&lt;</m> 2 <a s=72>EXP</a> 512 <a s=26>/\</a> <a s=16>word</a> <v>n</v> = (<a s=48>word_join</a> <v>hi</v> <v>lo</v>:512 <a s=17>word</a>)
+      <a s=14>==&gt;</a> <v>n</v> MOD 2 <a s=72>EXP</a> 192 = <a s=73>val</a> <v>lo</v> <a s=26>/\</a> <v>n</v> DIV 2 <a s=72>EXP</a> 192 = <a s=73>val</a> <v>hi</v>`</t>,
+  <a s=51>REPEAT</a> <a s=52>GEN_TAC</a> <a s=21>THEN</a> <a s=74>STRIP_TAC</a> <a s=21>THEN</a>
+  <a s=63>SUBGOAL_THEN</a> <t>`n = <a s=73>val</a>(<a s=48>word_join</a> (hi:320 <a s=17>word</a>) (lo:192 <a s=17>word</a>):512 <a s=17>word</a>)`</t>
+    <a s=75>ASSUME_TAC</a> <a s=32>THENL</a>
+   [<a s=76>FIRST_X_ASSUM</a>(<k>fun</k> th -&gt;
+      <k>if</k> <a s=77>is_eq</a>(<a s=78>concl</a> <a href="#L136">th</a>) <k>then</k> <a s=39>SUBST1_TAC</a> (<a s=79>SYM</a> <a href="#L136">th</a>) <k>else</k> <a s=80>NO_TAC</a>) <a s=21>THEN</a>
+    <a s=18>REWRITE_TAC</a>[<a s=81>VAL_WORD</a>; <a s=61>DIMINDEX_512</a>] <a s=21>THEN</a>
+    <a s=22>CONV_TAC</a> <a s=82>SYM_CONV</a> <a s=21>THEN</a> <a s=83>MATCH_MP_TAC</a> <a s=84>MOD_LT</a> <a s=21>THEN</a> <a s=40>ASM_REWRITE_TAC</a>[];
+    <a s=37>ALL_TAC</a>] <a s=21>THEN</a>
+  <a s=63>SUBGOAL_THEN</a> <t>`n = 2 <a s=72>EXP</a> 192 <m c=3>*</m> <a s=73>val</a>(hi:320 <a s=17>word</a>) <m c=1>+</m> <a s=73>val</a>(lo:192 <a s=17>word</a>)`</t>
+    <a s=75>ASSUME_TAC</a> <a s=32>THENL</a>
+   [<a s=76>FIRST_X_ASSUM</a>(<k>fun</k> th -&gt;
+      <k>if</k> <a s=77>is_eq</a>(<a s=78>concl</a> <a href="#L143">th</a>) &amp;&amp; <a s=87>lhs</a>(<a s=78>concl</a> <a href="#L143">th</a>) = <t>`n:<a s=30>num</a>`</t> <k>then</k> <a s=33>MP_TAC</a> <a href="#L143">th</a>
+      <k>else</k> <a s=80>NO_TAC</a>) <a s=21>THEN</a>
+    <a s=88>SIMP_TAC</a>[<a s=89>VAL_WORD_JOIN_SIMPLE</a>; <a s=5>DIMINDEX_192</a>; <a s=8>DIMINDEX_320</a>; <a s=61>DIMINDEX_512</a>;
+             <a s=90>ARITH</a>];
+    <a s=37>ALL_TAC</a>] <a s=21>THEN</a>
+  <a s=33>MP_TAC</a>(<a s=91>SPECL</a> [<t>`n:<a s=30>num</a>`</t>; <t>`2 <a s=72>EXP</a> 192`</t>; <t>`<a s=73>val</a>(hi:320 <a s=17>word</a>)`</t>; <t>`<a s=73>val</a>(lo:192 <a s=17>word</a>)`</t>]
+               <a s=92>DIVMOD_UNIQ</a>) <a s=21>THEN</a>
+  <a s=35>ANTS_TAC</a> <a s=32>THENL</a>
+   [<a s=93>CONJ_TAC</a> <a s=32>THENL</a>
+     [<a s=42>POP_ASSUM</a> <a s=33>MP_TAC</a> <a s=21>THEN</a> <a s=22>CONV_TAC</a>(<a s=94>DEPTH_CONV</a> <a s=95>NUM_EXP_CONV</a>) <a s=21>THEN</a> <a s=41>ARITH_TAC</a>;
+      <a s=33>MP_TAC</a>(<a s=96>ISPEC</a> <t>`lo:192 <a s=17>word</a>`</t> <a s=97>VAL_BOUND</a>) <a s=21>THEN</a> <a s=18>REWRITE_TAC</a>[<a s=5>DIMINDEX_192</a>]];
+    <a s=38>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=98>ACCEPT_TAC</a>(<a s=99>CONJ</a> (<a s=100>CONJUNCT2</a> <a href="#L155">th</a>) (<a s=101>CONJUNCT1</a> <a href="#L155">th</a>)))]);;
+
+
+<k>let</k> <d s=102>AVX512_MASK_SPEC</d> = <a s=10>prove</a>(
+  <t>`forall <v>pc</v> <v>a</v> (<v>z</v>:512 <a s=17>word</a>) (<v>old</v>:512 <a s=17>word</a>) (<v>e</v>:(<a s=103>uarch_event</a>)<a s=104>list</a>).
+    // The store target does not overlap the program <a s=105>..</a>
+    <a s=106>nonoverlapping</a> (<a s=16>word</a> <v>pc</v>:<a s=107>int64</a>, <a s=108>LENGTH</a> avx512_mask_mc) (<a s=16>word</a> <v>a</v>:<a s=107>int64</a>, 64)
+    <a s=14>==&gt;</a> <a s=109>ensures</a> <a s=110>x86</a>
+      // Precondition: the 64 bytes at <a s=111>rdi</a> hold the 512<m c=2>-</m><a s=15>bit</a> value <v>old</v>
+      (\<v>s</v>. <a s=112>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) avx512_mask_mc <a s=26>/\</a>
+           <a s=113>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=26>/\</a>
+           <a s=113>read</a> <a s=114>RDI</a> <v>s</v> = <a s=16>word</a> <v>a</v> <a s=26>/\</a>
+           <a s=113>read</a> <a s=115>ZMM0</a> <v>s</v> = <v>z</v> <a s=26>/\</a>
+           <a s=113>read</a> (memory <a s=116>:&gt;</a> <a s=117>bytes512</a> (<a s=16>word</a> <v>a</v>)) <v>s</v> = <v>old</v> <a s=26>/\</a>
+           <a s=113>read</a> events <v>s</v> = <v>e</v>)
+      // Postcondition
+      (\<v>s</v>. <a s=113>read</a> RIP <v>s</v> = <a s=16>word</a> (<v>pc</v> <m c=1>+</m> 22) <a s=26>/\</a>
+           // k1 = 7
+           <a s=113>read</a> <a s=118>K1</a> <v>s</v> = <a s=16>word</a> 7 <a s=26>/\</a>
+           // The low 24 bytes of <a s=119>zmm0</a> were stored
+           <a s=113>read</a> (memory <a s=116>:&gt;</a> bytes(<a s=16>word</a> <v>a</v>,24)) <v>s</v> = <a s=73>val</a> (<a s=50>word_zx</a> <v>z</v>:192 <a s=17>word</a>) <a s=26>/\</a>
+           // The remaining 40 bytes are unchanged
+           <a s=113>read</a> (memory <a s=116>:&gt;</a> bytes(<a s=16>word</a> (<v>a</v> <m c=1>+</m> 24),40)) <v>s</v> =
+             <a s=73>val</a> (<a s=49>word_subword</a> <v>old</v> (192,320):320 <a s=17>word</a>) <a s=26>/\</a>
+           // Store event, then mask event, on <a s=120>top</a> of the <v>old</v> events;
+           // the blend adds no event
+           <a s=113>read</a> events s = CONS (EventStore (<a s=16>word</a> <v>a</v>,64))
+                                (CONS (EventX86Opmask (<a s=16>word</a> 7)) <v>e</v>))
+      // Registers and memory that may change; the model may change the
+      // whole 64 bytes (it writes back the old value to the unmasked part)
+      (<a s=121>MAYCHANGE</a> [RIP] ,, <a s=121>MAYCHANGE</a> [<a s=118>K1</a>] ,, <a s=121>MAYCHANGE</a> [<a s=122>ZMM1</a>] ,,
+       <a s=121>MAYCHANGE</a> [events] ,, <a s=121>MAYCHANGE</a> [memory <a s=116>:&gt;</a> bytes(<a s=16>word</a> a,64)])`</t>,
+  <a s=18>REWRITE_TAC</a>[fst <a s=3>EXEC</a>] <a s=21>THEN</a>
+  <a s=51>REPEAT</a> <a s=74>STRIP_TAC</a> <a s=21>THEN</a>
+  <a s=123>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=21>THEN</a>
+
+  <c>(* Run the four instructions in the ZMM view. After the first two, K1
+     is word 7, and the store and the blend read K1 to build their mask. *)</c>
+  <a s=124>X86_ZMM_VIEW_TAC</a> (<a s=125>X86_STEPS_TAC</a> <a s=3>EXEC</a> (1<a s=126>--</a>4)) <a s=21>THEN</a>
+
+  <a s=127>ENSURES_FINAL_STATE_TAC</a> <a s=21>THEN</a>
+
+  <c>(* The facts about RIP, K1 and the events are already in the right
+     form. The memory fact is about the 512-bit value at rdi. Simplify its
+     mask and merge with the lemmas above. *)</c>
+  <a s=128>RULE_ASSUM_TAC</a>(<a s=129>REWRITE_RULE</a>[<a s=25>MASK7_BITS</a>; <a s=43>MERGE_192</a>]) <a s=21>THEN</a>
+
+  <c>(* Turn the 512-bit fact into a fact about the number stored in the 64
+     bytes at rdi, split that number into 24 + 40 bytes, and finish. *)</c>
+  <a s=76>FIRST_X_ASSUM</a>(<k>fun</k> th -&gt;
+    <k>if</k> <a s=130>can</a> (<a s=131>find_term</a> (<k>fun</k> t -&gt; <a href="#L205">t</a> = <t>`<a s=48>word_join</a>:320 <a s=17>word</a>-&gt;192 <a s=17>word</a>-&gt;512 <a s=17>word</a>`</t>))
+           (<a s=78>concl</a> <a href="#L204">th</a>)
+    <k>then</k> <a s=33>MP_TAC</a> (<a s=129>REWRITE_RULE</a>[<a s=132>bytes512</a>; <a s=133>asword</a>; <a s=134>READ_COMPONENT_COMPOSE</a>;
+                              <a s=135>through</a>; <a s=136>read</a>] <a href="#L204">th</a>)
+    <k>else</k> <a s=80>NO_TAC</a>) <a s=21>THEN</a>
+  <a s=62>DISCH_TAC</a> <a s=21>THEN</a>
+  <a s=33>MP_TAC</a>(<a s=137>ISPECL</a> [<t>`<a s=113>read</a> (bytes (<a s=16>word</a> a:<a s=107>int64</a>,64)) (<a s=113>read</a> memory s4)`</t>;
+                 <t>`<a s=49>word_subword</a> (old:512 <a s=17>word</a>) (192,320):320 <a s=17>word</a>`</t>;
+                 <t>`<a s=50>word_zx</a> (z:512 <a s=17>word</a>):192 <a s=17>word</a>`</t>] <a s=71>SPLIT_512</a>) <a s=21>THEN</a>
+  <a s=35>ANTS_TAC</a> <a s=32>THENL</a>
+   [<a s=93>CONJ_TAC</a> <a s=32>THENL</a>
+     [<a s=33>MP_TAC</a>(<a s=137>ISPECL</a> [<t>`<a s=16>word</a> a:<a s=107>int64</a>`</t>; <t>`64`</t>; <t>`<a s=113>read</a> memory s4`</t>]
+                    <a s=138>READ_BYTES_BOUND</a>) <a s=21>THEN</a>
+      <a s=18>REWRITE_TAC</a>[<a s=139>ARITH_RULE</a> <t>`8 <m c=3>*</m> 64 = 512`</t>];
+      <a s=140>FIRST_ASSUM</a> <a s=98>ACCEPT_TAC</a>];
+    <a s=37>ALL_TAC</a>] <a s=21>THEN</a>
+  <a s=33>MP_TAC</a>(<a s=137>ISPECL</a> [<t>`<a s=16>word</a> a:<a s=107>int64</a>`</t>; <t>`64`</t>; <t>`24`</t>; <t>`<a s=113>read</a> memory s4`</t>]
+                <a s=141>READ_BYTES_MOD</a>) <a s=21>THEN</a>
+  <a s=33>MP_TAC</a>(<a s=137>ISPECL</a> [<t>`<a s=16>word</a> a:<a s=107>int64</a>`</t>; <t>`64`</t>; <t>`24`</t>; <t>`<a s=113>read</a> memory s4`</t>]
+                <a s=142>READ_BYTES_DIV</a>) <a s=21>THEN</a>
+  <a s=18>REWRITE_TAC</a>[<a s=70>MIN</a>; <a s=90>ARITH</a>; <a s=143>GSYM</a> <a s=144>WORD_ADD</a>] <a s=21>THEN</a>
+  <a s=18>REWRITE_TAC</a>[<a s=139>ARITH_RULE</a> <t>`8 <m c=3>*</m> 24 = 192`</t>] <a s=21>THEN</a>
+  <a s=18>REWRITE_TAC</a>[<a s=134>READ_COMPONENT_COMPOSE</a>] <a s=21>THEN</a>
+  <a s=74>STRIP_TAC</a> <a s=21>THEN</a> <a s=74>STRIP_TAC</a> <a s=21>THEN</a> <a s=74>STRIP_TAC</a> <a s=21>THEN</a>
+  <a s=40>ASM_REWRITE_TAC</a>[] <a s=21>THEN</a>
+  <a s=93>CONJ_TAC</a> <a s=21>THEN</a> <a s=145>ASM_MESON_TAC</a>[]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1193,""],[1066,"../proofs/decode.ml.html"],[1192,"../proofs/x86.ml.html"],[65,"../../../hol-light/cart.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[85,"../../../hol-light/int.ml.html"],[105,"../../../hol-light/realax.ml.html"],[57,"../../../hol-light/arith.ml.html"],[60,"../../../hol-light/bool.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[109,"../../../hol-light/simp.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[108,"../../../hol-light/sets.ml.html"],[97,"../../../hol-light/nums.ml.html"],[66,"../../../hol-light/class.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[70,"../../../hol-light/equal.ml.html"],[567,"../../common/safety.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[87,"../../../hol-light/iterate.ml.html"],[559,"../../common/overlap.ml.html"],[89,"../../../hol-light/lists.ml.html"],[564,"../../common/relational.ml.html"],[1083,"../proofs/instruction.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[536,"../../common/components.ml.html"],[88,"../../../hol-light/lib.ml.html"],[58,"../../../hol-light/basics.ml.html"],[93,"../../../hol-light/meson.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,34,0],[2,4028,195],[1,46,1],[3,3137,451],[1,86,2],[4,388,66],[4,15,106],[1,87,3],[1,89,4],[5,907,115],[6,78,565],[7,1767,256],[8,278,274],[9,159,69],[10,430,952],[10,535,956],[10,397,1034],[11,666,55],[10,538,92],[10,56,10],[5,134,8],[5,350,46],[12,1511,45],[12,1478,40],[1,94,5],[9,98,68],[13,45,1],[13,63,4],[5,472,62],[14,62,38],[15,165,18],[5,134,9],[5,446,58],[9,249,31],[5,762,100],[6,2192,494],[5,177,14],[5,639,79],[5,404,53],[11,675,59],[6,2190,493],[5,259,34],[1,108,6],[10,2074,979],[10,1957,978],[10,460,954],[10,1908,977],[10,3836,1009],[10,3900,1010],[10,3551,1004],[5,183,16],[5,518,65],[10,434,71],[10,2076,319],[10,1959,303],[10,1910,295],[10,466,78],[10,3861,541],[10,3932,549],[10,3602,507],[10,59,13],[5,432,57],[5,705,92],[6,105,570],[8,49,270],[6,122,571],[7,1764,255],[8,842,281],[8,295,278],[8,294,50],[1,129,7],[8,219,272],[10,526,955],[5,688,89],[5,249,32],[5,698,91],[16,652,71],[16,492,52],[17,66,7],[5,174,13],[10,588,100],[17,333,39],[5,582,73],[8,1175,180],[6,130,572],[8,146,271],[17,24,1],[11,732,73],[10,3871,542],[12,196,17],[9,263,32],[8,1141,173],[5,538,67],[17,215,32],[12,219,24],[9,286,35],[10,685,122],[5,337,45],[9,103,12],[9,136,14],[9,124,13],[1,158,8],[18,149,22],[19,976,92],[20,19,341],[21,680,78],[10,422,1039],[22,43,153],[23,1248,209],[3,4456,1089],[24,34,303],[25,21,27],[26,76,51],[3,135,674],[3,209,719],[26,121,54],[27,1843,345],[3,332,816],[24,177,428],[27,2524,346],[23,631,204],[3,210,720],[23,1291,133],[3,5362,484],[3,6142,607],[28,188,33],[23,2327,165],[5,276,39],[11,644,46],[28,93,19],[29,259,27],[27,1842,195],[27,338,42],[26,129,28],[27,325,39],[26,81,19],[9,294,36],[27,1614,171],[6,2159,492],[5,273,38],[27,1706,181],[27,1716,182],[17,373,43],[10,2213,342],[30,979,70]];window.HOLDOC_SETS=[[11,12,13],[64,65],[66,67,68],[85,86]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

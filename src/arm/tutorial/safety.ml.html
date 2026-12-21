@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/safety.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/safety.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/safety.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (7)</summary><ul class="outline"><li class="k-term"><a href="#L105" title="bignum_mux_4_safety_spec">bignum_mux_4_safety_spec</a></li>
+<li class="k-theorem"><a href="#L176" title="bignum_mux_4_safe">bignum_mux_4_safe</a></li>
+<li class="k-theorem"><a href="#L235" title="bignum_mux_4_subroutine_safe">bignum_mux_4_subroutine_safe</a></li>
+<li class="k-value"><a href="#L297" title="bignum_mod_n25519_mc">bignum_mod_n25519_mc</a></li>
+<li class="k-value"><a href="#L300" title="BIGNUM_MOD_N25519_EXEC">BIGNUM_MOD_N25519_EXEC</a></li>
+<li class="k-theorem"><a href="#L302" title="bignum_mod_n25519_safe">bignum_mod_n25519_safe</a></li>
+<li class="k-theorem"><a href="#L608" title="bignum_mux_4_memory_safe">bignum_mux_4_memory_safe</a></li></ul></details>
+<details open><summary>Loads (3)</summary><ul><li><a href="../proofs/base.ml.html">arm/proofs/base.ml</a></li><li><a href="../proofs/consttime.ml.html">arm/proofs/consttime.ml</a></li><li><a href="../proofs/bignum_mux_4.ml.html">arm/proofs/bignum_mux_4.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="637"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+          Prove the constant-time and memory-safety property.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../proofs/consttime.ml.html"><g>"arm/proofs/consttime.ml"</g></a>;;
+
+<c>(* In s2n-bignum, each assembly function must be proven to be functionally
+  correct, and its correctness specification is represented in the
+  `&lt;function name&gt;_SUBROUTINE_CORRECT` theorem.
+  In Arm, for any assembly function f, there must be a theorem of name
+  '&lt;f&gt;_SUBROUTINE_CORRECT'. In x86, there must be four variants for each function
+  by a cartesian product of (has IBT?, is Windows ABI?), with the names of
+  `&lt;f&gt;{_NOIBT?}{_WINDOWS?}_SUBROUTINE_CORRECT`.
+
+  Additionally, assembly functions in s2n-bignum may be proven to be
+  'safe', and the safety properties are named as `*_SUBROUTINE_SAFE`.
+  The safety theorem describes the following two properties:
+
+  1. Constant-time property
+    Some inputs of an assembly function may contain private (sensitive)
+  information. We want execution time of an assembly function to be
+  independent from the contents of private inputs.
+
+  2. Memory safety
+    Memory safety ensures that all memory accesses during execution happen
+  within the permitted memory area. The existing functional correctness specs
+  has the `MAYCHANGE` predicate describing which memory areas may have been
+  updated, but it still cannot catch the following two corner cases:
+    (1) An unpermitted area was read.
+    (2) An unpermitted area was silently used as a scratchpad, and then
+        recovered to the original value.
+
+  To formally describe &amp; prove these properties, s2n-bignum's formal semantics
+  of assembly instructions have a small extension that does not appear in the
+  actual architecture: the abstract microarchitectural events.
+  For example, a 'ldr' instruction in Arm adds the 'EventLoad(addr,access_size)'
+  event to the 'events' field of the program state which is a list of
+  microarchitectural events.
+  Similarly, a 'str' instruction in Arm will add 'EventStore(addr,access_size)'
+  to the event trace. Note that 'EventStore' does not take the stored value as a
+  parameter because the stored value won't affect the execution time of 'str'
+  (unless Data Memory-dependent Prefetcher is enabled, but it is disabled by
+  default when running crypto libs).
+  The full definitions of event can be found from the `uarch_event` inductive
+  data type in common/safety.ml .
+
+  The spec of a safety property then uses the 'ensures' predicate to inspect
+  whether the output events satisfy the two properties. It inspects whether
+  (1) The generated events are only depending on the public information, and
+  (2) All memory accesses happen within the permitted area,
+*)</c>
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Proving the safety property of a straight-line code.                      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* As a start, a simple function that does not have a branch will be chosen and
+  verified. The tactics used in this example can be also applied to a function
+  that has a loop with constant number of iterations.
+
+  The bignum_mux_4 function in {arm,x86}/p256/bignum_mux_4.S is a simple
+  function that receives two input buffers of 32 bytes x[32] and y[32] as well
+  as a boolean flag p. If p is zero, x is copied to the output buffer z[32].
+  Otherwise, y is copied to z.
+
+  This function must have constant-time execution in the sense that the
+  execution time must not depend on the flag p. Also, the function must be
+  memory-safe by
+  (1) only writing to z[0..31] and
+  (2) reading from x[0..31], y[0..32] and possibly z[0..32].
+
+  Let's write the safety spec of this function. As it was done for the
+  original functional correctness proofs, the core part of the function without
+  callee-save register spills and ret instruction will be veriifed, then
+  the full subroutine safety.
+  The original correctness theorem BIGNUM_MUX_4_CORRECT was as follows:
+
+  `forall p z x y m n pc.
+     nonoverlapping (word pc,0x48) (z,8 * 4) /\
+     (x = z \/ nonoverlapping (x,8 * 4) (z,8 * 4)) /\
+     (y = z \/ nonoverlapping (y,8 * 4) (z,8 * 4))
+     ==&gt; ensures arm
+           (\s. aligned_bytes_loaded s (word pc) bignum_mux_4_mc /\
+                read PC s = word pc /\
+                C_ARGUMENTS [p; z; x; y] s /\
+                bignum_from_memory (x,4) s = m /\
+                bignum_from_memory (y,4) s = n)
+           (\s. read PC s = word (pc + 0x44) /\
+                bignum_from_memory (z,4) s =
+                  if ~(p = word 0) then m else n)
+          (MAYCHANGE [PC; X0; X4] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+           MAYCHANGE [memory :&gt; bignum(z,4)])`
+
+  The safety spec of bignum_mux_4 can be written as follows:
+*)</c>
+
+<a s=0>needs</a> <a href="../proofs/bignum_mux_4.ml.html"><g>"arm/proofs/bignum_mux_4.ml"</g></a>;;
+
+<k>let</k> <d s=1>bignum_mux_4_safety_spec</d> =
+  <t>`exists <v>f_events</v>.
+      forall <v>e</v> <v>p</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v>.
+        <a s=2>nonoverlapping</a> (<a s=3>word</a> <v>pc</v>,72) (<v>z</v>,8 <m c=0>*</m> 4) <a s=6>/\</a>
+        (<v>x</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>x</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4)) <a s=6>/\</a>
+        (<v>y</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>y</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4))
+        <a s=8>==&gt;</a> <a s=9>ensures</a> <a s=10>arm</a>
+            (\<v>s</v>.
+                <a s=11>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) bignum_mux_4_mc <a s=6>/\</a>
+                <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=6>/\</a>
+                <a s=13>C_ARGUMENTS</a> [<v>p</v>; <v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=6>/\</a>
+                <a s=12>read</a> events <v>s</v> = <v>e</v>)
+            (\<v>s</v>.
+                <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=1>+</m> 68) <a s=6>/\</a>
+                (exists <v>e2</v>.
+                      <a s=12>read</a> events <v>s</v> = <a s=16>APPEND</a> <v>e2</v> <v>e</v> <a s=6>/\</a>
+                      <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> <a s=6>/\</a>
+                      <a s=17>memaccess_inbounds</a> <v>e2</v> [<v>x</v>,32; <v>y</v>,32; <v>z</v>,32] [<v>z</v>,32]))
+            (<a s=18>MAYCHANGE</a> [PC; <a s=19>X0</a>; <a s=20>X4</a>] ,,
+             <a s=18>MAYCHANGE</a> <a s=21>SOME_FLAGS</a> ,,
+             <a s=18>MAYCHANGE</a> [events] ,,
+             <a s=18>MAYCHANGE</a> [memory <a s=22>:&gt;</a> <a s=23>bignum</a> (<v>z</v>,4)])`</t>;;
+
+<c>(* There are a few interesting points in bignum_mux_4_safety_spec.
+
+  1. The outermost existential quantifier, f_events, enforces that the
+     new microarchitectural events only depend on public information.
+
+    The spec says that there exists some function 'f_events' which returns
+  a new list of microarchitectural events (e2) after running this program.
+  The arguments to f_events are the buffer addresses (x, y, z) and the program
+  counter (pc), which are all public information. Note that 'p' must not
+  be listed as an argument because it is a private data.
+    The benefit of existentially quantifying f_events is that it avoids writing
+  the full list of events in the spec which will become too lengthy &amp;
+  unreadable. The existential quantification must be located outside the forall
+  quantification, not inside, to make f_events independent from possibly
+  private parameters like 'p' in forall.
+    This style of constant-time property description is written in detail in
+  CAV'25, "Relational Hoare Logic for Realistically Modelled Machine Code".
+  A slight difference from the paper is that the paper used 'ensures_n' whereas
+  the s2n-bignum mainstream uses 'ensures', to reuse existing tactics and lemmas
+  at the expense of losing the equivalence property between 'ensures_n' and
+  'ensures2'.
+
+  2. The postcondition checks memory safety using the 'memaccess_inbounds'
+     predicate.
+
+    'memaccess_inbounds e2 [x,32; y,32; z,32] [z,32]' checks that the new event
+  list e2 does not
+    (1) have memory read events that don't fit in [x,32; y,32; z,32], and
+    (2) have memory write events that don't fit in [z,32].
+
+  3. The MAYCHANGE part is copied from the functional correctness.
+
+    However, it is often beneficial to simply use '\s s'. true' because the
+  MAYCHANGE part is already proven in the original functional correctness
+  statement (BIGNUM_MUX_4_CORRECT). Using simple '\s s'. true' makes the tactics
+  used while proving the safety spec faster.
+    In this example, this was necessary because we are going to do compositional
+  reasoning over the safety proof. Compositional reasoning is about reusing
+  already proven facts about a smaller code snippet to prove a larger code.
+  In this case, the MAYCHANGE part has to be concretely defined, like
+  bignum_mux_4_safety_spec.
+*)</c>
+
+<c>(*
+  For the simple straight-line code, PROVE_SAFETY_SPEC_TAC can be used. It does
+  symbolic simulation from the beginning until the PC counter at postcondition
+  is hit, accumulates the events, and checks whether the postcondition holds.
+*)</c>
+<k>let</k> <d s=24>bignum_mux_4_safe</d> = <a s=25>time</a> <a s=26>prove</a>
+ (<t>`exists <v>f_events</v>.
+      forall <v>e</v> <v>p</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v>.
+        <a s=2>nonoverlapping</a> (<a s=3>word</a> <v>pc</v>,72) (<v>z</v>,8 <m c=0>*</m> 4) <a s=6>/\</a>
+        (<v>x</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>x</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4)) <a s=6>/\</a>
+        (<v>y</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>y</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4))
+        <a s=8>==&gt;</a> <a s=9>ensures</a> <a s=10>arm</a>
+            (\<v>s</v>.
+                <a s=11>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) bignum_mux_4_mc <a s=6>/\</a>
+                <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=6>/\</a>
+                <a s=13>C_ARGUMENTS</a> [<v>p</v>; <v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=6>/\</a>
+                <a s=12>read</a> events <v>s</v> = <v>e</v>)
+            (\<v>s</v>.
+                <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=1>+</m> 68) <a s=6>/\</a>
+                (exists <v>e2</v>.
+                      <a s=12>read</a> events <v>s</v> = <a s=16>APPEND</a> <v>e2</v> <v>e</v> <a s=6>/\</a>
+                      <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> <a s=6>/\</a>
+                      <a s=17>memaccess_inbounds</a> <v>e2</v> [<v>x</v>,32; <v>y</v>,32; <v>z</v>,32] [<v>z</v>,32]))
+            (<a s=18>MAYCHANGE</a> [PC; <a s=19>X0</a>; <a s=20>X4</a>] ,,
+             <a s=18>MAYCHANGE</a> <a s=21>SOME_FLAGS</a> ,,
+             <a s=18>MAYCHANGE</a> [events] ,,
+             <a s=18>MAYCHANGE</a> [memory <a s=22>:&gt;</a> <a s=23>bignum</a> (<v>z</v>,4)])`</t>,
+  <c>(* Assert that the goal is same as bignum_mux_4_safety_spec *)</c>
+  <a s=27>ASSERT_CONCL_TAC</a> <a s=1>bignum_mux_4_safety_spec</a> <a s=28>THEN</a>
+  <c>(* Go! *)</c>
+  <a s=29>PROVE_SAFETY_SPEC_TAC</a> <a s=30>BIGNUM_MUX_4_EXEC</a>);;
+
+<c>(*
+  Actually, the above spec is automatically generated from a helper function,
+  mk_safety_spec. This is possible because tools/collect-signatures.py parses
+  comments of as well as the C function declarations in s2n-bignum.h and
+  automatically generates an OCaml list that contains a list of input/output
+  buffers. It conservatively marks all function parameters other than buffer
+  addresses and buffer sizes as private information.
+
+  needs "arm/proofs/subroutine_signatures.ml";;
+
+  let bignum_mux_4_safety_spec,public_vars = mk_safety_spec
+      ~keep_maychanges:true
+      (assoc "bignum_mux_4" subroutine_signatures)
+      BIGNUM_MUX_4_CORRECT
+      BIGNUM_MUX_4_EXEC;;
+
+  public_vars can be passed to PROVE_SAFETY_SPEC_TAC as an optional argument for
+  faster symbolic simulation. It will help the tactic ignore values of registers
+  that are not described in public_vars.
+*)</c>
+
+<c>(* The next step is to prove the subroutine version of the safety spec using
+  bignum_mux_4_safe.
+  Again, mk_safety_spec can be used to autogenerate the below spec.
+
+  let bignum_mux_4_subroutine_safety_spec,public_vars = mk_safety_spec
+    ~keep_maychanges:true
+    (assoc "bignum_mux_4" subroutine_signatures)
+    BIGNUM_MUX_4_SUBROUTINE_CORRECT
+    BIGNUM_MUX_4_EXEC;;
+*)</c>
+
+<k>let</k> <d s=31>bignum_mux_4_subroutine_safe</d> = <a s=25>time</a> <a s=26>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>p</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v> <v>returnaddress</v>.
+           <a s=2>nonoverlapping</a> (<a s=3>word</a> <v>pc</v>,72) (<v>z</v>,8 <m c=0>*</m> 4) <a s=6>/\</a>
+           (<v>x</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>x</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4)) <a s=6>/\</a>
+           (<v>y</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>y</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4))
+           <a s=8>==&gt;</a> <a s=9>ensures</a> <a s=10>arm</a>
+               (\<v>s</v>.
+                    <a s=11>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) bignum_mux_4_mc <a s=6>/\</a>
+                    <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=6>/\</a>
+                    <a s=12>read</a> <a s=32>X30</a> <v>s</v> = <v>returnaddress</v> <a s=6>/\</a>
+                    <a s=13>C_ARGUMENTS</a> [<v>p</v>; <v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=6>/\</a>
+                    <a s=12>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=12>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=6>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=12>read</a> events <v>s</v> = <a s=16>APPEND</a> <v>e2</v> <v>e</v> <a s=6>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> <v>returnaddress</v> <a s=6>/\</a>
+                         <a s=17>memaccess_inbounds</a> <v>e2</v> [<v>x</v>,32; <v>y</v>,32; <v>z</v>,32] [<v>z</v>,32]))
+               (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+                <a s=18>MAYCHANGE</a> [memory <a s=22>:&gt;</a> <a s=23>bignum</a> (<v>z</v>,4)])`</t>,
+  <c>(* Use ARM_ADD_RETURN_NOSTACK_TAC which already worked for proving subroutine
+     spec in the functional correctness world. *)</c>
+  <a s=33>ARM_ADD_RETURN_NOSTACK_TAC</a> <a s=30>BIGNUM_MUX_4_EXEC</a> <a s=24>bignum_mux_4_safe</a> <a s=28>THEN</a>
+
+  <c>(* Leaves the following subgoal, which is derived from the 'exists e2. ...'
+     clause in the postcondition:
+      `exists e2.
+        CONS (EventJump (word (pc + 68),returnaddress,true))
+          (APPEND (f_events_callee1 x y z pc) (APPEND [] e)) =
+          APPEND e2 e /\
+        e2 = f_events x y z pc returnaddress /\
+        memaccess_inbounds e2 [x,32; y,32; z,32] [z,32]`
+
+    To prove this kind of goal, DISCHARGE_SAFETY_PROPERTY_TAC will almost always
+    work.
+  *)</c>
+  <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Proving safety of a program with conditional branches or unbounded loops. *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* If the program of interest has a conditional branch or unbounded loop,
+  the end-to-end symbolic simulation tactic (PROVE_SAFETY_SPEC_TAC) won't work.
+  Instead, you can use CONCRETIZE_F_EVENTS_TAC which receives a scaffolding of
+  the structure of f_events that will mimic the control flow structure of the
+  program. After that, the ensures with scaffolding can be broken down
+  into smaller ensure triples using tactics for Hoare logic rules
+  (ENSURES_EVENTS_SEQUENCE_TAC and ENSURES_EVENTS_WHILE_UP2_TAC).
+
+  The scaffolding of f_events typically follows the flow of the functional
+  correctness proof. For example, if the functional correctness proof
+  special-cases n = 0 and do symbolic simulation in this case, then the
+  scaffolding will also have 'if n = 0 then ... else ...'.
+
+  For its example, bignum_mod_n25519 will be illustrated. It takes a big integer
+  x of k words (8*k bytes), and stores (n % n_25519) (where n_25519 is a large
+  constant) to buffer z of 4 words. Proving its functional correctness needs
+  expertise in the algorithmic details, but proving its safety does not need
+  that much.
+*)</c>
+<k>let</k> <d s=35>bignum_mod_n25519_mc</d> =
+  <a s=36>define_from_elf</a> <g>"bignum_mod_n25519_mc"</g> <g>"arm/curve25519/bignum_mod_n25519.o"</g>;;
+
+<k>let</k> <d s=37>BIGNUM_MOD_N25519_EXEC</d> = <a s=38>ARM_MK_EXEC_RULE</a> <a s=35>bignum_mod_n25519_mc</a>;;
+
+<k>let</k> <d s=39>bignum_mod_n25519_safe</d> = <a s=25>time</a> <a s=26>prove</a>
+ (<t>`exists <v>f_events</v>.
+        forall <v>e</v> <v>z</v> <v>k</v> <v>x</v> <v>pc</v>.
+            <a s=2>nonoverlapping</a> (<a s=3>word</a> <v>pc</v>,304) (<v>z</v>,32)
+            <a s=8>==&gt;</a> <a s=9>ensures</a> <a s=10>arm</a>
+                (\<v>s</v>.
+                     <a s=11>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) bignum_mod_n25519_mc <a s=6>/\</a>
+                     <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=6>/\</a>
+                     <a s=13>C_ARGUMENTS</a> [<v>z</v>; <v>k</v>; <v>x</v>] <v>s</v> <a s=6>/\</a>
+                     <a s=12>read</a> events <v>s</v> = <v>e</v>)
+                (\<v>s</v>.
+                     <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=1>+</m> 248) <a s=6>/\</a>
+                     (exists <v>e2</v>.
+                          <a s=12>read</a> events <v>s</v> = <a s=16>APPEND</a> <v>e2</v> <v>e</v> <a s=6>/\</a>
+                          <v>e2</v> = <v>f_events</v> <v>x</v> <v>z</v> <v>k</v> <v>pc</v> <a s=6>/\</a>
+                          <a s=17>memaccess_inbounds</a> <v>e2</v> [<v>x</v>,<a s=40>val</a> <v>k</v> <m c=0>*</m> 8; <v>z</v>,32] [<v>z</v>,32]))
+                (\<v>s</v> <v>s'</v>. true)`</t>,
+
+  <c>(* Give a scaffolding to f_events. Each f_ev* variable corresponds to
+     a sequence of microarchitectural events that can be simply proven with
+     end-to-end symbolic simluation tactic. *)</c>
+  <a s=41>CONCRETIZE_F_EVENTS_TAC</a>
+    <t>`\(<v>x</v>:<a s=42>int64</a>) (<v>z</v>:<a s=42>int64</a>) (<v>k</v>:<a s=42>int64</a>) (<v>pc</v>:<a s=43>num</a>).
+      // bignum_mod_n25519 has shortcuts when n <m c=2>&lt;</m> 4, and a special case when
+      // n = 4. Typically corresponds to ASM_CASES_TAC or tactics like that.
+      if <a s=40>val</a> <v>k</v> = 0 then
+        f_ev_k0 <v>x</v> <v>z</v> <v>k</v> <v>pc</v>
+      else if <a s=40>val</a> <v>k</v> = 1 then
+        f_ev_k1 <v>x</v> <v>z</v> <v>k</v> <v>pc</v>
+      else if <a s=40>val</a> <v>k</v> = 2 then
+        f_ev_k2 <v>x</v> <v>z</v> <v>k</v> <v>pc</v>
+      else if <a s=40>val</a> <v>k</v> = 3 then
+        f_ev_k3 <v>x</v> <v>z</v> <v>k</v> <v>pc</v>
+      else
+        // This <a s=16>APPEND</a> concatenates two event lists, each of which is created
+        // after ENSURES_EVENTS_SEQUENCE_TAC .
+        <a s=16>APPEND</a>
+          (if <a s=40>val</a> <v>k</v> = 4 then
+            f_ev_4 <v>x</v> <v>z</v> <v>k</v> <v>pc</v>
+           else
+            // This '<a s=16>APPEND</a> post (<a s=16>APPEND</a> (<a s=47>ENUMERATEL</a> <m c=2>&lt;</m>loopcount<m c=3>&gt;</m> body) pre)'
+            // represents the list of events for three sub <a s=9>ensures</a>,
+            // created after ENSURES_EVENTS_WHILE_UP2_TAC .
+            <a s=16>APPEND</a>
+              (f_ev_loop_post <v>x</v> <v>z</v> <v>k</v> <v>pc</v>)
+              (<a s=16>APPEND</a>
+                (<a s=47>ENUMERATEL</a> (<a s=40>val</a> <v>k</v> <m c=4>-</m> 4) (\<v>i</v>. f_ev_loop <v>x</v> <v>z</v> <v>k</v> <v>pc</v> <v>i</v>))
+                (f_ev_loop_pre <v>x</v> <v>z</v> <v>k</v> <v>pc</v>)))
+          (f_ev_1 <v>x</v> <v>z</v> <v>k</v> <v>pc</v>)
+      :(<a s=54>uarch_event</a>) <a s=55>list</a>`</t> <a s=28>THEN</a>
+
+  <c>(* Instantiate existential variables 'f_ev*' as metavariables. *)</c>
+  <c>(* META_EXISTS_TAC is a handy tactic for instantiating existentially
+     quantified variable 'x' in the goal 'exists x. ..' where x is some var.
+     Compared to `EXISTS_TAC` which has to immediately mention
+     what `x` is, `META_EXISTS_TAC` defers the concrete value of `x` until
+     special tactics 'UNIFY_REFL_TAC' and 'UNIFY_ACCEPT_TAC' eventually
+     tell that 'x was supposed to be instantiated like this!'.
+     This is extensively used in safety proofs to defer the instantiation of
+     list of microarchitectural events, like 'f_events', because otherwise the
+     HOL Light user has to give a lengthy expression for that which can be
+     prone to errors.
+  *)</c>
+  <a s=56>REPEAT</a> <a s=57>META_EXISTS_TAC</a> <a s=28>THEN</a> <a s=58>STRIP_TAC</a> <a s=28>THEN</a>
+
+  <a s=59>REWRITE_TAC</a>[<a s=60>C_ARGUMENTS</a>; <a s=61>C_RETURN</a>; <a s=62>SOME_FLAGS</a>] <a s=28>THEN</a>
+  <a s=56>REPEAT</a> <a s=58>STRIP_TAC</a> <a s=28>THEN</a>
+
+  <a s=63>ABBREV_TAC</a> <t>`k' = <a s=40>val</a> (k:<a s=42>int64</a>)`</t> <a s=28>THEN</a>
+  <a s=64>SUBGOAL_THEN</a> <t>`k' <m c=2>&lt;</m> 2 <a s=65>EXP</a> 64`</t> <a s=66>ASSUME_TAC</a> <a s=67>THENL</a> [
+    <a s=68>EXPAND_TAC</a> <g>"k'"</g> <a s=28>THEN</a> <a s=69>MATCH_ACCEPT_TAC</a> <a s=70>VAL_BOUND_64</a>; <a s=71>ALL_TAC</a>
+  ] <a s=28>THEN</a>
+  <c>(* The four shortcuts. The lengthy expression 'e2 = ...' in postcondition
+     is simplified. *)</c>
+  <a s=72>ASM_CASES_TAC</a> <t>`k' <m c=2>&lt;</m> 4`</t> <a s=67>THENL</a> [
+    <a s=73>FIRST_ASSUM</a>(<a s=74>MP_TAC</a> <a s=75>o</a> <a s=76>MATCH_MP</a> (<a s=77>ARITH_RULE</a>
+      <t>`k <m c=2>&lt;</m> 4 <a s=8>==&gt;</a> k = 0 <a s=7>\/</a> k = 1 <a s=7>\/</a> k = 2 <a s=7>\/</a> k = 3`</t>)) <a s=28>THEN</a>
+    <a s=58>STRIP_TAC</a> <a s=67>THENL</a> [
+      <a s=78>ASM_REWRITE_TAC</a>[<a s=79>ARITH</a>] <a s=28>THEN</a>
+      <a s=80>ARM_SIM_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>9) <a s=28>THEN</a>
+      <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>;
+
+      <c>(* k = 1 *)</c>
+      <a s=78>ASM_REWRITE_TAC</a>[<a s=79>ARITH</a>] <a s=28>THEN</a>
+      <a s=82>SUBST1_TAC</a> (<a s=83>ISPEC</a> <t>`k:<a s=42>int64</a>`</t> (<a s=84>GSYM</a> <a s=85>WORD_VAL</a>)) <a s=28>THEN</a>
+      <a s=80>ARM_SIM_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>12) <a s=28>THEN</a>
+      <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>;
+
+      <c>(* k = 2 *)</c>
+      <a s=78>ASM_REWRITE_TAC</a>[<a s=79>ARITH</a>] <a s=28>THEN</a>
+      <a s=82>SUBST1_TAC</a> (<a s=83>ISPEC</a> <t>`k:<a s=42>int64</a>`</t> (<a s=84>GSYM</a> <a s=85>WORD_VAL</a>)) <a s=28>THEN</a>
+      <a s=80>ARM_SIM_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>15) <a s=28>THEN</a>
+      <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>;
+
+      <c>(* k = 3 *)</c>
+      <a s=78>ASM_REWRITE_TAC</a>[<a s=79>ARITH</a>] <a s=28>THEN</a>
+      <a s=82>SUBST1_TAC</a> (<a s=83>ISPEC</a> <t>`k:<a s=42>int64</a>`</t> (<a s=84>GSYM</a> <a s=85>WORD_VAL</a>)) <a s=28>THEN</a>
+      <a s=80>ARM_SIM_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>17) <a s=28>THEN</a>
+      <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>;
+    ];
+
+    <a s=71>ALL_TAC</a>
+  ] <a s=28>THEN</a>
+
+  <a s=73>FIRST_ASSUM</a>(<a s=86>STRIP_ASSUME_TAC</a> <a s=75>o</a> <a s=76>MATCH_MP</a> (<a s=77>ARITH_RULE</a>
+    <t>`<a s=87>~</a>(k <m c=2>&lt;</m> 4) <a s=8>==&gt;</a> <a s=87>~</a>(k = 0) <a s=6>/\</a> <a s=87>~</a>(k = 1) <a s=6>/\</a> <a s=87>~</a>(k = 2) <a s=6>/\</a> <a s=87>~</a>(k = 3)`</t>)) <a s=28>THEN</a>
+  <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+
+  <c>(* Recognizes the outermost APPEND in the postcondition of the goal
+     ensures and splits that &amp; distribute each of them to two subgoals.
+     The definition of ENSURES_EVENTS_SEQUENCE_TAC (common/consttime.ml)
+     has detailed explanation.
+  *)</c>
+  <a s=88>ENSURES_EVENTS_SEQUENCE_TAC</a> <t>`pc <m c=1>+</m> 0x88`</t>
+   <t>`\<v>s</v>. <a s=12>read</a> <a s=19>X0</a> <v>s</v> = z <a s=6>/\</a>
+        <a s=12>read</a> <a s=89>X2</a> <v>s</v> = x <a s=6>/\</a>
+        <a s=12>read</a> <a s=90>X1</a> <v>s</v> = <a s=3>word</a>(k' <m c=4>-</m> 4)`</t> <a s=28>THEN</a> <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+    <a s=80>ARM_SIM_TAC</a> ~canonicalize_pc_diff:<k>false</k>
+      <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>34) <a s=28>THEN</a>
+    <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+      <a s=92>IMP_REWRITE_TAC</a>[<a s=84>GSYM</a> <a s=93>WORD_SUB2</a>] <a s=28>THEN</a>
+      <a s=68>EXPAND_TAC</a> <g>"k'"</g> <a s=28>THEN</a> <a s=78>ASM_REWRITE_TAC</a>[<a s=85>WORD_VAL</a>] <a s=28>THEN</a> <a s=94>ASM_ARITH_TAC</a>;
+      <a s=71>ALL_TAC</a>
+    ] <a s=28>THEN</a>
+
+    <c>(* to help memory inbounds reasoning (got from fn correctness proof *)</c>
+    <a s=64>SUBGOAL_THEN</a>
+      <t>`<a s=95>word_add</a> (<a s=96>word_shl</a> (<a s=97>word_sub</a> k (<a s=3>word</a> 4)) 3) x:<a s=42>int64</a> =
+       <a s=95>word_add</a> x (<a s=3>word</a> (8 <m c=0>*</m> (k' <m c=4>-</m> 4)))`</t> <a s=74>MP_TAC</a> <a s=67>THENL</a> [
+      <a s=82>SUBST1_TAC</a> (<a s=83>ISPEC</a> <t>`k:<a s=42>int64</a>`</t> (<a s=84>GSYM</a> <a s=85>WORD_VAL</a>)) <a s=28>THEN</a>
+      <a s=92>IMP_REWRITE_TAC</a>[<a s=93>WORD_SUB2</a>] <a s=28>THEN</a> <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+        <a s=98>CONV_TAC</a> <a s=99>WORD_RULE</a>; <a s=100>SIMPLE_ARITH_TAC</a>];
+      <a s=71>ALL_TAC</a>
+    ] <a s=28>THEN</a>
+    <a s=101>DISCH_THEN</a> <a s=102>SUBST_ALL_TAC</a> <a s=28>THEN</a>
+    <c>(* rewrite k with word k', because the LHS of 'APPEND e2 e' in the
+       conclusion is using k' whereas the RHS of 'e2 = ...' in the conclusion
+       is using k. *)</c>
+    <a s=82>SUBST1_TAC</a> (<a s=83>ISPEC</a> <t>`k:<a s=42>int64</a>`</t> (<a s=84>GSYM</a> <a s=85>WORD_VAL</a>)) <a s=28>THEN</a>
+    <a s=59>REWRITE_TAC</a>[<a s=103>ASSUME</a> <t>`<a s=40>val</a> (k:<a s=42>int64</a>) = k'`</t>] <a s=28>THEN</a>
+    <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>;
+
+    <a s=71>ALL_TAC</a>
+  ] <a s=28>THEN</a>
+
+  <c>(*** Finish off the k = 4 case which is now just the writeback ***)</c>
+
+  <a s=73>FIRST_ASSUM</a>(<a s=86>STRIP_ASSUME_TAC</a> <a s=75>o</a> <a s=76>MATCH_MP</a> (<a s=77>ARITH_RULE</a>
+   <t>`<a s=87>~</a>(k' <m c=2>&lt;</m> 4) <a s=8>==&gt;</a> k' = 4 <a s=7>\/</a> (<a s=87>~</a>(k' = 4) <a s=6>/\</a> 4 <m c=2>&lt;</m> k')`</t>))
+  <a s=67>THENL</a>
+   [<a s=78>ASM_REWRITE_TAC</a>[<a s=104>SUB_REFL</a>;<a s=105>MULT_0</a>] <a s=28>THEN</a>
+    <a s=106>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=28>THEN</a> <a s=107>STRIP_EXISTS_ASSUM_TAC</a> <a s=28>THEN</a>
+    <a s=108>ARM_STEPS_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>3) <a s=28>THEN</a>
+    <a s=109>ENSURES_FINAL_STATE_TAC</a> <a s=28>THEN</a> <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+    <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>;
+
+    <a s=71>ALL_TAC</a>] <a s=28>THEN</a>
+
+  <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+  <c>(* The loop.
+     The definition of ENSURES_EVENTS_WHILE_UP2_TAC (common/consttime.ml)
+     has detailed explanation. *)</c>
+  <a s=110>ENSURES_EVENTS_WHILE_UP2_TAC</a> <t>`k' <m c=4>-</m> 4`</t> <t>`pc <m c=1>+</m> 0x8c`</t> <t>`pc <m c=1>+</m> 0xf0`</t>
+   <t>`\<v>i</v> <v>s</v>. <a s=12>read</a> <a s=19>X0</a> <v>s</v> = z <a s=6>/\</a>
+          <a s=12>read</a> <a s=89>X2</a> <v>s</v> = x <a s=6>/\</a>
+          <a s=12>read</a> <a s=90>X1</a> <v>s</v> = <a s=3>word</a> ((k' <m c=4>-</m> 4) <m c=4>-</m> <v>i</v>)`</t> <a s=28>THEN</a>
+  <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a> <a s=56>REPEAT</a> <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+    <a s=100>SIMPLE_ARITH_TAC</a>;
+
+    <c>(* Begin to precondition *)</c>
+    <a s=106>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=28>THEN</a>
+    <c>(* Break 'exists e2. ...' in the precondition. *)</c>
+    <a s=107>STRIP_EXISTS_ASSUM_TAC</a> <a s=28>THEN</a>
+    <a s=108>ARM_STEPS_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> [1] <a s=28>THEN</a>
+    <a s=109>ENSURES_FINAL_STATE_TAC</a> <a s=28>THEN</a> <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+    <c>(* Prove that the program counter is right *)</c>
+    <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+      <a s=92>IMP_REWRITE_TAC</a>[<a s=111>VAL_WORD</a>;<a s=112>DIMINDEX_64</a>;<a s=113>MOD_LT</a>] <a s=28>THEN</a>
+      <a s=100>SIMPLE_ARITH_TAC</a>;
+
+      <a s=71>ALL_TAC</a>
+    ] <a s=28>THEN</a>
+    <c>(* Prove loop counter equality *)</c>
+    <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [<a s=59>REWRITE_TAC</a>[<a s=114>SUB_0</a>]; <a s=71>ALL_TAC</a>] <a s=28>THEN</a>
+    <c>(* The main part, 'exists e2. ...'. *)</c>
+    <c>(* rewrite k with word k' *)</c>
+    <a s=82>SUBST1_TAC</a> (<a s=83>ISPEC</a> <t>`k:<a s=42>int64</a>`</t> (<a s=84>GSYM</a> <a s=85>WORD_VAL</a>)) <a s=28>THEN</a>
+    <a s=59>REWRITE_TAC</a>[<a s=103>ASSUME</a> <t>`<a s=40>val</a> (k:<a s=42>int64</a>) = k'`</t>] <a s=28>THEN</a>
+    <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>;
+
+    <c>(* Main loop *)</c>
+    <a s=71>ALL_TAC</a>;
+
+    <c>(* Postcondition to end *)</c>
+    <a s=106>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=28>THEN</a> <a s=107>STRIP_EXISTS_ASSUM_TAC</a> <a s=28>THEN</a>
+    <a s=108>ARM_STEPS_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>2) <a s=28>THEN</a>
+    <a s=109>ENSURES_FINAL_STATE_TAC</a> <a s=28>THEN</a> <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+    <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>
+  ] <a s=28>THEN</a>
+
+  <c>(* The loop body *)</c>
+  <a s=56>REPEAT</a> <a s=58>STRIP_TAC</a> <a s=28>THEN</a>
+  <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+  <a s=106>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=28>THEN</a> <a s=107>STRIP_EXISTS_ASSUM_TAC</a> <a s=28>THEN</a>
+  <a s=108>ARM_STEPS_TAC</a> <a s=37>BIGNUM_MOD_N25519_EXEC</a> (1<a s=81>--</a>25) <a s=28>THEN</a>
+  <a s=109>ENSURES_FINAL_STATE_TAC</a> <a s=28>THEN</a> <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+  <c>(* Prove that the program counter is right *)</c>
+  <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+    <a s=59>REWRITE_TAC</a>[<a s=115>VAL_WORD_SUB_EQ_0</a>] <a s=28>THEN</a>
+    <a s=92>IMP_REWRITE_TAC</a>[<a s=111>VAL_WORD</a>;<a s=112>DIMINDEX_64</a>;<a s=113>MOD_LT</a>] <a s=28>THEN</a>
+    <a s=56>REPEAT</a> <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+      <a s=116>GEN_REWRITE_TAC</a> <a s=117>RAND_CONV</a> [<a s=118>COND_RAND</a>] <a s=28>THEN</a> <a s=100>SIMPLE_ARITH_TAC</a>;
+      <a s=100>SIMPLE_ARITH_TAC</a>;
+      <a s=100>SIMPLE_ARITH_TAC</a>;
+    ];
+    <a s=71>ALL_TAC</a>
+  ] <a s=28>THEN</a>
+  <c>(* Prove loop counter equality *)</c>
+  <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [
+    <a s=92>IMP_REWRITE_TAC</a>[<a s=93>WORD_SUB2</a>] <a s=28>THEN</a> <a s=91>CONJ_TAC</a> <a s=67>THENL</a>
+    [ <a s=119>AP_TERM_TAC</a> <a s=28>THEN</a> <a s=100>SIMPLE_ARITH_TAC</a>; <a s=100>SIMPLE_ARITH_TAC</a> ];
+    <a s=71>ALL_TAC</a>
+  ] <a s=28>THEN</a>
+  <c>(* The main part, 'exists e2. ...'. *)</c>
+  <c>(* rewrite k with word k' *)</c>
+  <a s=82>SUBST1_TAC</a> (<a s=83>ISPEC</a> <t>`k:<a s=42>int64</a>`</t> (<a s=84>GSYM</a> <a s=85>WORD_VAL</a>)) <a s=28>THEN</a>
+  <a s=59>REWRITE_TAC</a>[<a s=103>ASSUME</a> <t>`<a s=40>val</a> (k:<a s=42>int64</a>) = k'`</t>] <a s=28>THEN</a>
+  <c>(* safety_print_log := 1;; revealed that CONTAINED_TAC could not prove
+     expressions including `word_sub (word (k' - 4 - i)) (word 1)`. *)</c>
+  <a s=64>SUBGOAL_THEN</a> <t>`<a s=97>word_sub</a> (<a s=3>word</a> (k' <m c=4>-</m> 4 <m c=4>-</m> i)) (<a s=3>word</a> 1) =
+                <a s=3>word</a> (k' <m c=4>-</m> 4 <m c=4>-</m> (i <m c=1>+</m> 1)):<a s=42>int64</a>`</t> <a s=102>SUBST_ALL_TAC</a> <a s=67>THENL</a> [
+    <a s=92>IMP_REWRITE_TAC</a>[<a s=93>WORD_SUB2</a>] <a s=28>THEN</a>
+    <a s=91>CONJ_TAC</a> <a s=67>THENL</a> [ <a s=119>AP_TERM_TAC</a> <a s=28>THEN</a> <a s=100>SIMPLE_ARITH_TAC</a>; <a s=100>SIMPLE_ARITH_TAC</a>];
+    <a s=71>ALL_TAC</a>
+  ] <a s=28>THEN</a>
+  <c>(* .. and manual inspection of sub-tactics reveal this *)</c>
+  <a s=120>MAP_EVERY</a> <a s=121>VAL_INT64_TAC</a> [<t>`k':<a s=43>num</a>`</t>; <t>`k'<m c=4>-</m>4`</t>] <a s=28>THEN</a>
+  <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>);;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Reusing functional correctness tactics for proving the safety property    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* You can reuse the most of existing tactics for functional correctness. This
+  includes
+
+  - ENSURES_INIT_TAC, ENSURES_FINAL_STATE_TAC, {ARM,X86}_STEPS_TAC:
+      can be used without any change
+
+  - *_STACK_TAC/*_NOSTACK_TAC: does not immediately discharge the goal
+      and will leave a subgoal 'exists e2. ...'.
+      DISCHARGE_SAFETY_PROPERTY_TAC will always prove this.
+
+  - {ARM,X86}_SIM_TAC: with two extra arguments, preprocess_tac and
+      canonicalize_pc_diff. preprocess_tac must be set to
+      'TRY STRIP_EXISTS_ASSUM_TAC', and canonicalize_pc_diff be set to 'false',
+      like this:
+        ARM_SIM_TAC ~preprocess_tac:(TRY STRIP_EXISTS_ASSUM_TAC)
+          ~canonicalize_pc_diff:false MY_EXEC (..)
+
+  - {ARM,X86}_SUBROUTINE_SIM_TAC: needs is_safety_thm to be set to true, and
+      the 'subth' argument must have picked from the assumption registered
+      by ASSUME_CALLEE_SAFETY_TAILED_TAC.
+      As an example, let's assume that a function f_caller is calling f_callee,
+      and f_callee has a safety property theorem named 'f_callee_safe'.
+      You can do:
+
+      (* the current goalstate is '|- exists f_events. forall e .... ' *)
+      ASSUME_CALLEE_SAFETY_TAILED_TAC smaller_function_safe "H_MY_SAFE" THEN
+      META_EXISTS_TAC THEN
+      ... THEN
+      REMOVE_THEN "H_MY_SAFE" (fun callee_safety_th -&gt;
+        X86_SUBROUTINE_SIM_TAC ~is_safety_thm:true
+          (f_caller_mc,F_CALLER_EXEC,&lt;offset&gt;,F_CALLEE_EXEC,callee_safety_th)
+          [`e:(uarch_event)list`; ..(arguments to f_callee)..] &lt;step number&gt;
+        THENL [
+          ALL_TAC;
+          LABEL_TAC "H_MY_SAFE" callee_safety_th (* Register H_MY_SAFE again *)
+        ]);;
+
+      Note that {X86,ARM}_SUBROUTINE_SIM_TAC is now returning two subgoals.
+      The first subgoal can be proven with EXISTS_E2_TAC.
+*)</c>
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* How can we only prove memory safety but not constant-time property?       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* You can prove the memory safety property of a program, but not constant-time
+  property as follows:
+
+  1. The spec won't need to quantify f_events! The goal is just traditional
+     ensures.
+  2. You can put this at the postcondition:
+    `exists e2.
+      read events s = APPEND e2 e /\ memaccess_inbounds e2 [..] [..]`
+  3. Just do the symbolic simulation, then reuse DISCHARGE_SAFETY_PROPERTY_TAC.
+    It can handle the variant of postcondition having no f_events.
+
+  For slightly more advanced programs like bignum_mod_n25519, using the
+  traditional ENSURES_*_TAC with invariants containing
+  `read events s = APPEND e2 e /\ memaccess_inbounds e2 [..] [..]` will work.
+*)</c>
+
+<k>let</k> <d s=122>bignum_mux_4_memory_safe</d> = <a s=25>time</a> <a s=26>prove</a>
+ (<t>`forall <v>e</v> <v>p</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v>.
+      <a s=2>nonoverlapping</a> (<a s=3>word</a> <v>pc</v>,72) (<v>z</v>,8 <m c=0>*</m> 4) <a s=6>/\</a>
+      (<v>x</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>x</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4)) <a s=6>/\</a>
+      (<v>y</v> = <v>z</v> <a s=7>\/</a> <a s=2>nonoverlapping</a> (<v>y</v>,8 <m c=0>*</m> 4) (<v>z</v>,8 <m c=0>*</m> 4))
+      <a s=8>==&gt;</a> <a s=9>ensures</a> <a s=10>arm</a>
+          (\<v>s</v>.
+              <a s=11>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) bignum_mux_4_mc <a s=6>/\</a>
+              <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=6>/\</a>
+              <a s=13>C_ARGUMENTS</a> [<v>p</v>; <v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=6>/\</a>
+              <a s=12>read</a> events <v>s</v> = <v>e</v>)
+          (\<v>s</v>.
+              <a s=12>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=1>+</m> 68) <a s=6>/\</a>
+              (exists <v>e2</v>.
+                    <a s=12>read</a> events <v>s</v> = <a s=16>APPEND</a> <v>e2</v> <v>e</v> <a s=6>/\</a>
+                    <a s=17>memaccess_inbounds</a> <v>e2</v> [<v>x</v>,32; <v>y</v>,32; <v>z</v>,32] [<v>z</v>,32]))
+          (<a s=18>MAYCHANGE</a> [PC; <a s=19>X0</a>; <a s=20>X4</a>] ,,
+            <a s=18>MAYCHANGE</a> <a s=21>SOME_FLAGS</a> ,,
+            <a s=18>MAYCHANGE</a> [events] ,,
+            <a s=18>MAYCHANGE</a> [memory <a s=22>:&gt;</a> <a s=23>bignum</a> (<v>z</v>,4)])`</t>,
+  <c>(* Start with the traditional proof style. *)</c>
+  <a s=56>REPEAT</a> <a s=123>GEN_TAC</a> <a s=28>THEN</a> <a s=101>DISCH_THEN</a> ((<a s=120>MAP_EVERY</a> <a s=66>ASSUME_TAC</a>) <a s=75>o</a> <a s=124>CONJUNCTS</a>) <a s=28>THEN</a>
+  <a s=59>REWRITE_TAC</a>[<a s=60>C_ARGUMENTS</a>;<a s=62>SOME_FLAGS</a>] <a s=28>THEN</a>
+  <a s=106>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=28>THEN</a>
+  <a s=108>ARM_STEPS_TAC</a> <a s=30>BIGNUM_MUX_4_EXEC</a> (1<a s=81>--</a>17) <a s=28>THEN</a>
+  <a s=109>ENSURES_FINAL_STATE_TAC</a> <a s=28>THEN</a>
+  <a s=78>ASM_REWRITE_TAC</a>[] <a s=28>THEN</a>
+
+  <c>(* Now the `exists e2. ....` part. *)</c>
+  <a s=34>DISCHARGE_SAFETY_PROPERTY_TAC</a>);;</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[528,""],[559,"../../common/overlap.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[128,"../proofs/arm.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"../proofs/instruction.ml.html"],[89,"../../../hol-light/lists.ml.html"],[567,"../../common/safety.ml.html"],[534,"../../common/bignum.ml.html"],[88,"../../../hol-light/lib.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[537,"../../common/consttime.ml.html"],[357,"../proofs/consttime.ml.html"],[294,"../proofs/bignum_mux_4.ml.html"],[370,"../proofs/decode.ml.html"],[97,"../../../hol-light/nums.ml.html"],[105,"../../../hol-light/realax.ml.html"],[557,"../../common/misc.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[109,"../../../hol-light/simp.ml.html"],[66,"../../../hol-light/class.ml.html"],[69,"../../../hol-light/drule.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[70,"../../../hol-light/equal.ml.html"],[81,"../../../hol-light/impconv.ml.html"],[570,"../../common/words2.ml.html"],[536,"../../common/components.ml.html"],[72,"../../../hol-light/fusion.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,105,0],[2,680,78],[3,535,956],[4,130,572],[5,146,271],[6,98,68],[6,373,72],[6,159,69],[7,1248,209],[8,138,84],[9,91,28],[10,76,51],[11,593,749],[4,105,570],[5,49,270],[12,35,151],[13,179,20],[7,631,204],[11,95,584],[11,99,588],[11,580,748],[10,121,54],[14,726,105],[1,176,1],[15,464,85],[16,907,115],[17,640,13],[16,134,8],[18,33,1],[19,38,1],[1,235,2],[11,125,614],[8,946,67],[17,1111,23],[1,297,3],[20,2159,74],[1,300,4],[8,79,6],[1,302,5],[3,526,955],[17,696,17],[3,422,1039],[21,62,38],[4,78,565],[22,1767,256],[5,278,274],[23,2171,208],[4,84,567],[22,1773,258],[5,285,276],[4,122,571],[22,1764,255],[5,842,281],[13,149,22],[24,976,92],[16,183,16],[16,733,96],[16,688,89],[25,666,55],[11,592,196],[11,624,197],[11,579,195],[25,748,79],[16,705,92],[5,219,272],[16,249,32],[16,134,9],[25,766,80],[16,574,72],[23,344,32],[16,177,14],[26,165,18],[16,273,38],[16,446,58],[15,28,7],[27,501,17],[4,2159,492],[25,675,59],[28,196,17],[8,577,49],[15,188,33],[16,404,53],[6,286,35],[29,373,43],[3,571,99],[16,671,85],[6,429,74],[17,745,18],[11,97,586],[11,96,585],[16,538,67],[30,18,5],[31,10,0],[4,2192,494],[3,2165,981],[3,2624,991],[3,2262,982],[16,350,46],[3,3360,488],[32,2986,282],[16,639,79],[16,407,54],[33,541,57],[5,857,134],[5,149,21],[7,1291,133],[23,1444,132],[8,539,41],[7,2327,165],[17,833,19],[3,588,100],[3,56,10],[5,1175,180],[5,845,131],[3,4822,642],[25,662,53],[29,139,22],[26,351,48],[16,392,50],[16,192,19],[32,3012,285],[1,608,6],[16,518,65],[6,152,16]];window.HOLDOC_SETS=[[4,5],[14,15],[44,45,46],[48,49,50],[51,52,53]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

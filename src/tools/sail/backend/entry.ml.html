@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/backend/entry.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/backend/entry.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/backend/entry.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (39)</summary><ul class="outline"><li class="k-value"><a href="#L61" title="request">request</a></li>
+<li class="k-value"><a href="#L176" title="input_lift">input_lift</a></li>
+<li class="k-value"><a href="#L185" title="selection_text">selection_text</a></li>
+<li class="k-value"><a href="#L189" title="input_functions">input_functions</a></li>
+<li class="k-value"><a href="#L191" title="lifted_name">lifted_name</a></li>
+<li class="k-value"><a href="#L227" title="word">word</a></li>
+<li class="k-value"><a href="#L228" title="id">id</a></li>
+<li class="k-value"><a href="#L229" title="int">int</a></li>
+<li class="k-value"><a href="#L230" title="bool">bool</a></li>
+<li class="k-value"><a href="#L231" title="call">call</a></li>
+<li class="k-value"><a href="#L233" title="binary_digits">binary_digits</a></li>
+<li class="k-value"><a href="#L236" title="bit_literal">bit_literal</a></li>
+<li class="k-value"><a href="#L237" title="slice">slice</a></li>
+<li class="k-value"><a href="#L238" title="call_lifted_inputs">call_lifted_inputs</a></li>
+<li class="k-value"><a href="#L242" title="call_lifted">call_lifted</a></li>
+<li class="k-value"><a href="#L244" title="unsigned">unsigned</a></li>
+<li class="k-value"><a href="#L245" title="tuple">tuple</a></li>
+<li class="k-value"><a href="#L246" title="unit">unit</a></li>
+<li class="k-value"><a href="#L248" title="make">make</a></li>
+<li class="k-value"><a href="#L254" title="definitions">definitions</a></li>
+<li class="k-value"><a href="#L268" title="dependencies">dependencies</a></li>
+<li class="k-value"><a href="#L281" title="closure">closure</a></li>
+<li class="k-value"><a href="#L292" title="lifts">lifts</a></li>
+<li class="k-value"><a href="#L304" title="closed_scalar_value">closed_scalar_value</a></li>
+<li class="k-value"><a href="#L389" title="prune_closed_selectors">prune_closed_selectors</a></li>
+<li class="k-value"><a href="#L517" title="checked_selection_literal">checked_selection_literal</a></li>
+<li class="k-value"><a href="#L552" title="specialize_arguments">specialize_arguments</a></li>
+<li class="k-value"><a href="#L604" title="checked_source">checked_source</a></li>
+<li class="k-value"><a href="#L636" title="argument_patterns">argument_patterns</a></li>
+<li class="k-value"><a href="#L646" title="real_source_span">real_source_span</a></li>
+<li class="k-value"><a href="#L653" title="original_source_call">original_source_call</a></li>
+<li class="k-value"><a href="#L673" title="literal_input_argument">literal_input_argument</a></li>
+<li class="k-value"><a href="#L704" title="prepare_lift_source">prepare_lift_source</a></li>
+<li class="k-value"><a href="#L850" title="lifted_definitions">lifted_definitions</a></li>
+<li class="k-value"><a href="#L1036" title="check_definitions">check_definitions</a></li>
+<li class="k-value"><a href="#L1044" title="child_lift">child_lift</a></li>
+<li class="k-value"><a href="#L1056" title="redirected_definitions">redirected_definitions</a></li>
+<li class="k-value"><a href="#L1182" title="lift_inputs">lift_inputs</a></li>
+<li class="k-value"><a href="#L1217" title="instantiate">instantiate</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="1228"></pre><pre class="src"><c>(* Describe instruction bindings and source-function export requests.
+
+   A comparison needs a named HOL function with variable register operands
+   and fixed instruction choices, such as width and flag updates. The Arm,
+   RV32 and x86 tables describe each such instruction binding in an Entry.t
+   record, called an "entry" here. This module builds and checks the bindings.
+
+   The translator separately requests shared upstream function definitions.
+   Those requests name the Sail function and necessary numeric type arguments;
+   their operands come from the checked source, not another handwritten list.
+
+   For example, the ADC64 binding keeps d, m and n as register parameters
+   while selecting 64-bit addition without flag updates. Its body is a call
+   to the upstream instruction, not a replacement arithmetic formula.
+
+   This code runs inside Sail's compiler, using libsail's syntax constructors
+   and typechecker. Each binding becomes a checked Sail function in memory;
+   the translator subsequently follows its upstream instruction and helpers.
+   No HOL proof runs here. *)</c>
+<k>open</k> Libsail
+<k>open</k> Ast
+<k>open</k> Ast_defs
+<k>open</k> Ast_util
+<k>open</k> Ast_compare
+
+<c>(* Instructions export relations between initial and final machine states.
+   Pure calculation helpers still return values. Some RV32 bindings compare
+   successful retirement, including the completion tag; this is a semantic
+   requirement, not a different output representation. *)</c>
+<k>type</k> untyped_exp = uannot exp
+
+<c>(* A source-function request fixes numeric type arguments, not HOL operands.
+   The common translator obtains its parameter names, types and order from
+   Sail's checked function pattern. An empty type_arguments list asks it to
+   retain width polymorphism where the body supports that representation.
+
+   The instruction bindings below are separate: they retain the established
+   HOL instruction names and operand conventions, for example ADC's two
+   false Boolean selectors. They do not describe the shared function's
+   parameters or supply its calculation. *)</c>
+<k>type</k> function_request = {
+  source : string;
+  type_arguments : (string * <a s=0>int</a>) list;
+}
+
+<c>(* Architecture assumptions are separate from instruction/type choices.
+   Feature fixes an availability query for this processor. Initial_bit fixes
+   a one-bit source register field at entry; the translator must reject writes
+   that could invalidate it. Names are resolved against Sail's checked
+   declarations. Initial_bit's Boolean argument denotes the field's 0b0/0b1
+   value, not a Boolean register.
+   Initial_enum fixes a declared enum register to one of its constructors;
+   Initial_bool fixes a declared Boolean register, such as an x86 feature
+   availability bit. Writes to either register reject for the same reason. *)</c>
+<k>type</k> assumption =
+  | Feature <k>of</k> string * <a s=1>bool</a>
+  | Initial_bit <k>of</k> string * string * <a s=1>bool</a>
+  | Initial_enum <k>of</k> string * string
+  | Initial_bool <k>of</k> string * <a s=1>bool</a>
+
+<k>let</k> <d s=2>request</d> ?(type_arguments = []) source = {<a href="#L61">source</a>; <a href="#L61">type_arguments</a>}
+
+<c>(* An instruction body may acquire an input that is outside the core
+   instruction claim, for example fetching its operand byte. A lift derives
+   a function from that checked body by replacing a requested number of
+   direct calls with separate parameters. One call is the default.
+   Optional through names one retained helper: derive the helper first,
+   then forward the supplied parameters through its single original call.
+   Each parameter's type comes from its call, not this request.
+   The excluded call's effects are an explicit, trusted input boundary;
+   every other statement remains in the original body and is rechecked.
+   Optional fixed_arguments select a dispatch path before input discovery.
+   Each value is checked against its original numeric or fixed-width bit
+   type and removed from the derived signature. Bit values are not truncated.
+   These choices never supply the instruction's calculations.
+
+   Optional selected_call serves a dispatch path in which the helper has
+   several calls in alternative branches, as MOVSXD's opcode 0x63 does for
+   the processor modes. It counts the helper's direct calls from zero in
+   source order and replaces only that one. The other calls stay in the
+   derived body as original code, so a root that reaches one of them still
+   needs the original fetch, which no supplied input provides; the root is
+   sound only for the processor mode that the configuration assumes, and
+   the translator rejects the others. *)</c>
+<c>(* Select one scalar field of an acquired result. The original immutable
+   let pattern names that field; other tuple fields become typed inputs.
+   For example, fixing opcode in let (pfx,opcode) = scan_prefixes() keeps
+   pfx variable without translating or copying the prefix-scanning loop. *)</c>
+<k>type</k> acquired_selection = {
+  callee : string;
+  fixed_binding : string * <a s=0>int</a>;
+}
+
+<c>(* By default every argument of a replaced input call must be a literal,
+   so removing the call removes no other evaluation. With
+   evaluate_arguments the replacement instead evaluates the original
+   arguments in order and discards their values before supplying the
+   input; only the call itself is excluded. REMS fetches an immediate as
+     rme_size(proc_mode, select_address_size(proc_mode, Some(prefixes)),
+              1, sail_sign_extend(temp_rip, 64), ...)
+   whose address arguments are computed from the instruction state.
+
+   With input_size the single argument of the replaced call is evaluated
+   once and must equal that number, and the supplied input has the call's
+   type at that argument. shina's PUSH imm (68) fetches
+     fetch(if os == 16 then 2 else 4)
+   whose result type bits(8 * 'ex) depends on the operand size. With
+   input_size 4 the call becomes
+     { let __hol_size0 = (if os == 16 then 2 else 4);
+       assert(__hol_size0 == 4, ...); __hol_input0 }
+   with __hol_input0 : bits(32), the type of fetch(4). A path on which the
+   argument differs fails the assertion and has no normal outcome.
+
+   also_input_functions names further functions whose direct calls are
+   supplied inputs as well; expected_inputs counts the calls of all of
+   them, in source order. shina's VEX VMOVHPD store
+     let modrm = fetch(1); let src = modrm_xreg(modrm, pfx);
+     let dest = modrm_rm(modrm, pfx); rm_mem(64, dest) = ...
+   fetches its ModR/M byte, then decodes the memory operand, which may
+   fetch a SIB byte and a displacement. With input_function fetch and
+   also_input_functions [modrm_rm] both calls become inputs: the ModR/M
+   byte, which still selects the source register, and the decoded
+   operand, such as RM_mem with a supplied address. *)</c>
+<k>type</k> <a s=3>input_lift</a> = {
+  source_function : string;
+  input_function : string;
+  also_input_functions : string list;
+  fixed_arguments : (string * <a s=0>int</a>) list;
+  expected_inputs : <a s=0>int</a>;
+  through : string option;
+  acquired : acquired_selection option;
+  evaluate_arguments : <a s=1>bool</a>;
+  selected_call : <a s=0>int</a> option;
+  input_size : <a s=0>int</a> option;
+}
+
+<c>(* A retained caller edge is not an excluded operation. Its arguments and
+   the helper body still execute; only the leaf input acquisition is removed. *)</c>
+<k>type</k> input_caller = {
+  caller_location : Parse_ast.l;
+  caller_call : untyped_exp;
+  caller_specialized_call : untyped_exp option;
+  derived_child : string;
+}
+
+<c>(* Evidence records the original checked call and, when different, the
+   call after numeric selection. Both identify the same source occurrence.
+   Consumers can distinguish this boundary from a translated operation. *)</c>
+<k>type</k> input_slot = {
+  input_type : typ;
+  input_index : <a s=0>int</a>;                 <c>(* zero-based derived-function input *)</c>
+  parameter : string;                <c>(* fresh Sail parameter *)</c>
+  result_path : <a s=0>int</a> list;             <c>(* zero-based tuple fields, [] scalar *)</c>
+  forwarded_index : <a s=0>int</a> option;      <c>(* child slot, when forwarded *)</c>
+}
+
+<k>type</k> fixed_acquired_binding = {
+  binding : string;
+  value : untyped_exp;
+  binding_type : typ;
+  binding_path : <a s=0>int</a> list;
+}
+
+<k>type</k> input_boundary = {
+  lift : <a s=3>input_lift</a>;
+  location : Parse_ast.l;
+  <a s=4>call</a> : untyped_exp;
+  specialized_call : untyped_exp option;
+  input_type : typ;                  <c>(* complete acquisition result *)</c>
+  slots : input_slot list;            <c>(* empty when its result is fixed *)</c>
+  fixed_binding : fixed_acquired_binding option;
+  replacement : untyped_exp option;
+  caller : input_caller option;
+}
+
+<k>let</k> <d s=3>input_lift</d> ?(fixed_arguments = []) ?(expected_inputs = 1) ?through
+    ?acquired ?(evaluate_arguments = <k>false</k>) ?selected_call ?input_size
+    ?(also_input_functions = []) source_function input_function =
+  {<a href="#L178">source_function</a>; <a href="#L178">input_function</a>; <a href="#L178">also_input_functions</a>;
+   <a href="#L176">expected_inputs</a>; <a href="#L176">through</a>; <a href="#L177">acquired</a>; <a href="#L177">evaluate_arguments</a>; <a href="#L177">selected_call</a>;
+   <a href="#L177">input_size</a>;
+   <a href="#L176">fixed_arguments</a> = List.sort (<k>fun</k> (left, _) (right, _) -&gt;
+     String.compare <a href="#L182">left</a> <a href="#L182">right</a>) <a href="#L176">fixed_arguments</a>}
+
+<k>let</k> <d s=5>selection_text</d> lift =
+  String.concat <g>","</g> (List.map (<k>fun</k> (name, value) -&gt;
+    <a href="#L186">name</a> ^ <g>"="</g> ^ string_of_int <a href="#L186">value</a>) lift.fixed_arguments)
+
+<k>let</k> <d s=6>input_functions</d> lift = lift.input_function :: lift.also_input_functions
+
+<k>let</k> <d s=7>lifted_name</d> lift =
+  <g>"HOL_INPUT_"</g> ^ lift.source_function ^ <g>"__"</g> ^ lift.input_function ^
+  String.concat <g>""</g> (List.map (<k>fun</k> name -&gt; <g>"__and_"</g> ^ <a href="#L193">name</a>)
+    lift.also_input_functions) ^
+  String.concat <g>""</g> (List.map (<k>fun</k> (name, value) -&gt;
+    <g>"__"</g> ^ <a href="#L195">name</a> ^ <g>"_"</g> ^
+    String.map (<k>function</k> '-' -&gt; 'm' | character -&gt; <a href="#L197">character</a>)
+      (string_of_int <a href="#L195">value</a>)) lift.fixed_arguments) ^
+  (<k>if</k> lift.expected_inputs = 1 <k>then</k> <g>""</g>
+   <k>else</k> <g>"__inputs_"</g> ^ string_of_int lift.expected_inputs) ^
+  (<k>match</k> lift.through <k>with</k> None -&gt; <g>""</g> | Some child -&gt; <g>"__through_"</g> ^ <a href="#L201">child</a>) ^
+  (<k>match</k> lift.selected_call <k>with</k>
+   | None -&gt; <g>""</g> | Some index -&gt; <g>"__call_"</g> ^ string_of_int <a href="#L203">index</a>) ^
+  (<k>match</k> lift.acquired <k>with</k>
+   | None -&gt; <g>""</g>
+   | Some selection -&gt;
+       <k>let</k> binding, value = selection.fixed_binding <k>in</k>
+       <g>"__acquired_"</g> ^ selection.callee ^ <g>"__"</g> ^ <a href="#L207">binding</a> ^ <g>"_"</g> ^
+       String.map (<k>function</k> '-' -&gt; 'm' | character -&gt; <a href="#L209">character</a>)
+         (string_of_int value)) ^
+  (<k>if</k> lift.evaluate_arguments <k>then</k> <g>"__evaluated"</g> <k>else</k> <g>""</g>) ^
+  (<k>match</k> lift.input_size <k>with</k>
+   | None -&gt; <g>""</g> | Some size -&gt; <g>"__size_"</g> ^ string_of_int <a href="#L213">size</a>)
+
+<k>type</k> t = {
+  family : string;                    <c>(* command-line group and output file *)</c>
+  <a s=8>name</a> : string;                      <c>(* name of the constructed Sail function *)</c>
+  parameters : (string * typ) list;    <c>(* symbolic operands, in HOL argument order *)</c>
+  <a s=9>body</a> : untyped_exp;                  <c>(* Sail nodes, checked by instantiate *)</c>
+  result : typ;                       <c>(* source result, unit by default *)</c>
+  retirement : <a s=1>bool</a>;                  <c>(* require successful RV32 completion *)</c>
+  input_lifts : <a s=3>input_lift</a> list;       <c>(* explicit source-input boundaries *)</c>
+}
+
+<c>(* These build syntax, not values: int 64 is a Sail literal node and
+   call "UInt" [id "m"] is a Sail call whose declaration is checked later. *)</c>
+<k>let</k> <d s=10>word</d> n = bitvector_typ (nconstant (<a s=11>Big_int</a>.of_int <a href="#L227">n</a>))
+<k>let</k> <d s=12>id</d> name = mk_exp (E_id (mk_id <a href="#L228">name</a>))
+<k>let</k> <d s=0>int</d> n = mk_lit_exp (L_num (<a s=11>Big_int</a>.of_int <a href="#L229">n</a>))
+<k>let</k> <d s=1>bool</d> b = mk_lit_exp (<k>if</k> <a href="#L230">b</a> <k>then</k> L_true <k>else</k> L_false)
+<k>let</k> <d s=4>call</d> name arguments = mk_exp (E_app (mk_id <a href="#L231">name</a>, <a href="#L231">arguments</a>))
+<c>(* Binary literals list their digits most significant first. *)</c>
+<k>let</k> <d s=13>binary_digits</d> width value =
+  non_empty_singleton (List.init <a href="#L233">width</a> (<k>fun</k> index -&gt;
+    <k>if</k> <a href="#L233">value</a> <k>land</k> (1 <k>lsl</k> (<a href="#L233">width</a> - <a href="#L234">index</a> - 1)) = 0 <k>then</k> Bin_0 <k>else</k> Bin_1))
+<k>let</k> <d s=14>bit_literal</d> width value = mk_lit_exp (L_bin (<a s=13>binary_digits</a> <a href="#L236">width</a> <a href="#L236">value</a>))
+<k>let</k> <d s=15>slice</d> value high low = mk_exp (vector_subrange <a href="#L237">value</a> (<a s=0>int</a> <a href="#L237">high</a>) (<a s=0>int</a> <a href="#L237">low</a>))
+<k>let</k> <d s=16>call_lifted_inputs</d> ?(acquired_inputs = []) lift arguments inputs =
+  <k>if</k> List.length <a href="#L238">inputs</a> &lt;&gt; lift.expected_inputs <k>then</k>
+    invalid_arg <g>"HOL input lift: supplied input count differs from request"</g>;
+  <a s=4>call</a> (<a s=7>lifted_name</a> <a href="#L238">lift</a>) (<a href="#L238">arguments</a> @ <a href="#L238">acquired_inputs</a> @ <a href="#L238">inputs</a>)
+<k>let</k> <d s=17>call_lifted</d> ?acquired_inputs lift arguments input =
+  <a s=16>call_lifted_inputs</a> ?<a href="#L242">acquired_inputs</a> <a href="#L242">lift</a> <a href="#L242">arguments</a> [<a href="#L242">input</a>]
+<k>let</k> <d s=18>unsigned</d> name = <a s=4>call</a> <g>"unsigned"</g> [<a s=12>id</a> <a href="#L244">name</a>]
+<k>let</k> <d s=19>tuple</d> values = mk_exp (E_tuple <a href="#L245">values</a>)
+<k>let</k> <d s=20>unit</d> = mk_lit_exp L_unit
+
+<k>let</k> <d s=21>make</d> ?(retirement = <k>false</k>) ?(result = unit_typ) ?(input_lifts = [])
+    ~family name parameters body =
+  {<a href="#L249">family</a>; <a href="#L249">name</a>; <a href="#L249">parameters</a>; <a href="#L249">body</a>; <a href="#L248">result</a>; <a href="#L248">retirement</a>; <a href="#L248">input_lifts</a>}
+
+<c>(* Construct an instruction binding's type declaration and body. Every
+   parameter has an explicit Sail type; a parameterless binding takes unit. *)</c>
+<k>let</k> <d s=22>definitions</d> entry =
+  <k>let</k> name = mk_id entry.name <k>in</k>
+  <k>let</k> types = List.map snd entry.parameters <k>in</k>
+  <k>let</k> types = <k>if</k> <a href="#L256">types</a> = [] <k>then</k> [unit_typ] <k>else</k> <a href="#L256">types</a> <k>in</k>
+  <k>let</k> signature = mk_typschm [] (function_typ <a href="#L257">types</a> entry.result) <k>in</k>
+  <k>let</k> pattern = <k>match</k> entry.parameters <k>with</k>
+    | [] -&gt; mk_pat (P_lit (mk_lit L_unit))
+    | [name, typ] -&gt; mk_pat (P_typ (<a href="#L261">typ</a>, mk_pat (P_id (mk_id <a href="#L261">name</a>))))
+    | parameters -&gt;
+        mk_pat (P_tuple (List.map (<k>fun</k> (name, typ) -&gt;
+          mk_pat (P_typ (<a href="#L263">typ</a>, mk_pat (P_id (mk_id <a href="#L263">name</a>))))) <a href="#L262">parameters</a>)) <k>in</k>
+  [mk_val_spec (VS_val_spec (<a href="#L258">signature</a>, <a href="#L255">name</a>, None));
+   mk_fundef [mk_funcl <a href="#L255">name</a> <a href="#L259">pattern</a> entry.body]]
+
+<k>let</k> <d s=23>dependencies</d> entry =
+  <k>let</k> calls = ref [] <k>in</k>
+  <k>let</k> e_app (id, arguments) =
+    <a href="#L269">calls</a> := string_of_id <a href="#L270">id</a> :: !<a href="#L269">calls</a>;
+    E_app (<a href="#L270">id</a>, <a href="#L270">arguments</a>) <k>in</k>
+  ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k> e_app} entry.body);
+  List.sort_uniq String.compare !<a href="#L269">calls</a>
+
+<c>(* Aliases may call another binding, for example CINC calls CSINC with the
+   condition inverted. Discover that dependency from the constructed nodes
+   so selecting one alias does not require a handwritten helper list.
+   This finds only calls between bindings in the catalogue. prepare_upstream
+   subsequently finds the upstream instructions and helpers they call. *)</c>
+<k>let</k> <d s=24>closure</d> catalog requested =
+  <k>let</k> <k>rec</k> visit seen = <k>function</k>
+    | [] -&gt; <a href="#L282">seen</a>
+    | name :: pending <k>when</k> List.mem <a s=8>name</a> <a href="#L282">seen</a> -&gt; <a href="#L282">visit</a> <a href="#L282">seen</a> <a href="#L284">pending</a>
+    | name :: pending -&gt;
+        (<k>match</k> List.find_opt (<k>fun</k> entry -&gt; entry.name = <a href="#L285">name</a>) <a href="#L281">catalog</a> <k>with</k>
+         | None -&gt; <a href="#L282">visit</a> <a href="#L282">seen</a> <a href="#L285">pending</a>
+         | Some entry -&gt; <a href="#L282">visit</a> (<a href="#L285">name</a> :: <a href="#L282">seen</a>) (<a s=23>dependencies</a> <a href="#L288">entry</a> @ <a href="#L285">pending</a>)) <k>in</k>
+  <k>let</k> names = <a href="#L282">visit</a> [] (List.map (<k>fun</k> entry -&gt; entry.name) <a href="#L281">requested</a>) <k>in</k>
+  List.filter (<k>fun</k> entry -&gt; List.mem entry.name <a href="#L289">names</a>) <a href="#L281">catalog</a>
+
+<k>let</k> <d s=25>lifts</d> entries =
+  List.sort_uniq compare (List.concat_map (<k>fun</k> entry -&gt; entry.input_lifts) <a href="#L292">entries</a>)
+
+<c>(* A selected byte often becomes a local integer before a source dispatch:
+     let op = unsigned(opcode); match op { ... }
+   Evaluate copies of small, closed scalar expressions to discover those
+   choices. Never evaluate or replace the retained instruction body.
+
+   The interpreter has no source bodies, global initializers or registers.
+   Check declarations as well as primitive names; undefined values, source
+   functions, mappings and impure externals cannot acquire constant facts.
+   Facts come only from this traversal's immutable lexical bindings. *)</c>
+<k>let</k> <d s=26>closed_scalar_value</d> (state : Interactive.State.istate) =
+  <k>let</k> primitives = [<g>"eq_int"</g>; <g>"lt"</g>; <g>"lteq"</g>; <g>"gt"</g>; <g>"gteq"</g>; <g>"eq_bool"</g>;
+                    <g>"and_bool"</g>; <g>"or_bool"</g>; <g>"not"</g>; <g>"uint"</g>; <g>"tmod_int"</g>;
+                    <g>"rem_round_zero"</g>] <k>in</k>
+  <k>let</k> primops = Constant_fold.StringMap.filter
+    (<k>fun</k> name _ -&gt; List.mem <a href="#L309">name</a> <a href="#L305">primitives</a>) Constant_fold.safe_primops <k>in</k>
+  <k>let</k> defined = Type_check.Env.get_defined_val_specs state.env <k>in</k>
+  <k>let</k> allowed_call environment id =
+        not (IdSet.mem <a href="#L311">id</a> <a href="#L310">defined</a>) &amp;&amp;
+        Type_check.Env.is_pure_extern <a href="#L311">id</a> <a href="#L311">environment</a> &amp;&amp;
+        Effects.function_is_pure <a href="#L311">id</a> state.effect_info &amp;&amp;
+        Type_check.Env.is_extern <a href="#L311">id</a> <a href="#L311">environment</a> <g>"interpreter"</g> &amp;&amp;
+        List.mem (Type_check.Env.get_extern <a href="#L311">id</a> <a href="#L311">environment</a> <g>"interpreter"</g>) <a href="#L305">primitives</a> <k>in</k>
+  <k>let</k> <k>rec</k> close facts (E_aux (aux, annotation) <k>as</k> exp) =
+    <k>let</k> rebuild aux = Some (<a href="#L317">E_aux</a> (<a href="#L318">aux</a>, <a href="#L317">annotation</a>)) <k>in</k>
+    <k>match</k> <a href="#L317">aux</a> <k>with</k>
+    | E_lit (L_aux ((L_num _ | L_true | L_false), _)) -&gt; Some <a href="#L317">exp</a>
+    | E_lit (L_aux ((L_bin _ | L_hex _), _)) -&gt;
+        (<k>match</k> Type_check.destruct_bitvector (Type_check.env_of <a href="#L317">exp</a>)
+            (Type_check.typ_of <a href="#L317">exp</a>) <k>with</k>
+         | Some width -&gt;
+             (<k>match</k> get_nexp_constant (nexp_simp <a href="#L324">width</a>) <k>with</k>
+              | Some width <k>when</k> <a s=11>Big_int</a>.compare <a href="#L324">width</a> (<a s=11>Big_int</a>.of_int 1) &gt;= 0 &amp;&amp;
+                  <a s=11>Big_int</a>.compare <a href="#L324">width</a> (<a s=11>Big_int</a>.of_int 2048) &lt;= 0 -&gt; <a href="#L326">Some</a> <a href="#L317">exp</a>
+              | _ -&gt; None)
+         | None -&gt; <a href="#L329">None</a>)
+    | E_id id -&gt;
+        (<k>match</k> Type_check.Env.lookup_id <a href="#L330">id</a> (Type_check.env_of <a href="#L317">exp</a>) <k>with</k>
+         | Local (Immutable, _) -&gt; Bindings.find_opt <a href="#L330">id</a> <a href="#L317">facts</a>
+         | _ -&gt; None)
+    | E_typ (typ, value) -&gt;
+        Option.bind (<a href="#L317">close</a> <a href="#L317">facts</a> <a href="#L334">value</a>) (<k>fun</k> value -&gt; <a href="#L318">rebuild</a> (<a href="#L334">E_typ</a> (<a href="#L334">typ</a>, <a href="#L335">value</a>)))
+    | E_app (id, arguments) <k>when</k> <a href="#L311">allowed_call</a> (Type_check.env_of <a href="#L317">exp</a>) <a s=12>id</a> -&gt;
+        Option.bind (Util.map_all (<a href="#L317">close</a> <a href="#L317">facts</a>) <a href="#L336">arguments</a>) (<k>fun</k> arguments -&gt;
+          <a href="#L318">rebuild</a> (<a href="#L336">E_app</a> (<a href="#L336">id</a>, <a href="#L337">arguments</a>)))
+    | _ -&gt; None <k>in</k>
+  <k>fun</k> facts exp -&gt;
+    <k>if</k> !Interactive.opt_interactive <k>then</k> None <k>else</k>
+    <k>try</k>
+      Option.bind (<a href="#L317">close</a> <a href="#L340">facts</a> <a href="#L340">exp</a>) (<k>fun</k> candidate -&gt;
+        <c>(* Resolve nested primitive results before typing their callers.
+           For eq_int(unsigned(byte),56), unsigned first produces a checked
+           integer literal. The equality's Boolean refinement then refers
+           to that value, not an unresolved existential integer witness.
+           Check every value against its inferred source result type: an
+           external declaration cannot supply an impossible constant fact. *)</c>
+        <k>let</k> <k>rec</k> evaluate (E_aux (aux, annotation) <k>as</k> candidate) =
+          <k>let</k> checked_arguments = <k>match</k> <a href="#L350">aux</a> <k>with</k>
+            | E_app (id,arguments) -&gt;
+                Option.map (<k>fun</k> arguments -&gt; <a href="#L350">E_aux</a> (<a href="#L352">E_app</a> (<a href="#L352">id</a>,<a href="#L353">arguments</a>), <a href="#L350">annotation</a>))
+                  (Util.map_all (<k>fun</k> argument -&gt;
+                    Option.map snd (<a href="#L350">evaluate</a> <a href="#L354">argument</a>)) <a href="#L352">arguments</a>)
+            | E_typ (typ,argument) -&gt;
+                Option.map (<k>fun</k> (_,argument) -&gt;
+                  <a href="#L350">E_aux</a> (<a href="#L356">E_typ</a> (<a href="#L356">typ</a>,<a href="#L357">argument</a>), <a href="#L350">annotation</a>)) (<a href="#L350">evaluate</a> <a href="#L356">argument</a>)
+            | E_lit _ -&gt; Some <a href="#L350">candidate</a>
+            | _ -&gt; None <k>in</k>
+          Option.bind <a href="#L351">checked_arguments</a> (<k>fun</k> candidate -&gt;
+            <k>let</k> environment = Type_check.Env.open_all_modules
+              (Type_check.env_of <a href="#L361">candidate</a>) <k>in</k>
+            <k>let</k> checked = Type_check.infer_exp <a href="#L362">environment</a>
+              (Type_check.strip_exp <a href="#L361">candidate</a>) <k>in</k>
+            <c>(* Inference can resolve an overload; validate its calls again. *)</c>
+            Option.bind (<a href="#L317">close</a> Bindings.empty <a href="#L364">checked</a>) (<k>fun</k> _ -&gt;
+              <k>let</k> interpreter = Interpreter.initial_state ~registers:<k>false</k>
+                ~fold_target:<g>"hol_light"</g> empty_ast <a href="#L362">environment</a> <a href="#L308">primops</a> <k>in</k>
+              <k>let</k> value = Constant_fold.run (Interpreter.Step
+                (<k>lazy</k> <g>""</g>, <a href="#L368">interpreter</a>, Interpreter.Monad.pure <a href="#L364">checked</a>, [])) <k>in</k>
+              <k>match</k> <a href="#L370">value</a> <k>with</k>
+              | V_int _ | V_bool _ | V_bitvector _ -&gt;
+                  <k>let</k> literal = Type_check.check_exp <a href="#L362">environment</a>
+                    (Constant_fold.exp_of_value <a href="#L370">value</a>) (Type_check.typ_of <a href="#L364">checked</a>) <k>in</k>
+                  Some (<a href="#L370">value</a>,<a href="#L374">literal</a>)
+              | _ -&gt; None)) <k>in</k>
+        <a href="#L350">evaluate</a> <a href="#L343">candidate</a>)
+    <k>with</k>
+    | Type_error.Type_error _ | Failure _ | Assert_failure _ | Not_found
+    | Division_by_zero -&gt; None
+
+<c>(* Follow immutable locals only within their lexical scope. Keep each
+   original RHS and evaluate a selected match/if condition once in the
+   emitted body. Ordered patterns and guards still determine selection;
+   an unknown matched guard prevents choosing a later case.
+   Bounds use the outer scope of a for-loop. Mutable declarations and
+   exception/case patterns cannot inherit facts from a shadowed name. *)</c>
+<k>let</k> <d s=27>prune_closed_selectors</d> state body =
+  <k>let</k> evaluate = <a s=26>closed_scalar_value</a> <a href="#L389">state</a> <k>in</k>
+  <k>let</k> without_pattern facts pattern =
+    Bindings.filter (<k>fun</k> id _ -&gt; not (IdSet.mem <a href="#L392">id</a> (pat_ids <a href="#L391">pattern</a>))) <a href="#L391">facts</a> <k>in</k>
+  <k>let</k> <k>rec</k> binder = <k>function</k>
+    | P_aux (P_id id, _) -&gt; Some <a href="#L394">id</a>
+    | P_aux ((P_typ (_, pattern) | P_var (pattern, _)), _) -&gt; <a href="#L393">binder</a> <a href="#L395">pattern</a>
+    | _ -&gt; None <k>in</k>
+  <k>let</k> bind facts pattern value =
+    <k>let</k> facts = <a href="#L391">without_pattern</a> <a href="#L397">facts</a> <a href="#L397">pattern</a> <k>in</k>
+    <k>match</k> <a href="#L393">binder</a> <a href="#L397">pattern</a>, <a href="#L397">value</a> <k>with</k>
+    | Some id, Some (_, literal) -&gt; Bindings.add <a href="#L400">id</a> <a href="#L400">literal</a> <a href="#L398">facts</a>
+    | _ -&gt; <a href="#L398">facts</a> <k>in</k>
+  <c>(* A supplied tuple can mix unknown inputs with selected literals.
+     Record only independently closed leaves, never a fact for the tuple
+     or for an unknown sibling. Reset every binder before entering scope. *)</c>
+  <k>let</k> bind_rhs facts pattern rhs =
+    <k>let</k> outer = <a href="#L405">facts</a> <k>in</k>
+    <k>let</k> <k>rec</k> leaves facts pattern rhs =
+      <k>match</k> <a href="#L407">pattern</a>, <a href="#L407">rhs</a> <k>with</k>
+      | P_aux ((P_typ (_, pattern) | P_var (pattern, _)), _), _ -&gt;
+          <a href="#L407">leaves</a> <a href="#L407">facts</a> <a href="#L409">pattern</a> <a href="#L407">rhs</a>
+      | _, E_aux (E_typ (_, rhs), _) -&gt; <a href="#L407">leaves</a> <a href="#L407">facts</a> <a href="#L407">pattern</a> <a href="#L411">rhs</a>
+      | P_aux (P_tuple patterns, _), E_aux (E_tuple values, _)
+          <k>when</k> List.length patterns = List.length values -&gt;
+          List.fold_left2 <a href="#L407">leaves</a> <a href="#L407">facts</a> <a href="#L412">patterns</a> <a href="#L412">values</a>
+      | _ -&gt;
+          (<k>match</k> <a href="#L393">binder</a> <a href="#L407">pattern</a>, <a href="#L390">evaluate</a> <a href="#L406">outer</a> <a href="#L407">rhs</a> <k>with</k>
+           | Some id, Some (_, literal) -&gt; Bindings.add <a href="#L417">id</a> <a href="#L417">literal</a> <a href="#L407">facts</a>
+           | _ -&gt; <a href="#L407">facts</a>) <k>in</k>
+    <a href="#L407">leaves</a> (<a href="#L391">without_pattern</a> <a href="#L405">facts</a> <a href="#L405">pattern</a>) <a href="#L405">pattern</a> <a href="#L405">rhs</a> <k>in</k>
+  <k>let</k> preserve (E_aux (_, annotation) <k>as</k> value) body =
+    <k>let</k> E_aux (_, result_annotation) = <a href="#L420">body</a> <k>in</k>
+    <a href="#L421">E_aux</a> (E_let (P_aux (P_wild, <a href="#L420">annotation</a>), <a href="#L420">value</a>, <a href="#L420">body</a>), result_annotation) <k>in</k>
+  <k>let</k> <k>rec</k> matches value = <k>function</k>
+    | P_aux (P_lit (L_aux (L_num expected, _)), _) -&gt;
+        (<k>match</k> <a href="#L423">value</a> <k>with</k> V_int value -&gt; Some (<a s=11>Big_int</a>.equal <a href="#L425">value</a> <a href="#L424">expected</a>) | _ -&gt; None)
+    | P_aux (P_wild, _) | P_aux (P_id _, _) -&gt; Some <k>true</k>
+    | P_aux (P_typ (_, pattern), _) -&gt; <a href="#L423">matches</a> <a href="#L423">value</a> <a href="#L427">pattern</a>
+    | _ -&gt; None <k>in</k>
+  <k>let</k> <k>rec</k> rewrite facts (E_aux (aux, annotation) <k>as</k> exp) =
+    <k>let</k> rewrap aux = <a href="#L429">E_aux</a> (<a href="#L430">aux</a>, <a href="#L429">annotation</a>) <k>in</k>
+    <k>let</k> case facts case =
+      <k>let</k> pattern, guard, body, annotation = destruct_pexp <a href="#L431">case</a> <k>in</k>
+      <k>let</k> facts = <a href="#L391">without_pattern</a> <a href="#L431">facts</a> <a href="#L432">pattern</a> <k>in</k>
+      construct_pexp (<a href="#L432">pattern</a>, Option.map (<a href="#L429">rewrite</a> <a href="#L433">facts</a>) guard,
+        <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L389">body</a>, <a href="#L429">annotation</a>) <k>in</k>
+    <k>match</k> <a href="#L429">aux</a> <k>with</k>
+    | E_let (pattern, rhs, body) -&gt;
+        <k>let</k> rhs = <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L437">rhs</a> <k>in</k>
+        <a href="#L430">rewrap</a> (<a href="#L437">E_let</a> (<a href="#L437">pattern</a>, <a href="#L438">rhs</a>, <a href="#L429">rewrite</a> (<a href="#L405">bind_rhs</a> <a href="#L433">facts</a> <a href="#L437">pattern</a> <a href="#L438">rhs</a>) <a href="#L437">body</a>))
+    | E_internal_plet (pattern, rhs, body) -&gt;
+        <a href="#L430">rewrap</a> (<a href="#L440">E_internal_plet</a> (<a href="#L440">pattern</a>, <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L440">rhs</a>,
+          <a href="#L429">rewrite</a> (<a href="#L391">without_pattern</a> <a href="#L433">facts</a> <a href="#L440">pattern</a>) <a href="#L440">body</a>))
+    | E_if (condition, yes, no) -&gt;
+        <k>let</k> condition = <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L443">condition</a> <k>in</k>
+        (<k>match</k> <a href="#L390">evaluate</a> <a href="#L433">facts</a> <a href="#L444">condition</a> <k>with</k>
+         | Some (V_bool value, _) -&gt;
+             <a href="#L420">preserve</a> <a href="#L444">condition</a> (<a href="#L429">rewrite</a> <a href="#L433">facts</a> (<k>if</k> <a href="#L446">value</a> <k>then</k> <a href="#L443">yes</a> <k>else</k> <a href="#L443">no</a>))
+         | _ -&gt; <a href="#L430">rewrap</a> (<a href="#L443">E_if</a> (<a href="#L444">condition</a>, <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L443">yes</a>, <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L443">no</a>)))
+    | E_match (selector, cases) -&gt;
+        <k>let</k> selector = <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L449">selector</a> <k>in</k>
+        (<k>match</k> <a href="#L390">evaluate</a> <a href="#L433">facts</a> <a href="#L450">selector</a> <k>with</k>
+         | Some (value, _) <k>as</k> known -&gt;
+             (<k>match</k> select <a href="#L433">facts</a> <a href="#L450">selector</a> <a href="#L452">known</a> <a href="#L452">value</a> <a href="#L449">cases</a> <k>with</k>
+              | Some selected -&gt; <a href="#L454">selected</a>
+              | None -&gt; <a href="#L430">rewrap</a> (<a href="#L449">E_match</a> (<a href="#L450">selector</a>, List.map (<a href="#L431">case</a> <a href="#L433">facts</a>) <a href="#L449">cases</a>)))
+         | _ -&gt; <a href="#L430">rewrap</a> (<a href="#L449">E_match</a> (<a href="#L450">selector</a>, List.map (<a href="#L431">case</a> <a href="#L433">facts</a>) <a href="#L449">cases</a>)))
+    | E_try (body, cases) -&gt;
+        <a href="#L430">rewrap</a> (<a href="#L457">E_try</a> (<a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L457">body</a>, List.map (<a href="#L431">case</a> <a href="#L433">facts</a>) <a href="#L457">cases</a>))
+    | E_for (id, first, last, step, order, body) -&gt;
+        <a href="#L430">rewrap</a> (<a href="#L459">E_for</a> (<a href="#L459">id</a>, <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L459">first</a>, <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L459">last</a>,
+          <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L459">step</a>, <a href="#L459">order</a>, <a href="#L429">rewrite</a> (Bindings.remove <a href="#L459">id</a> <a href="#L433">facts</a>) <a href="#L459">body</a>))
+    | E_var (lexp, rhs, body) -&gt;
+        <a href="#L430">rewrap</a> (<a href="#L462">E_var</a> (<a href="#L462">lexp</a>, <a href="#L429">rewrite</a> <a href="#L433">facts</a> <a href="#L462">rhs</a>, <a href="#L429">rewrite</a> Bindings.empty <a href="#L462">body</a>))
+    | _ -&gt;
+        Rewriter.rewrite_exp {Rewriter.rewriters_base <k>with</k>
+          rewrite_exp = (<k>fun</k> _ -&gt; rewrite facts)} <a href="#L429">exp</a>
+  <k>and</k> select facts selector known value = <k>function</k>
+    | [] -&gt; None
+    | case :: remaining -&gt;
+        <k>let</k> pattern, guard, body, _ = destruct_pexp <a href="#L469">case</a> <k>in</k>
+        <k>match</k> <a href="#L423">matches</a> <a href="#L467">value</a> <a href="#L470">pattern</a> <k>with</k>
+        | Some <k>false</k> -&gt; select <a href="#L467">facts</a> <a href="#L467">selector</a> <a href="#L467">known</a> <a href="#L467">value</a> remaining
+        | Some <k>true</k> -&gt;
+            <k>let</k> inside = <a href="#L397">bind</a> <a href="#L467">facts</a> <a href="#L470">pattern</a> <a href="#L467">known</a> <k>in</k>
+            <k>let</k> chosen () =
+              <k>let</k> body = <a href="#L429">rewrite</a> <a href="#L474">inside</a> <a href="#L389">body</a> <k>in</k>
+              <k>let</k> body = <k>match</k> guard <k>with</k> None -&gt; <a href="#L476">body</a> | Some guard -&gt; <a href="#L420">preserve</a> <a href="#L477">guard</a> <a href="#L476">body</a> <k>in</k>
+              <c>(* A guarded case variable whose selector is not itself a
+                 literal is bound to the selector's value. In
+                 decode_execute's
+                   op if 80 &lt;= op &amp; op &lt;= 87 =&gt; { let reg_field :
+                     range(0, 7) = op - 80; ... }
+                 for an acquired PUSH opcode, the removed guard
+                 established the range for the checker, and a bare op of
+                 type range(0, 255) would lose it. A selector other than a
+                 local variable is still evaluated first. An unguarded
+                 case variable is bound to the selector, as before. *)</c>
+              <k>let</k> <k>rec</k> literal = <k>function</k>
+                | E_aux (E_lit _, _) -&gt; <k>true</k>
+                | E_aux (E_typ (_, value), _) -&gt; <a href="#L488">literal</a> <a href="#L490">value</a>
+                | _ -&gt; <k>false</k> <k>in</k>
+              <k>match</k> <a href="#L393">binder</a> <a href="#L470">pattern</a>, <a href="#L467">known</a> <k>with</k>
+              | Some _, Some (_, value) <k>when</k> guard &lt;&gt; None &amp;&amp; not (<a href="#L488">literal</a> <a href="#L467">selector</a>) -&gt;
+                  <k>let</k> E_aux (_, annotation) = <a href="#L477">body</a> <k>in</k>
+                  <k>let</k> bound = <a href="#L494">E_aux</a> (E_let (<a href="#L470">pattern</a>, <a href="#L493">value</a>, <a href="#L477">body</a>), annotation) <k>in</k>
+                  (<k>match</k> <a href="#L467">selector</a> <k>with</k>
+                   | E_aux (E_id id, _) <k>when</k> not (Type_check.Env.is_register <a s=12>id</a>
+                       (Type_check.env_of <a href="#L467">selector</a>)) -&gt; <a href="#L493">Some</a> <a href="#L495">bound</a>
+                   | _ -&gt; <a href="#L493">Some</a> (<a href="#L420">preserve</a> <a href="#L467">selector</a> <a href="#L495">bound</a>))
+              | Some _, _ -&gt;
+                  <k>let</k> E_aux (_, annotation) = <a href="#L477">body</a> <k>in</k>
+                  <a href="#L500">Some</a> (<a href="#L501">E_aux</a> (E_let (<a href="#L470">pattern</a>, <a href="#L467">selector</a>, <a href="#L477">body</a>), annotation))
+              | None, _ -&gt; Some (<a href="#L420">preserve</a> <a href="#L467">selector</a> <a href="#L477">body</a>) <k>in</k>
+            (<k>match</k> guard <k>with</k>
+             | None -&gt; <a href="#L475">chosen</a> ()
+             | Some guard -&gt;
+                 (<k>match</k> <a href="#L390">evaluate</a> <a href="#L474">inside</a> <a href="#L506">guard</a> <k>with</k>
+                  | Some (V_bool <k>true</k>, _) -&gt; <a href="#L475">chosen</a> ()
+                  | Some (V_bool <k>false</k>, _) -&gt; select <a href="#L467">facts</a> <a href="#L467">selector</a> <a href="#L467">known</a> <a href="#L467">value</a> remaining
+                  | _ -&gt; <a href="#L503">None</a>))
+        | _ -&gt; None <k>in</k>
+  <a href="#L429">rewrite</a> Bindings.empty <a href="#L477">body</a>
+
+<c>(* Use the checked source type for both formal and acquired selections.
+   Width and range checks precede construction; a selected byte cannot wrap
+   or silently become a value outside a dependent numeric constraint. *)</c>
+<k>let</k> <d s=28>checked_selection_literal</d> env loc typ value =
+  <k>let</k> fail message =
+    raise (Reporting.err_general <a href="#L517">loc</a> (<g>"HOL input lift: "</g> ^ <a href="#L518">message</a>)) <k>in</k>
+  <k>let</k> numeric = <k>match</k> Type_check.Env.expand_synonyms <a href="#L517">env</a> <a href="#L517">typ</a> <k>with</k>
+    | Typ_aux (Typ_id id, _) <k>when</k> string_of_id <a s=12>id</a> = <g>"int"</g> -&gt; <k>true</k>
+    | _ -&gt; Option.is_some (Type_check.destruct_range <a href="#L517">env</a> <a href="#L517">typ</a>) <k>in</k>
+  <k>if</k> not (KidSet.is_empty (tyvars_of_typ <a href="#L517">typ</a>)) <k>then</k>
+    <a href="#L518">fail</a> <g>"fixed argument requires a closed numeric type or bitvector width"</g>;
+  <k>let</k> literal = <k>if</k> <a href="#L520">numeric</a> <k>then</k> <a s=0>int</a> <a href="#L517">value</a> <k>else</k>
+    <k>match</k> Type_check.destruct_bitvector <a href="#L517">env</a> <a href="#L517">typ</a> <k>with</k>
+    | Some width -&gt;
+        <k>let</k> width = <k>match</k> get_nexp_constant (nexp_simp <a href="#L527">width</a>) <k>with</k>
+          | Some width <k>when</k> <a s=11>Big_int</a>.compare width (<a s=11>Big_int</a>.of_int 1) &gt;= 0 &amp;&amp;
+              <a s=11>Big_int</a>.compare width (<a s=11>Big_int</a>.of_int 2048) &lt;= 0 -&gt;
+              <a s=11>Big_int</a>.to_int <a href="#L529">width</a>
+          | _ -&gt; <a href="#L518">fail</a> <g>"fixed bit argument requires width 1 through 2048"</g> <k>in</k>
+        <k>let</k> integer = <a s=11>Big_int</a>.of_int <a href="#L517">value</a> <k>in</k>
+        <k>if</k> <a href="#L517">value</a> &lt; 0 ||
+            <a s=11>Big_int</a>.compare <a href="#L533">integer</a> (<a s=11>Big_int</a>.pow_int_positive 2 <a href="#L528">width</a>) &gt;= 0 <k>then</k>
+          <a href="#L518">fail</a> <g>"fixed bit argument is outside its source width"</g>;
+        <c>(* Sail's conversion is MSB-first and truncates to width. *)</c>
+        <k>let</k> digits = List.map (<k>function</k>
+          | Ast.Bit.B0 -&gt; Bin_0 | Ast.Bit.B1 -&gt; Bin_1)
+          (Sail_lib.to_bits' <a href="#L528">width</a> <a href="#L533">integer</a>) <k>in</k>
+        mk_lit_exp (L_bin (non_empty_singleton <a href="#L538">digits</a>))
+    | None -&gt;
+        <a href="#L518">fail</a> <g>"fixed argument requires a closed numeric type or bitvector width"</g> <k>in</k>
+  <k>try</k> Type_check.check_exp <a href="#L517">env</a> <a href="#L525">literal</a> <a href="#L517">typ</a> <k>with</k>
+  | Type_error.Type_error _ -&gt;
+      <a href="#L518">fail</a> <g>"fixed argument does not satisfy its source type"</g>
+
+<c>(* Sail's substitution handles immutable let/case shadowing. Reject the
+   mutable/reference/loop-binder cases it does not preserve for a removed
+   formal parameter. After specialization the entire derived function is
+   rechecked, including remaining signature constraints and effect order. *)</c>
+<k>let</k> <d s=29>specialize_arguments</d> state pat arguments types body fixed =
+  <k>let</k> fail loc message =
+    raise (Reporting.err_general <a href="#L553">loc</a> (<g>"HOL input lift: "</g> ^ <a href="#L553">message</a>)) <k>in</k>
+  <k>if</k> <a href="#L552">fixed</a> = [] <k>then</k> <a href="#L552">arguments</a>, <a href="#L552">types</a>, <a href="#L552">body</a> <k>else</k> <k>begin</k>
+    <k>let</k> names = List.map fst <a href="#L552">fixed</a> <k>in</k>
+    <k>if</k> List.length <a href="#L556">names</a> &lt;&gt; List.length (List.sort_uniq String.compare <a href="#L556">names</a>) <k>then</k>
+      <a href="#L553">fail</a> (pat_loc <a href="#L552">pat</a>) <g>"duplicate fixed argument"</g>;
+    <k>let</k> <k>rec</k> parameter = <k>function</k>
+      | P_aux ((P_typ (_, pattern) | P_var (pattern, _)), _) -&gt; <a href="#L559">parameter</a> <a href="#L560">pattern</a>
+      | P_aux (P_id id, _) -&gt; Some <a href="#L561">id</a>
+      | _ -&gt; None <k>in</k>
+    <k>let</k> paired = List.combine <a href="#L552">arguments</a> <a href="#L552">types</a> <k>in</k>
+    <k>let</k> selected = List.map (<k>fun</k> (name, value) -&gt;
+      <k>let</k> id, typ = <k>match</k> List.find_opt (<k>fun</k> (pattern, _) -&gt;
+        Option.map string_of_id (<a href="#L559">parameter</a> <a href="#L565">pattern</a>) = Some <a href="#L564">name</a>) <a href="#L563">paired</a> <k>with</k>
+      | Some (pattern, typ) -&gt; Option.get (<a href="#L559">parameter</a> <a href="#L567">pattern</a>), <a href="#L567">typ</a>
+      | None -&gt; <a href="#L553">fail</a> (pat_loc <a href="#L552">pat</a>) (<g>"unknown fixed argument: "</g> ^ <a href="#L564">name</a>) <k>in</k>
+      <k>let</k> env = Type_check.env_of_pat <a href="#L552">pat</a> <k>in</k>
+      <k>let</k> checked = <a s=28>checked_selection_literal</a> <a href="#L569">env</a> (pat_loc <a href="#L552">pat</a>) typ <a href="#L564">value</a> <k>in</k>
+      <k>let</k> <k>rec</k> declares = <k>function</k>
+        | LE_aux ((LE_id binder | LE_typ (_, binder)), _) -&gt;
+            Id.compare <a href="#L565">id</a> <a href="#L572">binder</a> = 0
+        | LE_aux (LE_tuple declarations, _) -&gt; List.exists <a href="#L571">declares</a> <a href="#L574">declarations</a>
+        | _ -&gt; <k>false</k> <k>in</k>
+      ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+        e_ref = (<k>fun</k> referenced -&gt;
+          <k>if</k> Id.compare id referenced = 0 <k>then</k>
+            fail (id_loc referenced) <g>"fixed argument is referenced"</g>;
+          E_ref referenced);
+        e_var = (<k>fun</k> (lexp, value, body) -&gt;
+          <k>if</k> <a href="#L571">declares</a> <a href="#L581">lexp</a> <k>then</k>
+            <a href="#L553">fail</a> (lexp_loc <a href="#L581">lexp</a>) <g>"fixed argument has a mutable shadow"</g>;
+          E_var (<a href="#L581">lexp</a>, <a href="#L581">value</a>, <a href="#L581">body</a>));
+        e_for = (<k>fun</k> (binder, first, last, step, order, body) -&gt;
+          <k>if</k> Id.compare <a href="#L565">id</a> <a href="#L585">binder</a> = 0 <k>then</k>
+            <a href="#L553">fail</a> (id_loc <a href="#L585">binder</a>) <g>"fixed argument has a loop shadow"</g>;
+          E_for (<a href="#L585">binder</a>, <a href="#L585">first</a>, <a href="#L585">last</a>, <a href="#L585">step</a>, <a href="#L585">order</a>, <a href="#L585">body</a>))
+      } <a href="#L552">body</a>);
+      <a href="#L565">id</a>, <a href="#L570">checked</a>
+    ) <a href="#L552">fixed</a> <k>in</k>
+    <k>let</k> body = List.fold_left (<k>fun</k> body (id, value) -&gt;
+      <a s=30>subst</a> <a href="#L592">id</a> <a href="#L592">value</a> <a href="#L592">body</a>) <a href="#L552">body</a> <a href="#L564">selected</a> <a s=31>|&gt;</a> <a s=27>prune_closed_selectors</a> state <k>in</k>
+    <k>let</k> remaining = List.filter (<k>fun</k> (pattern, _) -&gt;
+      <k>match</k> <a href="#L559">parameter</a> <a href="#L594">pattern</a> <k>with</k>
+      | Some id -&gt; not (List.mem (string_of_id <a href="#L596">id</a>) <a href="#L556">names</a>)
+      | None -&gt; <k>true</k>) <a href="#L563">paired</a> <k>in</k>
+    <k>let</k> arguments, types = List.split <a href="#L594">remaining</a> <k>in</k>
+    <a href="#L598">arguments</a>, <a href="#L552">types</a>, <a href="#L592">body</a>
+  <k>end</k>
+
+<c>(* Read the checked clause and original signature used by both direct
+   input lifting and retained-helper redirection. *)</c>
+<k>let</k> <d s=32>checked_source</d> (state : Interactive.State.istate) source fixed =
+  <k>let</k> fail loc message =
+    raise (Reporting.err_general <a href="#L605">loc</a> (<g>"HOL input lift: "</g> ^ <a href="#L605">message</a>)) <k>in</k>
+  <k>let</k> source_id = mk_id <a href="#L604">source</a> <k>in</k>
+  <k>let</k> definition, pat, body =
+    <k>match</k> List.find_opt (<k>function</k>
+      | DEF_aux (DEF_fundef (FD_aux (FD_function (_, _, clauses), _)), _) -&gt;
+          List.exists (<k>function</k>
+            | FCL_aux (FCL_funcl (id, _), _) -&gt; Id.compare <a href="#L612">id</a> <a href="#L607">source_id</a> = 0) <a href="#L610">clauses</a>
+      | _ -&gt; <k>false</k>) state.ast.defs <k>with</k>
+    | Some (DEF_aux (DEF_fundef (FD_aux (FD_function (_, _, [
+        FCL_aux (FCL_funcl (_, Pat_aux (Pat_exp (pat, body), _)), _)
+      ]), _)), _) <k>as</k> definition) -&gt; definition, pat, <a s=9>body</a>
+    | _ -&gt; <a s=33>fail</a> Parse_ast.Unknown <g>"requires one unguarded source function clause"</g> <k>in</k>
+  <k>let</k> loc = def_loc definition <k>in</k>
+  <k>let</k> quantifiers, signature =
+    <k>if</k> fixed = [] <k>then</k> Type_check.Env.get_val_spec_orig source_id state.env
+    <k>else</k>
+      <c>(* The environment represents range parameters by quantified atoms.
+         The original checked declaration retains their closed source range. *)</c>
+      <k>match</k> List.find_map (<k>function</k>
+        | DEF_aux (DEF_val (VS_aux (VS_val_spec (
+            TypSchm_aux (TypSchm_ts (quantifiers, signature), _), id, _), _)), _)
+            <k>when</k> Id.compare <a s=12>id</a> source_id = 0 -&gt; Some (<a href="#L626">quantifiers</a>, <a href="#L626">signature</a>)
+        | _ -&gt; None) state.ast.defs <k>with</k>
+      | Some specification -&gt; <a href="#L629">specification</a>
+      | None -&gt; <a s=33>fail</a> <a href="#L618">loc</a> <g>"source has no checked declaration"</g> <k>in</k>
+  <k>let</k> argument_types, result = <k>match</k> signature <k>with</k>
+    | Typ_aux (Typ_fn (arguments, result), _) -&gt; <a href="#L632">arguments</a>, <a href="#L632">result</a>
+    | _ -&gt; <a s=33>fail</a> <a href="#L618">loc</a> <g>"source declaration is not a function"</g> <k>in</k>
+  definition, pat, <a s=9>body</a>, <a href="#L619">quantifiers</a>, <a href="#L631">argument_types</a>, result
+
+<k>let</k> <d s=34>argument_patterns</d> pat types =
+  <k>let</k> <k>rec</k> unwrap = <k>function</k>
+    | P_aux (P_typ (_, pat), _) -&gt; <a href="#L637">unwrap</a> <a href="#L638">pat</a>
+    | pat -&gt; <a href="#L639">pat</a> <k>in</k>
+  <k>match</k> <a href="#L636">types</a>, <a href="#L637">unwrap</a> (Type_check.strip_pat <a href="#L639">pat</a>) <k>with</k>
+  | [_], pat -&gt; [<a href="#L641">pat</a>]
+  | types, P_aux (P_tuple pats, _) <k>when</k> List.length <a href="#L636">types</a> = List.length pats -&gt; <a href="#L642">pats</a>
+  | _ -&gt; raise (Reporting.err_general (pat_loc <a href="#L636">pat</a>)
+      <g>"HOL input lift: source pattern does not match its parameter list"</g>)
+
+<k>let</k> <d s=35>real_source_span</d> location =
+  <k>match</k> Reporting.simp_loc <a href="#L646">location</a> <k>with</k>
+  | Some (first,last) <k>when</k> first.pos_fname = last.pos_fname &amp;&amp;
+      first.pos_lnum &gt; 0 &amp;&amp; last.pos_lnum &gt;= first.pos_lnum &amp;&amp;
+      first.pos_cnum &gt;= 0 &amp;&amp; first.pos_cnum &lt; last.pos_cnum -&gt; <a href="#L648">Some</a> (<a href="#L648">first</a>,<a href="#L648">last</a>)
+  | _ -&gt; None
+
+<k>let</k> <d s=36>original_source_call</d> body callee matched =
+  <k>let</k> fail message =
+    raise (Reporting.err_general (exp_loc <a href="#L653">matched</a>) (<g>"HOL input lift: "</g> ^ <a href="#L654">message</a>)) <k>in</k>
+  <k>let</k> span = <k>match</k> <a s=35>real_source_span</a> (exp_loc <a href="#L653">matched</a>) <k>with</k>
+    | Some span -&gt; <a href="#L657">span</a>
+    | None -&gt; <a href="#L654">fail</a> <g>"selected input has no original source span"</g> <k>in</k>
+  <k>let</k> originals = ref [] <k>in</k>
+  ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+    e_aux = (<k>fun</k> (aux, annotation) -&gt;
+      <k>let</k> exp = E_aux (aux, annotation) <k>in</k>
+      (<k>match</k> aux <k>with</k>
+       | E_app (<a s=12>id</a>, _) <k>when</k> string_of_id <a s=12>id</a> = <a href="#L653">callee</a> &amp;&amp;
+           Reporting.simp_loc (exp_loc exp) = Some <a href="#L656">span</a> -&gt;
+           <a href="#L659">originals</a> := exp :: !<a href="#L659">originals</a>
+       | _ -&gt; ());
+      exp)} <a s=9>body</a>);
+  <k>match</k> !originals <k>with</k>
+  | [exp] -&gt; Type_check.strip_exp <a href="#L670">exp</a>
+  | _ -&gt; <a s=33>fail</a> <g>"selected input has no unique original source call"</g>
+
+<k>let</k> <d s=37>literal_input_argument</d> =
+  <k>let</k> <k>rec</k> literal = <k>function</k>
+    | E_aux (E_lit _, _) -&gt; <k>true</k>
+    | E_aux (E_typ (_, value), _) -&gt; <a href="#L674">literal</a> <a href="#L676">value</a>
+    | _ -&gt; <k>false</k> <k>in</k>
+  <a href="#L674">literal</a>
+
+<k>type</k> prepared_lift_source = {
+  definition : Type_check.typed_def;
+  pattern : Type_check.tannot pat;
+  original_body : Type_check.tannot exp;
+  <a s=9>body</a> : Type_check.tannot exp;
+  quantifiers : typquant;
+  arguments : uannot pat list;
+  argument_types : typ list;
+  result : typ;
+  identifiers : IdSet.t ref;
+  acquired_parameters : (<a s=12>id</a> * typ) list;
+  acquired_boundaries : input_boundary list;
+}
+
+<c>(* Prepare both direct and retained-helper clones in the same order.
+   First select closed formal arguments. Then replace one immutable input
+   acquisition, preserving its original let and tuple shape, and use only
+   its fixed leaf to select further source control flow.
+   The requested binder identifies that one acquisition. Other calls to
+   the same callee remain unless their source branch is then proved dead.
+
+   Every supplied tuple leaf has the type of the checked acquisition result.
+   Fixed leaves are checked literals, not copied calculations. Calls under
+   loops, nonliteral arguments and unbound result types fail closed. *)</c>
+<k>let</k> <d s=38>prepare_lift_source</d> (state : Interactive.State.istate) lift =
+  <k>let</k> fail loc message =
+    raise (Reporting.err_general <a href="#L705">loc</a> (<g>"HOL input lift: "</g> ^ <a href="#L705">message</a>)) <k>in</k>
+  <k>let</k> definition, pattern, original_body, quantifiers, types, result =
+    <a s=32>checked_source</a> <a href="#L704">state</a> lift.source_function lift.fixed_arguments <k>in</k>
+  <k>let</k> loc = def_loc <a href="#L707">definition</a> <k>in</k>
+  <k>let</k> arguments, argument_types, selected =
+    <a s=29>specialize_arguments</a> <a href="#L704">state</a> pattern (<a s=34>argument_patterns</a> pattern <a s=39>types</a>)
+      <a s=39>types</a> original_body lift.fixed_arguments <k>in</k>
+  <k>let</k> identifiers = ref (IdSet.union (ids_of_ast state.ast) (pat_ids pattern)) <k>in</k>
+  <k>let</k> remember id = <a href="#L713">identifiers</a> := IdSet.add <a href="#L714">id</a> !<a href="#L713">identifiers</a> <k>in</k>
+  <k>let</k> pat_alg = {Rewriter.id_pat_alg <k>with</k> p_aux = (<k>fun</k> (aux, annotation) -&gt;
+    <k>let</k> pat = P_aux (aux, annotation) <k>in</k>
+    identifiers := IdSet.union (pat_ids pat) !identifiers; pat)} <k>in</k>
+  ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k> pat_alg;
+    e_id = (<k>fun</k> id -&gt; <a href="#L714">remember</a> <a href="#L719">id</a>; E_id <a href="#L719">id</a>);
+    e_ref = (<k>fun</k> id -&gt; <a href="#L714">remember</a> <a href="#L720">id</a>; E_ref <a href="#L720">id</a>);
+    e_app = (<k>fun</k> (id,args) -&gt; <a href="#L714">remember</a> <a href="#L721">id</a>; E_app (<a href="#L721">id</a>,<a href="#L721">args</a>));
+    e_for = (<k>fun</k> (id,a,b,c,d,e) -&gt; <a href="#L714">remember</a> <a href="#L722">id</a>; E_for (<a href="#L722">id</a>,<a href="#L722">a</a>,<a href="#L722">b</a>,<a href="#L722">c</a>,<a href="#L722">d</a>,<a href="#L722">e</a>));
+    le_id = (<k>fun</k> id -&gt; <a href="#L714">remember</a> <a href="#L723">id</a>; LE_id <a href="#L723">id</a>);
+    le_typ = (<k>fun</k> (typ,id) -&gt; <a href="#L714">remember</a> <a href="#L724">id</a>; LE_typ (<a href="#L724">typ</a>,<a href="#L724">id</a>))
+  } original_body);
+  <k>let</k> <k>rec</k> fresh index =
+    <k>let</k> name = <g>"__hol_input"</g> ^ string_of_int <a href="#L726">index</a> <k>in</k>
+    <k>if</k> IdSet.mem (mk_id <a href="#L727">name</a>) !<a href="#L713">identifiers</a> <k>then</k> <a href="#L726">fresh</a> (<a href="#L726">index</a> + 1) <k>else</k>
+    <k>let</k> id = mk_id ~<a href="#L709">loc</a> <a href="#L727">name</a> <k>in</k> <a href="#L714">remember</a> <a href="#L729">id</a>; <a href="#L729">id</a> <k>in</k>
+  <k>let</k> body, acquired_parameters, acquired_boundaries = <k>match</k> lift.acquired <k>with</k>
+    | None -&gt; selected, [], []
+    | Some selection -&gt;
+        <k>let</k> body = <a s=27>prune_closed_selectors</a> <a href="#L704">state</a> selected <k>in</k>
+        <k>let</k> <k>rec</k> selected_call = <k>function</k>
+          | E_aux (E_app (id, _), _) <k>as</k> exp
+              <k>when</k> string_of_id <a href="#L729">id</a> = selection.callee -&gt; Some <a href="#L735">exp</a>
+          | E_aux (E_typ (_, exp), _) -&gt; <a href="#L734">selected_call</a> <a href="#L737">exp</a>
+          | _ -&gt; None <k>in</k>
+        <k>let</k> fixed_name, fixed_value = selection.fixed_binding <k>in</k>
+        <k>let</k> binds_fixed pattern =
+          IdSet.exists (<k>fun</k> id -&gt; string_of_id <a href="#L741">id</a> = <a href="#L739">fixed_name</a>) (pat_ids <a href="#L740">pattern</a>) <k>in</k>
+        <k>let</k> contains_binding exp =
+          <k>let</k> found = ref <k>false</k> <k>in</k>
+          ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+            e_let = (<k>fun</k> (pattern,rhs,body) -&gt;
+              <k>if</k> binds_fixed pattern &amp;&amp; Option.is_some (selected_call rhs) <k>then</k>
+                found := <k>true</k>;
+              E_let (pattern,rhs,body))} <a href="#L742">exp</a>);
+          !<a href="#L743">found</a> <k>in</k>
+        <k>let</k> other_bindings = ref <k>false</k> <k>and</k> bindings = ref [] <k>in</k>
+        ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+          e_aux = (<k>fun</k> (aux, annotation) -&gt;
+            <k>let</k> exp = E_aux (aux, annotation) <k>in</k>
+            (<k>match</k> aux <k>with</k>
+             | E_let (pat,rhs,tail) -&gt;
+                 Option.iter (<k>fun</k> <a s=4>call</a> -&gt;
+                   <k>if</k> binds_fixed pat <k>then</k>
+                     bindings := (pat,<a s=40>rhs</a>,tail,<a s=4>call</a>) :: !<a href="#L750">bindings</a>
+                   <k>else</k> <a href="#L750">other_bindings</a> := <k>true</k>) (<a href="#L734">selected_call</a> <a s=40>rhs</a>)
+             | (E_for _ | E_loop _) <k>when</k> <a href="#L742">contains_binding</a> exp -&gt;
+                 <a href="#L705">fail</a> (exp_loc exp) <g>"acquired calls under loops are unsupported"</g>
+             | _ -&gt; ());
+            exp)} <a s=9>body</a>);
+        <k>let</k> pat, rhs, tail, matched = <k>match</k> !bindings <k>with</k>
+          | [binding] -&gt; <a href="#L765">binding</a>
+          | [] <k>when</k> !other_bindings -&gt;
+              <a s=33>fail</a> loc (<g>"unknown acquired fixed binding: "</g> ^ fixed_name)
+          | _ -&gt; <a s=33>fail</a> loc <g>"requires exactly one immutable acquired-input let"</g> <k>in</k>
+        <k>let</k> call_arguments = <k>match</k> matched <k>with</k>
+          | E_aux (E_app (_,arguments), _) -&gt; <a href="#L770">arguments</a>
+          | _ -&gt; <k>assert</k> <k>false</k> <k>in</k>
+        <k>if</k> not (List.for_all <a s=37>literal_input_argument</a> <a href="#L769">call_arguments</a>) <k>then</k>
+          <a s=33>fail</a> (exp_loc matched) <g>"acquired call arguments must be literals"</g>;
+        <k>let</k> original = <a s=36>original_source_call</a> original_body selection.callee matched <k>in</k>
+        <k>let</k> selected = Type_check.strip_exp matched <k>in</k>
+        <k>let</k> fixed = ref None <k>and</k> parameters = ref [] <k>and</k> slots = ref [] <k>in</k>
+        <k>let</k> environment = Type_check.env_of <a s=40>rhs</a> <k>in</k>
+        <k>let</k> <k>rec</k> replace path pat typ =
+          <k>if</k> not (KidSet.is_empty (tyvars_of_typ <a href="#L778">typ</a>)) <k>then</k>
+            <a s=33>fail</a> (pat_loc <a href="#L778">pat</a>) <g>"acquired result field type must be closed"</g>;
+          <k>match</k> <a href="#L778">pat</a> <k>with</k>
+          | P_aux ((P_typ (_,pat) | P_var (pat,_)), _) -&gt; <a href="#L778">replace</a> <a href="#L778">path</a> <a href="#L782">pat</a> <a href="#L778">typ</a>
+          | P_aux (P_tuple patterns, (_, annotation)) -&gt;
+              (<k>match</k> Type_check.Env.expand_synonyms <a href="#L777">environment</a> <a href="#L778">typ</a> <k>with</k>
+               | Typ_aux (Typ_tuple types, _)
+                   <k>when</k> List.length <a href="#L783">patterns</a> = List.length <a s=39>types</a> -&gt;
+                   <k>let</k> values = List.mapi (<k>fun</k> index (pat,typ) -&gt;
+                     <a href="#L778">replace</a> (<a href="#L778">path</a> @ [<a href="#L787">index</a>]) <a href="#L787">pat</a> <a href="#L787">typ</a>) (List.combine <a href="#L783">patterns</a> <a href="#L785">types</a>) <k>in</k>
+                   E_aux (E_tuple <a href="#L787">values</a>, (pat_loc <a href="#L778">pat</a>, <a href="#L783">annotation</a>))
+               | _ -&gt; <a s=33>fail</a> (pat_loc <a href="#L778">pat</a>) <g>"acquired pattern does not match result type"</g>)
+          | P_aux (P_id id, (leaf_loc, _)) -&gt;
+              (<k>match</k> Type_check.Env.lookup_id <a href="#L791">id</a> (Type_check.env_of tail) <k>with</k>
+               | Local (Immutable, _) -&gt; ()
+               | _ -&gt; <a s=33>fail</a> <a href="#L791">leaf_loc</a> <g>"acquired result requires immutable identifier fields"</g>);
+              <k>if</k> string_of_id <a href="#L791">id</a> = fixed_name <k>then</k> <k>begin</k>
+                <k>if</k> !<a href="#L776">fixed</a> &lt;&gt; None <k>then</k> <a s=33>fail</a> <a href="#L791">leaf_loc</a> <g>"acquired fixed binding is ambiguous"</g>;
+                <k>let</k> value = <a s=28>checked_selection_literal</a> <a href="#L777">environment</a> <a href="#L791">leaf_loc</a> <a href="#L778">typ</a> fixed_value <k>in</k>
+                <a href="#L776">fixed</a> := Some {binding = fixed_name; <a href="#L797">value</a> = Type_check.strip_exp <a href="#L797">value</a>;
+                  binding_type = <a href="#L778">typ</a>; binding_path = <a href="#L778">path</a>};
+                <a href="#L797">value</a>
+              <k>end</k> <k>else</k> <k>begin</k>
+                <k>let</k> parameter = fresh 0 <k>in</k>
+                <k>let</k> input_index = List.length !<a href="#L776">parameters</a> <k>in</k>
+                <a href="#L776">parameters</a> := !<a href="#L776">parameters</a> @ [<a href="#L802">parameter</a>,<a href="#L778">typ</a>];
+                <a href="#L776">slots</a> := !<a href="#L776">slots</a> @ [{input_type = <a href="#L778">typ</a>; <a href="#L803">input_index</a>;
+                  <a href="#L802">parameter</a> = string_of_id <a href="#L802">parameter</a>; result_path = <a href="#L778">path</a>;
+                  forwarded_index = None}];
+                E_aux (E_id <a href="#L802">parameter</a>, (<a href="#L791">leaf_loc</a>, Type_check.mk_tannot <a href="#L777">environment</a> <a href="#L778">typ</a>))
+              <k>end</k>
+          | _ -&gt; <a s=33>fail</a> (pat_loc <a href="#L778">pat</a>) <g>"acquired result requires identifier or tuple fields"</g> <k>in</k>
+        <k>let</k> input_type = Type_check.typ_of <a s=40>rhs</a> <k>in</k>
+        <k>let</k> replacement = <a href="#L778">replace</a> [] <a href="#L764">pat</a> <a href="#L811">input_type</a> <k>in</k>
+        <k>let</k> fixed_binding = <k>match</k> !<a href="#L776">fixed</a> <k>with</k>
+          | Some fixed -&gt; <a href="#L814">Some</a> <a href="#L814">fixed</a>
+          | None -&gt; <a s=33>fail</a> (pat_loc <a href="#L764">pat</a>) (<g>"unknown acquired fixed binding: "</g> ^ fixed_name) <k>in</k>
+        <k>let</k> span = Option.get (<a s=35>real_source_span</a> (exp_loc matched)) <k>in</k>
+        <k>let</k> replaced = Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+          e_aux = (<k>fun</k> (aux, annotation) -&gt;
+            <k>match</k> aux <k>with</k>
+            | E_let (pat,rhs,tail) -&gt;
+                (<k>match</k> selected_call rhs <k>with</k>
+                 | Some <a s=4>call</a> <k>when</k> <a s=35>real_source_span</a> (exp_loc <a s=4>call</a>) = Some <a href="#L816">span</a> -&gt;
+                     E_aux (E_let (<a href="#L764">pat</a>,<a href="#L812">replacement</a>,tail), annotation)
+                 | _ -&gt; E_aux (aux,annotation))
+            | _ -&gt; E_aux (aux,annotation))} <a s=9>body</a> <k>in</k>
+        <a s=27>prune_closed_selectors</a> state replaced, !parameters,
+        [{lift; location = exp_loc matched; <a s=4>call</a> = original;
+          specialized_call = (<k>if</k> string_of_exp original = string_of_exp selected
+            <k>then</k> None <k>else</k> Some selected);
+          input_type; slots = !slots; fixed_binding;
+          replacement = Some (Type_check.strip_exp replacement); caller = None}] <k>in</k>
+  {definition; pattern; original_body; <a s=9>body</a>; quantifiers; arguments;
+   argument_types; result; identifiers; acquired_parameters; acquired_boundaries}
+
+<c>(* Clone a single checked function clause, preserving its source locations.
+   Require literal call arguments: deleting their evaluation then cannot
+   erase a register read/write, exception or early return. Calls in helpers
+   are not replaced. Match the requested number of static occurrences;
+   the default still rejects zero or multiple calls.
+
+   Multiple inputs require unique real source spans. Sort argument slots
+   by filename/start/end, not by fold callback order: a tree traversal is
+   not an execution trace. Replace each occurrence at its original place,
+   so branches, intervening writes and evaluation order remain unchanged.
+
+   A fresh parameter avoids capture by any original identifier. Adding the
+   call's result type to the original quantified signature also makes input
+   changes visible: fetch(4) requires 32 bits where fetch(1) required 8.
+   Existential witnesses not bound by that signature are rejected. *)</c>
+<k>let</k> <d s=41>lifted_definitions</d> (state : Interactive.State.istate) lift =
+  <k>let</k> fail loc message =
+    raise (Reporting.err_general <a href="#L851">loc</a> (<g>"HOL input lift: "</g> ^ <a href="#L851">message</a>)) <k>in</k>
+  <c>(* Zero inputs is meaningful only when the lift also selects a path,
+     by an acquired opcode or by fixed arguments: the selected body then
+     needs no instruction bytes after its prefixes and opcode, as for CLC
+     or BSWAP. Otherwise a lift that replaced nothing would be a no-op. *)</c>
+  <k>if</k> lift.expected_inputs &lt; 0 ||
+     (lift.expected_inputs = 0 &amp;&amp; lift.acquired = None &amp;&amp;
+      lift.fixed_arguments = []) <k>then</k>
+    <a href="#L851">fail</a> Parse_ast.Unknown <g>"expected input count must be positive"</g>;
+  <k>let</k> prepared = <a s=38>prepare_lift_source</a> <a href="#L850">state</a> <a href="#L850">lift</a> <k>in</k>
+  <k>let</k> loc = def_loc prepared.definition <k>in</k>
+  <k>let</k> pat = prepared.pattern <k>and</k> body = prepared.body <k>in</k>
+  <k>let</k> original_body = prepared.original_body <k>and</k> quantifiers = prepared.quantifiers <k>in</k>
+  <k>let</k> arguments = prepared.arguments <k>and</k> argument_types = prepared.argument_types
+  <k>and</k> result = prepared.result <k>in</k>
+  <k>let</k> derived = mk_id ~<a href="#L862">loc</a> (<a s=7>lifted_name</a> <a href="#L850">lift</a>) <k>in</k>
+  <k>if</k> IdSet.mem <a href="#L867">derived</a> (ids_of_ast state.ast) <k>then</k>
+    <a href="#L851">fail</a> <a href="#L862">loc</a> (<g>"derived name already exists: "</g> ^ <a s=7>lifted_name</a> <a href="#L850">lift</a>);
+  <k>let</k> identifiers = prepared.identifiers <k>in</k>
+  <k>let</k> remember id = <a href="#L870">identifiers</a> := IdSet.add <a href="#L871">id</a> !<a href="#L870">identifiers</a> <k>in</k>
+  <k>let</k> pat_alg = {Rewriter.id_pat_alg <k>with</k>
+    p_aux = (<k>fun</k> (aux, annotation) -&gt;
+      <k>let</k> pat = P_aux (aux, annotation) <k>in</k>
+      identifiers := IdSet.union (pat_ids pat) !identifiers;
+      pat);
+    p_id = (<k>fun</k> id -&gt; <a href="#L871">remember</a> <a href="#L877">id</a>; P_id <a href="#L877">id</a>);
+    p_as = (<k>fun</k> (pat, id) -&gt; <a href="#L871">remember</a> <a href="#L878">id</a>; P_as (<a href="#L878">pat</a>, <a href="#L878">id</a>))} <k>in</k>
+  ignore (Rewriter.fold_pat <a href="#L872">pat_alg</a> <a href="#L863">pat</a>);
+  <k>let</k> matches = ref [] <k>in</k>
+  <k>let</k> contains_input exp =
+    <k>let</k> found = ref <k>false</k> <k>in</k>
+    ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k> e_app = (<k>fun</k> (id, args) -&gt;
+      <k>if</k> List.mem (string_of_id id) (input_functions lift) <k>then</k> found := <k>true</k>;
+      E_app (id, args))} <a href="#L881">exp</a>);
+    !<a href="#L882">found</a> <k>in</k>
+  <k>let</k> e_aux (aux, annotation) =
+    <k>let</k> exp = E_aux (<a href="#L887">aux</a>, annotation) <k>in</k>
+    <k>match</k> <a href="#L887">aux</a> <k>with</k>
+    | E_app (callee, arguments)
+        <k>when</k> List.mem (string_of_id callee) (<a s=6>input_functions</a> <a href="#L850">lift</a>) -&gt;
+        <k>if</k> not lift.evaluate_arguments &amp;&amp; lift.input_size = None &amp;&amp;
+           not (List.for_all <a s=37>literal_input_argument</a> <a href="#L890">arguments</a>) <k>then</k>
+          <a href="#L851">fail</a> (exp_loc <a href="#L888">exp</a>) <g>"input call arguments must be literals"</g>;
+        <k>if</k> lift.input_size &lt;&gt; None &amp;&amp; List.length <a href="#L890">arguments</a> &lt;&gt; 1 <k>then</k>
+          <a href="#L851">fail</a> (exp_loc <a href="#L888">exp</a>) <g>"a sized input call requires one argument"</g>;
+        <a href="#L880">matches</a> := <a href="#L888">exp</a> :: !<a href="#L880">matches</a>;
+        <a href="#L888">exp</a>
+    | (E_for _ | E_loop _) <k>when</k> <a href="#L881">contains_input</a> <a href="#L888">exp</a> -&gt;
+        <a href="#L851">fail</a> (exp_loc <a href="#L888">exp</a>) <g>"input calls under loops are unsupported"</g>
+    | _ -&gt; <a href="#L888">exp</a> <k>in</k>
+  ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+    e_aux; <a href="#L872">pat_alg</a>;
+    e_id = (<k>fun</k> id -&gt; <a href="#L871">remember</a> <a href="#L904">id</a>; E_id <a href="#L904">id</a>);
+    e_ref = (<k>fun</k> id -&gt; <a href="#L871">remember</a> <a href="#L905">id</a>; E_ref <a href="#L905">id</a>);
+    e_app = (<k>fun</k> (id, arguments) -&gt; <a href="#L871">remember</a> <a href="#L906">id</a>; E_app (<a href="#L906">id</a>, <a href="#L906">arguments</a>));
+    e_for = (<k>fun</k> (id, first, last, step, order, body) -&gt;
+      <a href="#L871">remember</a> <a href="#L907">id</a>; E_for (<a href="#L907">id</a>, <a href="#L907">first</a>, <a href="#L907">last</a>, <a href="#L907">step</a>, <a href="#L907">order</a>, <a href="#L907">body</a>));
+    le_id = (<k>fun</k> id -&gt; <a href="#L871">remember</a> <a href="#L909">id</a>; LE_id <a href="#L909">id</a>);
+    le_typ = (<k>fun</k> (typ, id) -&gt; <a href="#L871">remember</a> <a href="#L910">id</a>; LE_typ (<a href="#L910">typ</a>, <a href="#L910">id</a>))
+  } <a href="#L863">body</a>);
+  <k>if</k> List.length !<a href="#L880">matches</a> &lt;&gt; lift.expected_inputs <k>then</k>
+    <a href="#L851">fail</a> <a href="#L862">loc</a> (<k>if</k> lift.expected_inputs = 1 <k>then</k>
+      <g>"requires exactly one direct input call"</g>
+    <k>else</k> Printf.sprintf <g>"requires exactly %d direct input calls"</g>
+      lift.expected_inputs);
+  <k>let</k> source_span exp =
+    <k>match</k> <a s=35>real_source_span</a> (exp_loc <a href="#L917">exp</a>) <k>with</k>
+    | Some (first, last) -&gt;
+        Sail_file.Path.to_string (Sail_file.to_path first.pos_fname),
+        first.pos_cnum, last.pos_cnum
+    | _ -&gt; <a href="#L851">fail</a> (exp_loc <a href="#L917">exp</a>) <g>"multiple inputs require real source spans"</g> <k>in</k>
+  <k>let</k> matched =
+    <k>if</k> lift.expected_inputs = 1 <k>then</k> !<a href="#L880">matches</a> <k>else</k>
+    <k>let</k> located = List.map (<k>fun</k> exp -&gt; <a href="#L917">source_span</a> <a href="#L925">exp</a>, <a href="#L925">exp</a>) !<a href="#L880">matches</a> <k>in</k>
+    <k>let</k> keys = List.map fst <a href="#L925">located</a> <k>in</k>
+    <k>if</k> List.length <a href="#L926">keys</a> &lt;&gt; List.length (List.sort_uniq compare <a href="#L926">keys</a>) <k>then</k>
+      <a href="#L851">fail</a> <a href="#L862">loc</a> <g>"multiple inputs have duplicate source spans"</g>;
+    List.sort (<k>fun</k> (left, _) (right, _) -&gt; compare <a href="#L929">left</a> <a href="#L929">right</a>) <a href="#L925">located</a>
+    <a s=31>|&gt;</a> List.map snd <k>in</k>
+  <k>let</k> original_call matched =
+    <k>if</k> lift.fixed_arguments = [] &amp;&amp; lift.acquired = None <k>then</k>
+      Type_check.strip_exp <a href="#L931">matched</a>
+    <k>else</k>
+      <k>let</k> callee = <k>match</k> <a href="#L931">matched</a> <k>with</k>
+        | E_aux (E_app (callee, _), _) -&gt; string_of_id <a href="#L936">callee</a>
+        | _ -&gt; lift.input_function <k>in</k>
+      <a s=36>original_source_call</a> <a href="#L864">original_body</a> <a href="#L935">callee</a> <a href="#L931">matched</a> <k>in</k>
+  <k>let</k> <k>rec</k> fresh index =
+    <k>let</k> name = <g>"__hol_input"</g> ^ string_of_int <a href="#L939">index</a> <k>in</k>
+    <k>if</k> IdSet.mem (mk_id <a href="#L940">name</a>) !<a href="#L870">identifiers</a> <k>then</k> <a href="#L939">fresh</a> (<a href="#L939">index</a> + 1) <k>else</k> <a href="#L940">name</a> <k>in</k>
+  <k>let</k> quantified, _ = quant_split <a href="#L864">quantifiers</a> <k>in</k>
+  <k>let</k> bound = KidSet.of_list (List.map kopt_kid <a href="#L942">quantified</a>) <k>in</k>
+  <k>let</k> inputs = List.mapi (<k>fun</k> index matched -&gt;
+    <k>let</k> input_index = List.length prepared.acquired_parameters + <a href="#L944">index</a> <k>in</k>
+    <k>let</k> parameter = <a href="#L939">fresh</a> 0 <k>in</k>
+    <k>let</k> input = mk_id ~<a href="#L862">loc</a> <a href="#L946">parameter</a> <k>in</k>
+    <a href="#L871">remember</a> <a href="#L947">input</a>;
+    <k>let</k> input_type = <k>match</k> lift.input_size, <a href="#L944">matched</a> <k>with</k>
+      | None, _ -&gt; Type_check.typ_of <a href="#L944">matched</a>
+      | Some size, E_aux (E_app (callee, _), _) -&gt;
+          <c>(* The type of the same callee applied to the literal size. *)</c>
+          Type_check.typ_of (Type_check.infer_exp (Type_check.env_of <a href="#L944">matched</a>)
+            (mk_exp (<a href="#L951">E_app</a> (<a href="#L951">callee</a>, [mk_lit_exp (L_num (<a s=11>Big_int</a>.of_int <a href="#L951">size</a>))]))))
+      | Some _, _ -&gt; <k>assert</k> <k>false</k> <k>in</k>
+    <k>if</k> not (KidSet.subset (tyvars_of_typ <a href="#L949">input_type</a>) <a href="#L943">bound</a>) <k>then</k>
+      <a href="#L851">fail</a> (exp_loc <a href="#L944">matched</a>) <g>"input type has an unbound source type witness"</g>;
+    <k>let</k> original = <a href="#L931">original_call</a> <a href="#L944">matched</a> <k>in</k>
+    <k>let</k> selected = Type_check.strip_exp <a href="#L944">matched</a> <k>in</k>
+    <k>let</k> specialized_call =
+      <k>if</k> string_of_exp <a href="#L958">original</a> = string_of_exp <a href="#L959">selected</a> <k>then</k> None
+      <k>else</k> <a href="#L955">Some</a> <a href="#L959">selected</a> <k>in</k>
+    <a href="#L944">matched</a>, <a href="#L947">input</a>, <a href="#L949">input_type</a>,
+    {<a href="#L850">lift</a>; location = exp_loc <a href="#L944">matched</a>; <a s=4>call</a> = <a href="#L958">original</a>;
+     <a href="#L960">specialized_call</a>; <a href="#L949">input_type</a>;
+     slots = [{<a href="#L949">input_type</a>; <a href="#L945">input_index</a>; <a href="#L946">parameter</a>; result_path = [];
+       forwarded_index = None}];
+     fixed_binding = None; replacement = None; caller = None}
+  ) <a href="#L923">matched</a> <k>in</k>
+  <k>let</k> replaced = Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+    e_aux = (<k>fun</k> (aux, annotation) -&gt;
+      <k>let</k> exp = E_aux (aux, annotation) <k>in</k>
+      <k>match</k> aux <k>with</k>
+      | E_app (callee, arguments)
+          <k>when</k> List.mem (string_of_id <a href="#L935">callee</a>) (<a s=6>input_functions</a> <a href="#L850">lift</a>) -&gt;
+          <k>let</k> _, input, <a href="#L937">_</a>, <a href="#L937">_</a> = List.find (<k>fun</k> (matched, _, _, _) -&gt;
+            lift.expected_inputs = 1 || <a href="#L917">source_span</a> <a href="#L888">exp</a> = <a href="#L917">source_span</a> <a href="#L976">matched</a>)
+            <a href="#L944">inputs</a> <k>in</k>
+          <k>let</k> supplied = E_aux (E_id input, annotation) <k>in</k>
+          (<k>match</k> lift.input_size, <a href="#L865">arguments</a> <k>with</k>
+          | Some size, [argument] -&gt;
+              <k>let</k> <k>rec</k> size_name index =
+                <k>let</k> name = <g>"__hol_size"</g> ^ string_of_int <a href="#L982">index</a> <k>in</k>
+                <k>if</k> IdSet.mem (mk_id <a href="#L983">name</a>) !<a href="#L870">identifiers</a> <k>then</k> <a href="#L982">size_name</a> (<a href="#L982">index</a> + 1)
+                <k>else</k> <a href="#L983">name</a> <k>in</k>
+              <k>let</k> size_id = mk_id ~<a href="#L862">loc</a> (<a href="#L982">size_name</a> 0) <k>in</k>
+              <a href="#L871">remember</a> <a href="#L986">size_id</a>;
+              <k>let</k> E_aux (_, argument_annotation) = <a href="#L981">argument</a> <k>in</k>
+              <k>let</k> wrap aux = <a href="#L988">E_aux</a> (<a href="#L989">aux</a>, annotation) <k>in</k>
+              <k>let</k> condition = <a href="#L989">wrap</a> (E_app (mk_id ~<a href="#L862">loc</a> <g>"eq_int"</g>,
+                [<a href="#L989">wrap</a> (E_id <a href="#L986">size_id</a>);
+                 <a href="#L989">wrap</a> (E_lit (L_aux (L_num (<a s=11>Big_int</a>.of_int <a href="#L981">size</a>), <a href="#L862">loc</a>)))])) <k>in</k>
+              <k>let</k> message = <a href="#L989">wrap</a> (E_lit (L_aux (L_string <g>"HOL input size"</g>, <a href="#L862">loc</a>))) <k>in</k>
+              <a href="#L989">wrap</a> (E_let (P_aux (P_typ (int_typ, P_aux (P_id <a href="#L986">size_id</a>,
+                  argument_annotation)), argument_annotation), <a href="#L981">argument</a>,
+                <a href="#L989">wrap</a> (E_block [<a href="#L989">wrap</a> (E_assert (<a href="#L990">condition</a>, <a href="#L993">message</a>)); <a href="#L979">supplied</a>])))
+          | Some _, _ -&gt; <k>assert</k> <k>false</k>
+          | None, _ -&gt;
+          <k>if</k> not lift.evaluate_arguments <k>then</k> <a href="#L979">supplied</a> <k>else</k>
+          <c>(* Only literals and immutable local values need no evaluation.
+             A pure function can still fail to terminate, so every call must
+             reach the translator's ordinary checks. Bind the remaining
+             arguments to typed wildcards in their original order. *)</c>
+          <k>let</k> <k>rec</k> trivial (E_aux (aux, _) <k>as</k> exp) = <k>match</k> <a href="#L1004">aux</a> <k>with</k>
+            | E_lit _ -&gt; <k>true</k>
+            | E_id id -&gt;
+                (<k>match</k> Type_check.Env.lookup_id <a href="#L1006">id</a> (Type_check.env_of <a href="#L1004">exp</a>) <k>with</k>
+                 | Local (Immutable, _) -&gt; <k>true</k>
+                 | _ -&gt; <k>false</k>)
+            | E_typ (_, value) -&gt; <a href="#L1004">trivial</a> <a href="#L1010">value</a>
+            | E_tuple values -&gt; List.for_all <a href="#L1004">trivial</a> <a href="#L1011">values</a>
+            | _ -&gt; <k>false</k> <k>in</k>
+          List.fold_right (<k>fun</k> argument body -&gt;
+            <k>if</k> <a href="#L1004">trivial</a> <a href="#L1013">argument</a> <k>then</k> <a href="#L1013">body</a> <k>else</k>
+            <k>let</k> E_aux (_, argument_annotation) = <a href="#L1013">argument</a> <k>in</k>
+            <k>let</k> pattern = P_aux (P_typ (Type_check.typ_of <a href="#L1013">argument</a>,
+              P_aux (P_wild, argument_annotation)), argument_annotation) <k>in</k>
+            <a href="#L1015">E_aux</a> (E_let (<a href="#L1016">pattern</a>, <a href="#L1013">argument</a>, <a href="#L1013">body</a>), annotation))
+            <a href="#L865">arguments</a> <a href="#L979">supplied</a>)
+      | _ -&gt; <a href="#L888">exp</a>)} <a s=9>body</a> <k>in</k>
+  <k>let</k> parameters = prepared.acquired_parameters @
+    List.map (<k>fun</k> (_,input,typ,_) -&gt; <a href="#L1022">input</a>,<a href="#L1022">typ</a>) inputs <k>in</k>
+  <k>let</k> patterns = arguments @ List.map (<k>fun</k> (input, input_type) -&gt;
+    mk_pat ~loc (P_typ (<a href="#L1023">input_type</a>, mk_pat ~loc (P_id <a href="#L1023">input</a>)))) <a href="#L1021">parameters</a> <k>in</k>
+  <k>let</k> pattern = <k>match</k> <a href="#L1023">patterns</a> <k>with</k>
+    | [pattern] -&gt; <a href="#L1026">pattern</a>
+    | patterns -&gt; mk_pat ~loc (P_tuple <a href="#L1027">patterns</a>) <k>in</k>
+  <k>let</k> definitions = [mk_val_spec ~loc (VS_val_spec (
+     mk_typschm ~loc quantifiers (function_typ
+       (argument_types @ List.map snd <a href="#L1021">parameters</a>) result),
+     derived, None));
+   mk_fundef ~loc [mk_funcl ~loc derived <a href="#L1025">pattern</a> (Type_check.strip_exp replaced)]] <k>in</k>
+  <a href="#L1028">definitions</a>, prepared.acquired_boundaries @
+    List.map (<k>fun</k> (_, _, _, boundary) -&gt; <a href="#L1034">boundary</a>) inputs
+
+<k>let</k> <d s=42>check_definitions</d> (state : Interactive.State.istate) definitions =
+  <k>let</k> input : untyped_ast = {defs = <a href="#L1036">definitions</a>; comments = []} <k>in</k>
+  <k>let</k> checked, env = Type_error.check
+      (Type_check.Env.open_all_modules state.env) <a href="#L1037">input</a> <k>in</k>
+  <k>let</k> ast = {state.ast <k>with</k> defs = state.ast.defs @ checked.defs} <k>in</k>
+  <k>let</k> effect_info = Effects.infer_side_effects <k>false</k> <a href="#L1040">ast</a> <k>in</k>
+  {<a href="#L1036">state</a> <k>with</k> ast; env; effect_info}
+
+<k>let</k> <d s=43>child_lift</d> lift child =
+  {<a href="#L1044">lift</a> <k>with</k> source_function = child; fixed_arguments = []; through = None;
+    acquired = None; selected_call = None}
+
+<c>(* Forward supplied inputs through one original helper call. The derived
+   child has already been checked by Sail; replacing its caller preserves
+   every original argument expression, the child body and their effects.
+   This does not inline the child or substitute its returned decoded operand.
+
+   Only closed child input types are supported. Transporting a child's type
+   witnesses into a different caller would need checked type instantiation,
+   not matching variable names. Reject that case instead. *)</c>
+<k>let</k> <d s=44>redirected_definitions</d> state lift boundaries =
+  <k>let</k> fail loc message =
+    raise (Reporting.err_general <a href="#L1057">loc</a> (<g>"HOL input lift: "</g> ^ <a href="#L1057">message</a>)) <k>in</k>
+  <k>let</k> child = Option.get lift.through <k>in</k>
+  <k>if</k> <a href="#L1059">child</a> = lift.source_function <k>then</k> <a href="#L1057">fail</a> Parse_ast.Unknown <g>"recursive helper path"</g>;
+  <k>let</k> _,_,child_body,_,_,_ = <a s=32>checked_source</a> <a href="#L1056">state</a> <a href="#L1059">child</a> [] <k>in</k>
+  ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+    e_app = (<k>fun</k> (id,args) -&gt;
+      <k>if</k> List.mem (string_of_id id) [child; lift.source_function] <k>then</k>
+        fail (id_loc id) <g>"recursive helper path"</g>;
+      E_app (id,args))} child_body);
+  <k>let</k> prepared = <a s=38>prepare_lift_source</a> <a href="#L1056">state</a> <a href="#L1056">lift</a> <k>in</k>
+  <k>let</k> loc = def_loc prepared.definition <k>in</k>
+  <k>let</k> original = prepared.original_body <k>and</k> body = prepared.body <k>in</k>
+  <k>let</k> quantifiers = prepared.quantifiers <k>and</k> arguments = prepared.arguments
+  <k>and</k> types = prepared.argument_types <k>and</k> result = prepared.result <k>in</k>
+  <k>let</k> derived = mk_id ~<a href="#L1068">loc</a> (<a s=7>lifted_name</a> <a href="#L1056">lift</a>) <k>in</k>
+  <k>if</k> IdSet.mem <a href="#L1072">derived</a> (ids_of_ast state.ast) <k>then</k>
+    <a href="#L1057">fail</a> <a href="#L1068">loc</a> (<g>"derived name already exists: "</g> ^ <a s=7>lifted_name</a> <a href="#L1056">lift</a>);
+  <k>let</k> identifiers = prepared.identifiers <k>in</k>
+  <k>let</k> remember id = <a href="#L1075">identifiers</a> := IdSet.add <a href="#L1076">id</a> !<a href="#L1075">identifiers</a> <k>in</k>
+  <k>let</k> calls = ref [] <k>in</k>
+  <k>let</k> contains_child exp =
+    <k>let</k> found = ref <k>false</k> <k>in</k>
+    ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+      e_app = (<k>fun</k> (id, args) -&gt;
+        <k>if</k> string_of_id id = child <k>then</k> found := <k>true</k>;
+        E_app (id,args))} <a href="#L1078">exp</a>);
+    !<a href="#L1079">found</a> <k>in</k>
+  <k>let</k> pat_alg = {Rewriter.id_pat_alg <k>with</k> p_aux = (<k>fun</k> (aux, annotation) -&gt;
+    <k>let</k> pattern = P_aux (aux, annotation) <k>in</k>
+    identifiers := IdSet.union (pat_ids pattern) !identifiers; pattern)} <k>in</k>
+  ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k> pat_alg;
+    e_id = (<k>fun</k> id -&gt; <a href="#L1076">remember</a> <a href="#L1089">id</a>; E_id <a href="#L1089">id</a>);
+    e_ref = (<k>fun</k> id -&gt; <a href="#L1076">remember</a> <a href="#L1090">id</a>; E_ref <a href="#L1090">id</a>);
+    e_app = (<k>fun</k> (id,args) -&gt; <a href="#L1076">remember</a> <a href="#L1091">id</a>; E_app (<a href="#L1091">id</a>,<a href="#L1091">args</a>));
+    e_for = (<k>fun</k> (id,a,b,c,d,e) -&gt; <a href="#L1076">remember</a> <a href="#L1092">id</a>; E_for (<a href="#L1092">id</a>,<a href="#L1092">a</a>,<a href="#L1092">b</a>,<a href="#L1092">c</a>,<a href="#L1092">d</a>,<a href="#L1092">e</a>));
+    le_id = (<k>fun</k> id -&gt; <a href="#L1076">remember</a> <a href="#L1093">id</a>; LE_id <a href="#L1093">id</a>);
+    le_typ = (<k>fun</k> (typ,id) -&gt; <a href="#L1076">remember</a> <a href="#L1094">id</a>; LE_typ (<a href="#L1094">typ</a>,<a href="#L1094">id</a>));
+    e_aux = (<k>fun</k> (aux, annotation) -&gt;
+      <k>let</k> exp = E_aux (<a href="#L1095">aux</a>, <a href="#L1095">annotation</a>) <k>in</k>
+      (<k>match</k> <a href="#L1095">aux</a> <k>with</k>
+       | E_app (id,_) <k>when</k> string_of_id <a s=12>id</a> = lift.source_function -&gt;
+           <a href="#L1057">fail</a> (exp_loc <a href="#L1096">exp</a>) <g>"recursive caller is unsupported"</g>
+       | E_app (id,_) <k>when</k> string_of_id <a s=12>id</a> = <a href="#L1059">child</a> -&gt; <a href="#L1077">calls</a> := <a href="#L1096">exp</a> :: !<a href="#L1077">calls</a>
+       | (E_for _ | E_loop _) <k>when</k> <a href="#L1078">contains_child</a> <a href="#L1096">exp</a> -&gt;
+           <a href="#L1057">fail</a> (exp_loc <a href="#L1096">exp</a>) <g>"helper calls under loops are unsupported"</g>
+       | _ -&gt; ());
+      <a href="#L1096">exp</a>)} <a href="#L1069">body</a>);
+  <k>let</k> call = <k>match</k> !<a href="#L1077">calls</a>, lift.selected_call <k>with</k>
+    | [call], None -&gt; <a href="#L1106">call</a>
+    | calls, Some index -&gt;
+        <k>let</k> position exp = <k>match</k> <a s=35>real_source_span</a> (exp_loc <a href="#L1108">exp</a>) <k>with</k>
+          | Some (first, _) -&gt; first.pos_cnum
+          | None -&gt; <a href="#L1057">fail</a> (exp_loc <a href="#L1108">exp</a>) <g>"helper call requires a real source span"</g> <k>in</k>
+        <k>let</k> ordered = List.sort (<k>fun</k> left right -&gt;
+          compare (<a href="#L1108">position</a> <a href="#L1111">left</a>) (<a href="#L1108">position</a> <a href="#L1111">right</a>)) <a href="#L1077">calls</a> <k>in</k>
+        <k>if</k> <a s=45>index</a> &lt; 0 || <a s=45>index</a> &gt;= List.length <a href="#L1111">ordered</a> <k>then</k>
+          <a href="#L1057">fail</a> <a href="#L1068">loc</a> (Printf.sprintf
+            <g>"selected helper call %d, but the body has %d"</g> <a s=45>index</a>
+            (List.length <a href="#L1111">ordered</a>));
+        List.nth <a href="#L1111">ordered</a> <a s=45>index</a>
+    | _ -&gt; <a href="#L1057">fail</a> <a href="#L1068">loc</a> <g>"requires exactly one direct helper call"</g> <k>in</k>
+  <k>let</k> span = <k>match</k> <a s=35>real_source_span</a> (exp_loc <a href="#L1105">call</a>) <k>with</k>
+    | Some span -&gt; <a href="#L1120">span</a>
+    | _ -&gt; <a href="#L1057">fail</a> (exp_loc <a href="#L1105">call</a>) <g>"helper call requires a real source span"</g> <k>in</k>
+  <k>let</k> originals = ref [] <k>in</k>
+  ignore (Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+    e_aux = (<k>fun</k> (aux,annotation) -&gt;
+      <k>let</k> exp = E_aux (aux,annotation) <k>in</k>
+      (<k>match</k> aux <k>with</k>
+       | E_app (id,_) <k>when</k> string_of_id <a s=12>id</a> = <a href="#L1059">child</a> &amp;&amp;
+           Reporting.simp_loc (exp_loc exp) = Some <a href="#L1119">span</a> -&gt;
+           <a href="#L1122">originals</a> := exp :: !<a href="#L1122">originals</a>
+       | _ -&gt; ());
+      exp)} original);
+  <k>let</k> original_call = <k>match</k> !originals <k>with</k>
+    | [call] -&gt; Type_check.strip_exp <a href="#L1133">call</a>
+    | _ -&gt; <a s=33>fail</a> (exp_loc <a s=4>call</a>) <g>"helper call has no unique original source call"</g> <k>in</k>
+  <k>let</k> selected_call = Type_check.strip_exp <a s=4>call</a> <k>in</k>
+  <k>let</k> caller = Some {caller_location = exp_loc <a s=4>call</a>; caller_call = <a href="#L1132">original_call</a>;
+    caller_specialized_call = (<k>if</k> string_of_exp <a href="#L1132">original_call</a> =
+      string_of_exp <a href="#L1135">selected_call</a> <k>then</k> None <k>else</k> Some <a href="#L1135">selected_call</a>);
+    derived_child = <a s=7>lifted_name</a> (<a s=43>child_lift</a> lift child)} <k>in</k>
+  <k>let</k> <k>rec</k> fresh index =
+    <k>let</k> name = <g>"__hol_input"</g> ^ string_of_int <a href="#L1140">index</a> <k>in</k>
+    <k>if</k> IdSet.mem (mk_id <a href="#L1141">name</a>) !identifiers <k>then</k> <a href="#L1140">fresh</a> (<a href="#L1140">index</a> + 1) <k>else</k> <a href="#L1141">name</a> <k>in</k>
+  <k>let</k> next_index = ref (List.length prepared.acquired_parameters) <k>in</k>
+  <k>let</k> inputs, forwarded_boundaries = List.map (<k>fun</k> boundary -&gt;
+    <k>if</k> <a s=35>real_source_span</a> boundary.location = None <k>then</k>
+      <a s=33>fail</a> boundary.location <g>"helper input requires a real source span"</g>;
+    <k>let</k> parameters, slots = List.map (<k>fun</k> (slot : input_slot) -&gt;
+      <k>if</k> not (KidSet.is_empty (tyvars_of_typ slot.input_type)) <k>then</k>
+        <a s=33>fail</a> boundary.location <g>"helper input type must be closed"</g>;
+      <k>let</k> parameter = <a href="#L1140">fresh</a> 0 <k>in</k>
+      <k>let</k> input = mk_id ~loc <a href="#L1150">parameter</a> <k>in</k>
+      remember <a href="#L1151">input</a>;
+      <k>let</k> input_index = !<a href="#L1143">next_index</a> <k>in</k> incr <a href="#L1143">next_index</a>;
+      (<a href="#L1151">input</a>,slot.input_type), {<a href="#L1147">slot</a> <k>with</k> parameter; <a href="#L1153">input_index</a>;
+        forwarded_index = Some slot.input_index}
+    ) boundary.slots <a s=31>|&gt;</a> List.split <k>in</k>
+    <a href="#L1147">parameters</a>, {<a href="#L1144">boundary</a> <k>with</k> lift; slots; <a href="#L1136">caller</a>}
+  ) boundaries <a s=31>|&gt;</a> List.split <k>in</k>
+  <k>let</k> inputs = List.concat <a href="#L1144">inputs</a> <k>in</k>
+  <k>let</k> replaced = Rewriter.fold_exp {Rewriter.id_exp_alg <k>with</k>
+    e_aux = (<k>fun</k> (aux,annotation) -&gt;
+      <k>match</k> aux <k>with</k>
+      | E_app (id,args) <k>when</k> string_of_id <a s=12>id</a> = child &amp;&amp;
+          (lift.selected_call = None ||
+           <a s=35>real_source_span</a> (exp_loc (E_aux (aux, annotation))) = Some span) -&gt;
+          E_aux (E_app (mk_id ~loc (<a s=7>lifted_name</a> (<a s=43>child_lift</a> lift child)),
+            args @ List.map (<k>fun</k> (input,_) -&gt; mk_exp ~loc (E_id <a href="#L1167">input</a>)) <a href="#L1159">inputs</a>),
+            annotation)
+      | _ -&gt; E_aux (aux,annotation))} (Type_check.strip_exp <a s=9>body</a>) <k>in</k>
+  <k>let</k> parameters = prepared.acquired_parameters @ inputs <k>in</k>
+  <k>let</k> patterns = arguments @ List.map (<k>fun</k> (input,typ) -&gt;
+    mk_pat ~loc (P_typ (<a href="#L1171">typ</a>,mk_pat ~loc (P_id <a href="#L1171">input</a>)))) <a href="#L1170">parameters</a> <k>in</k>
+  <k>let</k> pattern = <k>match</k> <a href="#L1171">patterns</a> <k>with</k>
+    | [pattern] -&gt; <a href="#L1174">pattern</a>
+    | patterns -&gt; mk_pat ~loc (P_tuple <a href="#L1175">patterns</a>) <k>in</k>
+  [mk_val_spec ~loc (VS_val_spec (mk_typschm ~loc quantifiers
+     (function_typ (<a s=39>types</a> @ List.map snd <a href="#L1170">parameters</a>) result),
+     derived,None));
+   mk_fundef ~loc [mk_funcl ~loc derived <a href="#L1173">pattern</a> replaced]],
+  prepared.acquired_boundaries @ forwarded_boundaries
+
+<k>let</k> <d s=46>lift_inputs</d> ?(record = <k>fun</k> _ -&gt; ()) state requested =
+  <k>let</k> requested = List.sort_uniq compare <a href="#L1182">requested</a> <k>in</k>
+  <k>let</k> check_names requests =
+    <k>let</k> names = List.map <a s=7>lifted_name</a> <a href="#L1184">requests</a> <k>in</k>
+    <k>if</k> List.length <a href="#L1185">names</a> &lt;&gt; List.length (List.sort_uniq String.compare <a href="#L1185">names</a>) <k>then</k>
+      raise (Reporting.err_general Parse_ast.Unknown <g>"HOL input lift: derived names collide"</g>) <k>in</k>
+  <a href="#L1184">check_names</a> <a href="#L1183">requested</a>;
+  <k>let</k> direct = List.filter (<k>fun</k> lift -&gt; lift.through = None) <a href="#L1183">requested</a> <k>in</k>
+  <k>let</k> children = List.filter_map (<k>fun</k> lift -&gt; Option.map (<a s=43>child_lift</a> <a href="#L1190">lift</a>)
+    lift.through) <a href="#L1183">requested</a> <k>in</k>
+  <k>let</k> leaf_lifts = List.sort_uniq compare (<a href="#L1189">direct</a> @ <a href="#L1190">children</a>) <k>in</k>
+  <a href="#L1184">check_names</a> <a href="#L1192">leaf_lifts</a>;
+  <k>let</k> leaves = List.map (<k>fun</k> lift -&gt;
+    <k>let</k> definitions,boundaries = <a s=41>lifted_definitions</a> <a href="#L1182">state</a> <a href="#L1194">lift</a> <k>in</k>
+    <a href="#L1194">lift</a>,<a href="#L1195">definitions</a>,boundaries) <a href="#L1192">leaf_lifts</a> <k>in</k>
+  <k>let</k> state = <a s=42>check_definitions</a> <a href="#L1182">state</a>
+    (List.concat_map (<k>fun</k> (_,definitions,_) -&gt; <a href="#L1198">definitions</a>) <a href="#L1194">leaves</a>) <k>in</k>
+  <k>let</k> definitions, boundaries = List.filter (<k>fun</k> lift -&gt; lift.through &lt;&gt; None) <a href="#L1183">requested</a>
+    <a s=31>|&gt;</a> List.map (<k>fun</k> lift -&gt;
+      <k>let</k> child = <a s=43>child_lift</a> lift (Option.get lift.through) <k>in</k>
+      <k>let</k> _,_,boundaries = List.find (<k>fun</k> (leaf,_,_) -&gt; leaf = child) leaves <k>in</k>
+      <a s=44>redirected_definitions</a> state lift boundaries) <a s=31>|&gt;</a> List.split <k>in</k>
+  <k>let</k> state = <k>if</k> <a href="#L1199">definitions</a> = [] <k>then</k> <a href="#L1197">state</a>
+    <k>else</k> <a s=42>check_definitions</a> <a href="#L1197">state</a> (List.concat <a href="#L1199">definitions</a>) <k>in</k>
+  <c>(* Each reached child definition must describe its own excluded input,
+     even when no instruction directly requested that clone. Parent records
+     separately describe forwarding; publication filters both by reachability. *)</c>
+  <k>let</k> leaf_boundaries = List.concat_map (<k>fun</k> (_,_,boundaries) -&gt; <a href="#L1209">boundaries</a>) <a href="#L1194">leaves</a> <k>in</k>
+  List.iter <a href="#L1182">record</a> (<a href="#L1209">leaf_boundaries</a> @ List.concat boundaries);
+  <a href="#L1204">state</a>
+
+<c>(* Ask Sail to check the bindings against the loaded upstream declarations.
+   Types come before bodies so aliases can refer to other bindings.
+   Recompute effects: a wrapper around a register-writing instruction
+   must itself be classified as effectful. No source file is written. *)</c>
+<k>let</k> <d s=47>instantiate</d> ?record (state : Interactive.State.istate) entries =
+  <k>let</k> state = <k>match</k> <a s=25>lifts</a> <a href="#L1217">entries</a> <k>with</k>
+    | [] -&gt; <a href="#L1217">state</a>
+    | requested -&gt; <a s=46>lift_inputs</a> ?<a href="#L1217">record</a> <a href="#L1217">state</a> <a href="#L1220">requested</a> <k>in</k>
+  <k>let</k> names = List.map (<k>fun</k> entry -&gt; entry.name) <a href="#L1217">entries</a> <k>in</k>
+  <k>if</k> List.length <a href="#L1221">names</a> &lt;&gt; List.length (List.sort_uniq String.compare <a href="#L1221">names</a>) <k>then</k>
+    raise (Reporting.err_general Parse_ast.Unknown <g>"duplicate HOL instruction entry"</g>);
+  <k>let</k> specifications, bodies = List.split (List.map (<k>fun</k> entry -&gt;
+    <k>match</k> <m c=0>definitions</m> <a href="#L1224">entry</a> <k>with</k>
+    | [specification; body] -&gt; <a href="#L1226">specification</a>, <a href="#L1226">body</a>
+    | _ -&gt; <k>assert</k> <k>false</k>) <a href="#L1217">entries</a>) <k>in</k>
+  <a s=42>check_definitions</a> <a href="#L1218">state</a> (<a href="#L1224">specifications</a> @ bodies)
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[585,""],[74,"../../../../hol-light/help.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[59,"../../../../hol-light/bignum_zarith.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[70,"../../../../hol-light/equal.ml.html"]];window.HOLDOC_SYMBOLS=[[0,229,7],[0,230,8],[0,61,0],[0,176,1],[0,231,9],[0,185,2],[0,189,3],[0,191,4],[1,102,5],[2,98,9],[0,227,5],[3,118,1],[0,228,6],[0,233,10],[0,236,11],[0,237,12],[0,238,13],[0,242,14],[0,244,15],[0,245,16],[0,246,17],[0,248,18],[0,254,19],[0,268,20],[0,281,21],[0,292,22],[0,304,23],[0,389,24],[0,517,25],[0,552,26],[2,160,19],[4,32,9],[0,604,27],[4,10,0],[0,636,28],[0,646,29],[0,653,30],[0,673,31],[0,704,32],[5,120,2],[6,26,2],[0,850,33],[0,1036,34],[0,1044,35],[0,1056,36],[4,265,47],[0,1182,37],[0,1217,38],[5,587,66]];window.HOLDOC_SETS=[[22,48]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

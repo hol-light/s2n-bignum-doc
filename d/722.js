@@ -1,0 +1,1 @@
+HOLDOC.defs(722,[["value","SAIL_HL_ARM_VECTOR_ADD_REDUCE_TAC","","tools/sail/proofs/arm-vector-add-reduce.ml:14"],["value","SAIL_HL_ARM_VECTOR_ADD_REDUCE_CLAIM","","tools/sail/proofs/arm-vector-add-reduce.ml:38"],["value","SAIL_HL_ARM_VECTOR_ADD_REDUCE_CLAIMS","","tools/sail/proofs/arm-vector-add-reduce.ml:51"]]);

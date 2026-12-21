@@ -1,0 +1,1 @@
+HOLDOC.shard("w_",[["W","W","value","hol-light/lib.ml.html#L26","HOL Light: lib.ml"],["w_transition0","w_transition0","theorem","hol-light/Divstep/hull_light.ml.html#L21062","HOL Light: Divstep/hull_light.ml"],["w_transition1","w_transition1","theorem","hol-light/Divstep/hull_light.ml.html#L21191","HOL Light: Divstep/hull_light.ml"]]);

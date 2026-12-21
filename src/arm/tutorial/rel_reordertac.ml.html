@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/rel_reordertac.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/rel_reordertac.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/rel_reordertac.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (12)</summary><ul class="outline"><li class="k-value"><a href="#L29" title="mc">mc</a></li>
+<li class="k-value"><a href="#L44" title="mc2">mc2</a></li>
+<li class="k-value"><a href="#L53" title="EXEC">EXEC</a></li>
+<li class="k-value"><a href="#L54" title="EXEC2">EXEC2</a></li>
+<li class="k-definition"><a href="#L57" title="eqin">eqin</a></li>
+<li class="k-constant"><a href="#L59" title="eqin">eqin</a></li>
+<li class="k-definition"><a href="#L75" title="eqout">eqout</a></li>
+<li class="k-constant"><a href="#L77" title="eqout">eqout</a></li>
+<li class="k-value"><a href="#L95" title="equiv_goal">equiv_goal</a></li>
+<li class="k-value"><a href="#L141" title="inst_map">inst_map</a></li>
+<li class="k-value"><a href="#L144" title="state_to_abbrevs">state_to_abbrevs</a></li>
+<li class="k-theorem"><a href="#L147" title="EQUIV">EQUIV</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/equiv.ml.html">arm/proofs/equiv.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="187"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+        An example that proves equivalence of two straight-line codes
+                      whose instructions are shuffled.
+******************************************************************************)</c>
+
+<c>(* Please copy this file to the root directory of
+   s2n-bignum, then follow the instructions. *)</c>
+
+<a s=0>needs</a> <a href="../proofs/equiv.ml.html"><g>"arm/proofs/equiv.ml"</g></a>;;
+
+<c>(* This example will define &amp; prove the equivalence of two programs
+   whose instructions are reordered, using ARM_N_STEPS_AND_ABBREV_TAC and
+   ARM_N_STEPS_AND_REWRITE_TAC.
+   These tactics receive the mapping between the lines of instructions
+   of the two programs (which is an OCaml integer list).
+   ARM_N_STEPS_AND_ABBREV_TAC symbolically simulates the "left" program,
+   introduces abbreviations of the output symbolic expressions of each
+   instruction, and stores it to an OCaml reference variable.
+   ARM_N_STEPS_AND_REWRITE_TAC symbolically simulates the "right" program,
+   finds the right abbreviation expression according to the line-number
+   mapping information, and rewrites the output expressions using the matched
+   abbreviation. *)</c>
+
+<k>let</k> <d s=1>mc</d> = <a s=2>define_assert_from_elf</a> <g>"mc"</g> <g>"arm/tutorial/rel_reordertac.o"</g> [
+  0xf940000a;       <c>(* arm_LDR X10 X0 (Immediate_Offset (word 0)) *)</c>
+  0x9100054a;       <c>(* arm_ADD X10 X10 (rvalue (word 1)) *)</c>
+  0xf900002a;       <c>(* arm_STR X10 X1 (Immediate_Offset (word 0)) *)</c>
+  0xf940040a;       <c>(* arm_LDR X10 X0 (Immediate_Offset (word 8)) *)</c>
+  0x9100094a;       <c>(* arm_ADD X10 X10 (rvalue (word 2)) *)</c>
+  0xf900042a        <c>(* arm_STR X10 X1 (Immediate_Offset (word 8)) *)</c>
+];;
+
+<c>(* Note that the used registers are different between mc and mc2
+   (X10 vs. X10,X11). This is fine since the tactics can smartly
+   map the registers.
+   Also, this reordering is correct only of [X0, X0+16) is disjoint with
+   [X1, X1+16). We will have this as an assumption in the equivalence
+   goal. *)</c>
+<k>let</k> <d s=3>mc2</d> = <a s=2>define_assert_from_elf</a> <g>"mc2"</g> <g>"arm/tutorial/rel_reordertac2.o"</g> [
+  0xf940000a;       <c>(* arm_LDR X10 X0 (Immediate_Offset (word 0)) *)</c>
+  0xf940040b;       <c>(* arm_LDR X11 X0 (Immediate_Offset (word 8)) *)</c>
+  0x9100054a;       <c>(* arm_ADD X10 X10 (rvalue (word 1)) *)</c>
+  0x9100096b;       <c>(* arm_ADD X11 X11 (rvalue (word 2)) *)</c>
+  0xf900002a;       <c>(* arm_STR X10 X1 (Immediate_Offset (word 0)) *)</c>
+  0xf900042b        <c>(* arm_STR X11 X1 (Immediate_Offset (word 8)) *)</c>
+];;
+
+<k>let</k> <d s=4>EXEC</d> = <a s=5>ARM_MK_EXEC_RULE</a> <a s=1>mc</a>;;
+<k>let</k> <d s=6>EXEC2</d> = <a s=5>ARM_MK_EXEC_RULE</a> <a s=3>mc2</a>;;
+
+<c>(* Define the equality between the input states. *)</c>
+<k>let</k> <d s=7>eqin</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s1'</v> <v>inbuf</v> <v>outbuf</v>.
+    (<d s=10>eqin</d>:(armstate#armstate)-&gt;<a s=11>int64</a>-&gt;<a s=11>int64</a>-&gt;<a s=12>bool</a>) (<v>s1</v>,<v>s1'</v>) <v>inbuf</v> <v>outbuf</v> &lt;=&gt;
+     (// The values of buffer pointers, <a s=13>X0</a> and <a s=14>X1</a>.
+      // Their values are symbolically defined as <v>inbuf</v> and <v>outbuf</v>.
+      // <v>outbuf</v> is also used for the <a s=15>nonoverlapping</a> precondition between
+      // the output buffer and the program bytecode.
+      <a s=16>read</a> <a s=13>X0</a> <v>s1</v> = <v>inbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=13>X0</a> <v>s1'</v> = <v>inbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=14>X1</a> <v>s1</v> = <v>outbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=14>X1</a> <v>s1'</v> = <v>outbuf</v> <a s=17>/\</a>
+      // The equal buffer contents at the input buffer. '2' stands for 2 words
+      // (and 1 <a s=18>word</a> is 8 bytes, hence 2<m c=1>*</m>8=16 bytes)
+      (exists <v>n</v>.
+        <a s=21>bignum_from_memory</a> (<v>inbuf</v>,2) <v>s1</v> = <v>n</v> <a s=17>/\</a>
+        <a s=21>bignum_from_memory</a> (<v>inbuf</v>,2) <v>s1'</v> = <v>n</v>))`</t>;;
+
+<c>(* Define the equality between the output states. *)</c>
+<k>let</k> <d s=22>eqout</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s1'</v> <v>inbuf</v> <v>outbuf</v>.
+    (<d s=23>eqout</d>:(armstate#armstate)-&gt;<a s=11>int64</a>-&gt;<a s=11>int64</a>-&gt;<a s=12>bool</a>) (<v>s1</v>,<v>s1'</v>) <v>inbuf</v> <v>outbuf</v> &lt;=&gt;
+     (<a s=16>read</a> <a s=13>X0</a> <v>s1</v> = <v>inbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=13>X0</a> <v>s1'</v> = <v>inbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=14>X1</a> <v>s1</v> = <v>outbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=14>X1</a> <v>s1'</v> = <v>outbuf</v> <a s=17>/\</a>
+      (exists <v>n</v>.
+        <a s=21>bignum_from_memory</a> (<v>inbuf</v>,2) <v>s1</v> = <v>n</v> <a s=17>/\</a>
+        <a s=21>bignum_from_memory</a> (<v>inbuf</v>,2) <v>s1'</v> = <v>n</v>) <a s=17>/\</a>
+      (exists <v>n</v>.
+        <a s=21>bignum_from_memory</a> (<v>outbuf</v>,2) <v>s1</v> = <v>n</v> <a s=17>/\</a>
+        <a s=21>bignum_from_memory</a> (<v>outbuf</v>,2) <v>s1'</v> = <v>n</v>))`</t>;;
+
+<c>(* Now, build the program equivalence statement using
+   'mk_equiv_statement_simple'.
+   Its first argument states the assumption that will appear at
+   LHS of '&lt;assumption&gt; ==&gt; ensures2 ..(equiv statement)..'.
+
+   If it fails, please try `arm_print_log := true`. *)</c>
+<k>let</k> <d s=24>equiv_goal</d> = <a s=25>mk_equiv_statement_simple</a>
+  <t>`<a s=26>ALL</a> (<a s=15>nonoverlapping</a> (outbuf,16)) [
+    (<a s=18>word</a> pc:<a s=11>int64</a>, <a s=27>LENGTH</a> mc);
+    (<a s=18>word</a> pc2:<a s=11>int64</a>, <a s=27>LENGTH</a> mc2);
+    (inbuf:<a s=11>int64</a>, 16)
+  ]`</t>
+  <a s=7>eqin</a>  <c>(* Input state equivalence *)</c>
+  <a s=22>eqout</a> <c>(* Output state equivalence *)</c>
+  <a s=1>mc</a>    <c>(* First program machine code *)</c>
+  <t>`<a s=28>MAYCHANGE</a> [PC; <a s=29>X10</a>] ,, <a s=28>MAYCHANGE</a> [memory <a s=30>:&gt;</a> bytes (outbuf, 16)] ,, <a s=28>MAYCHANGE</a> [events]`</t>
+  <a s=3>mc2</a>   <c>(* Second program machine code *)</c>
+  <t>`<a s=28>MAYCHANGE</a> [PC; <a s=29>X10</a>; <a s=31>X11</a>] ,, <a s=28>MAYCHANGE</a> [memory <a s=30>:&gt;</a> bytes (outbuf, 16)] ,, <a s=28>MAYCHANGE</a> [events]`</t>;;
+
+<c>(* equiv_goal is:
+  `forall pc pc2 inbuf outbuf.
+       ALL (nonoverlapping (outbuf,16))
+       [word pc,LENGTH mc; word pc2,LENGTH mc2; inbuf,16]
+       ==&gt; ensures2 arm
+           (\(s,s2).
+                aligned_bytes_loaded s (word pc) mc /\
+                read PC s = word pc /\
+                aligned_bytes_loaded s2 (word pc2) mc2 /\
+                read PC s2 = word pc2 /\
+                eqin (s,s2) inbuf outbuf)
+           (\(s,s2).
+                aligned_bytes_loaded s (word pc) mc /\
+                read PC s = word (pc + 24) /\
+                aligned_bytes_loaded s2 (word pc2) mc2 /\
+                read PC s2 = word (pc2 + 24) /\
+                eqout (s,s2) inbuf outbuf)
+           (\(s,s2) (s',s2').
+                (MAYCHANGE [PC; X10] ,,
+                 MAYCHANGE [memory :&gt; bytes (outbuf,16)] ,,
+                 MAYCHANGE [events])
+                s
+                s' /\
+                (MAYCHANGE [PC; X10; X11] ,,
+                 MAYCHANGE [memory :&gt; bytes (outbuf,16)] ,,
+                 MAYCHANGE [events])
+                s2
+                s2')
+           (\s. 6)
+           (\s. 6)`
+*)</c>
+
+<c>(* Line numbers from the second program (mc2) to the first program (mc1). *)</c>
+<k>let</k> <d s=32>inst_map</d> = [1;4;2;5;3;6];;
+
+<c>(* (state number, (equation, fresh var)) *)</c>
+<k>let</k> <d s=33>state_to_abbrevs</d>: (int * thm) list ref = ref [];;
+
+<c>(* Now, let's prove the program equivalence. *)</c>
+<k>let</k> <d s=34>EQUIV</d> = <a s=35>prove</a>(<a s=24>equiv_goal</a>,
+
+  <c>(* Rewrite ALL and LENGTH * *)</c>
+  <a s=36>REWRITE_TAC</a>[<a s=37>ALL</a>; fst <a s=4>EXEC</a>; fst <a s=6>EXEC2</a>] <a s=38>THEN</a>
+  <a s=39>REPEAT</a> <a s=40>STRIP_TAC</a> <a s=38>THEN</a>
+
+  <c>(** Initialize **)</c>
+  <a s=41>EQUIV_INITIATE_TAC</a> <a s=7>eqin</a> <a s=38>THEN</a>
+  <a s=42>RULE_ASSUM_TAC</a> (<a s=43>REWRITE_RULE</a>[<a s=44>BIGNUM_FROM_MEMORY_BYTES</a>]) <a s=38>THEN</a>
+
+  <c>(* Left *)</c>
+  <a s=45>ARM_N_STEPS_AND_ABBREV_TAC</a> <a s=4>EXEC</a>  (1<a s=46>--</a>(List.length <a s=32>inst_map</a>))
+      <a s=33>state_to_abbrevs</a> None <a s=38>THEN</a>
+
+  <c>(* Right *)</c>
+  <a s=47>ARM_N_STEPS_AND_REWRITE_TAC</a> <a s=6>EXEC2</a> (1<a s=46>--</a>(List.length <a s=32>inst_map</a>))
+      <a s=32>inst_map</a> <a s=33>state_to_abbrevs</a> None <a s=38>THEN</a>
+
+  <c>(* Running the statements above step by step will raise an error
+     message saying that the tactic is not VALID. You can temporarily
+     disable the message by redefining 'e' as follows:
+
+     let e tac = refine(by(tac));;
+
+     The whole proof ("prove(...)") will still run okay.
+  *)</c>
+
+  <a s=48>REPEAT_N</a> 2 <a s=49>ENSURES_FINAL_STATE_TAC</a> <a s=38>THEN</a>
+  <c>(* Prove remaining clauses from the postcondition *)</c>
+  <a s=50>ASM_REWRITE_TAC</a>[] <a s=38>THEN</a>
+  <c>(* This tactic below is typically fixed and probably you will want to reuse. :) *)</c>
+  <a s=51>CONJ_TAC</a> <a s=52>THENL</a> [
+    <c>(** SUBGOAL 1. Outputs **)</c>
+    <a s=50>ASM_REWRITE_TAC</a>[<a s=22>eqout</a>;
+                    <a s=53>BIGNUM_EXPAND_CONV</a> <t>`<a s=21>bignum_from_memory</a> (outbuf,2) s`</t>] <a s=38>THEN</a>
+    <a s=39>REPEAT</a> <a s=51>CONJ_TAC</a> <a s=38>THEN</a>
+    <a s=39>REPEAT</a> (<a s=54>HINT_EXISTS_REFL_TAC</a> <a s=38>THEN</a> <a s=50>ASM_REWRITE_TAC</a>[]);
+
+    <c>(** SUBGOAL 2. Maychange pair **)</c>
+    <a s=55>MONOTONE_MAYCHANGE_CONJ_TAC</a>
+  ]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[524,""],[370,"../proofs/decode.ml.html"],[128,"../proofs/arm.ml.html"],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[387,"../proofs/instruction.ml.html"],[559,"../../common/overlap.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[60,"../../../hol-light/bool.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[534,"../../common/bignum.ml.html"],[386,"../proofs/equiv.ml.html"],[89,"../../../hol-light/lists.ml.html"],[564,"../../common/relational.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[557,"../../common/misc.ml.html"],[565,"../../common/relational2.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,29,0],[2,2162,75],[1,44,1],[1,53,2],[3,79,6],[1,54,3],[1,57,4],[4,575,19],[5,150,27],[1,59,10],[6,422,1039],[7,114,75],[8,95,584],[8,96,585],[9,680,78],[10,76,51],[11,98,68],[6,535,956],[12,130,572],[13,146,271],[14,392,103],[1,75,5],[1,77,11],[1,95,6],[15,1901,66],[16,66,159],[16,43,153],[17,631,204],[8,105,594],[10,121,54],[8,106,595],[1,141,7],[1,144,8],[1,147,9],[18,907,115],[19,666,55],[16,65,11],[18,134,8],[18,183,16],[18,688,89],[15,873,35],[18,276,39],[19,644,46],[14,642,72],[15,1105,46],[20,188,33],[15,1143,47],[21,1419,127],[17,2327,165],[19,675,59],[18,538,67],[18,134,9],[14,785,82],[21,2091,188],[22,817,23]];window.HOLDOC_SETS=[[8,9],[19,20]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

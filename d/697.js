@@ -1,0 +1,1 @@
+HOLDOC.defs(697,[["theorem","SAIL_HL_ARM_NOP_EQ","|- !s t:armstate. sail_hl_arm_5fNOP s t <=> arm_NOP s t","tools/sail/proofs/arm-hints.ml:7"],["theorem","SAIL_HL_ARM_BTI_C_EQ","|- !reg_PSTATE. !s t:armstate.\n   sail_hl_arm_5fBTI_5fC reg_PSTATE s t <=> arm_BTI s t","tools/sail/proofs/arm-hints.ml:13"]]);

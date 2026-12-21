@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/execution.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/execution.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/execution.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (25)</summary><ul class="outline"><li class="k-value"><a href="#L13" title="is_read_named_component">is_read_named_component</a></li>
+<li class="k-value"><a href="#L22" title="GEN_MK_EXEC_RULE">GEN_MK_EXEC_RULE</a></li>
+<li class="k-value"><a href="#L48" title="GEN_BASIC_STEP_TAC">GEN_BASIC_STEP_TAC</a></li>
+<li class="k-value"><a href="#L106" title="GEN_STEP_TAC">GEN_STEP_TAC</a></li>
+<li class="k-value"><a href="#L126" title="GEN_VERBOSE_STEP_TAC">GEN_VERBOSE_STEP_TAC</a></li>
+<li class="k-value"><a href="#L131" title="GEN_VERBOSE_SUBSTEP_TAC">GEN_VERBOSE_SUBSTEP_TAC</a></li>
+<li class="k-value"><a href="#L136" title="GEN_DISCARD_STATE_TAC">GEN_DISCARD_STATE_TAC</a></li>
+<li class="k-value"><a href="#L139" title="GEN_DISCARD_OLDSTATE_TAC">GEN_DISCARD_OLDSTATE_TAC</a></li>
+<li class="k-value"><a href="#L174" title="REPEAT_GEN_ALPHA_TAC">REPEAT_GEN_ALPHA_TAC</a></li>
+<li class="k-value"><a href="#L209" title="GEN_BIGSTEP_TAC">GEN_BIGSTEP_TAC</a></li>
+<li class="k-value"><a href="#L264" title="GEN_CHECK_FORALLVARS_TAC">GEN_CHECK_FORALLVARS_TAC</a></li>
+<li class="k-value"><a href="#L291" title="SUBROUTINE_SWAP_FORALL3">SUBROUTINE_SWAP_FORALL3</a></li>
+<li class="k-value"><a href="#L295" title="SUBROUTINE_APPEND_FORALL">SUBROUTINE_APPEND_FORALL</a></li>
+<li class="k-value"><a href="#L299" title="SUBROUTINE_MONO_FORALL2">SUBROUTINE_MONO_FORALL2</a></li>
+<li class="k-value"><a href="#L303" title="SUBROUTINE_MONO_FORALL3">SUBROUTINE_MONO_FORALL3</a></li>
+<li class="k-theorem"><a href="#L307" title="SUBROUTINE_APPEND_PREFIX_NIL">SUBROUTINE_APPEND_PREFIX_NIL</a></li>
+<li class="k-value"><a href="#L317" title="GEN_SINGLE_STEP_TAC">GEN_SINGLE_STEP_TAC</a></li>
+<li class="k-value"><a href="#L335" title="GEN_VACCSTEP_TAC">GEN_VACCSTEP_TAC</a></li>
+<li class="k-value"><a href="#L340" title="GEN_XACCSTEP_TAC">GEN_XACCSTEP_TAC</a></li>
+<li class="k-value"><a href="#L345" title="GEN_ACCSTEP_TAC">GEN_ACCSTEP_TAC</a></li>
+<li class="k-value"><a href="#L355" title="GEN_VSTEPS_TAC">GEN_VSTEPS_TAC</a></li>
+<li class="k-value"><a href="#L358" title="GEN_STEPS_TAC">GEN_STEPS_TAC</a></li>
+<li class="k-value"><a href="#L361" title="GEN_VACCSTEPS_TAC">GEN_VACCSTEPS_TAC</a></li>
+<li class="k-value"><a href="#L366" title="GEN_XACCSTEPS_TAC">GEN_XACCSTEPS_TAC</a></li>
+<li class="k-value"><a href="#L371" title="GEN_ACCSTEPS_TAC">GEN_ACCSTEPS_TAC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="interval.ml.html">common/interval.ml</a></li></ul></details>
+<details><summary>Loaded by (3)</summary><ul><li><a href="../arm/proofs/base.ml.html">arm/proofs/base.ml</a></li><li><a href="../riscv/proofs/base.ml.html">riscv/proofs/base.ml</a></li><li><a href="../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="376"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(*       Common forward symbolic-execution and state-update machinery.       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="interval.ml.html"><g>"common/interval.ml"</g></a>;;
+
+<c>(* Returns true if t is `read &lt;component_name&gt; &lt;state&gt;`. *)</c>
+<k>let</k> <d s=1>is_read_named_component</d> component_name t =
+  <k>match</k> <a href="#L13">t</a> <k>with</k>
+  | Comb (Comb (Const (<g>"read"</g>, _), Const (name, _)), _) -&gt;
+      <a href="#L15">name</a> = <a href="#L13">component_name</a>
+  | _ -&gt; <k>false</k>;;
+
+<c>(* Construct the length theorem and offset-indexed decode theorem array for
+   a byte-list machine-code definition. Backends supply any representation-
+   specific length rewrites and their decoder traversal. *)</c>
+<k>let</k> <d s=2>GEN_MK_EXEC_RULE</d> length_rewrites decodes_thm th0 =
+  <k>let</k> th1 = <a s=3>AP_TERM</a> <t>`<a s=4>LENGTH</a>:<a s=5>byte</a> <a s=6>list</a>-&gt;<a s=7>num</a>`</t> <a href="#L22">th0</a> <k>in</k>
+  <k>let</k> th2 =
+    (<a s=8>REWRITE_CONV</a> <a href="#L22">length_rewrites</a> <a s=9>THENC</a> <a s=10>NUM_REDUCE_CONV</a>)
+      (<a s=11>rhs</a> (<a s=12>concl</a> <a href="#L23">th1</a>)) <k>in</k>
+  <k>let</k> execth1 = <a s=13>TRANS</a> <a href="#L23">th1</a> <a href="#L24">th2</a> <k>in</k>
+  <k>let</k> execth2_raw:(thm*term) list = <a href="#L22">decodes_thm</a> <a href="#L22">th0</a> <k>in</k>
+  <k>let</k> decode_arr:thm option array = Array.make
+    (<a s=14>dest_small_numeral</a> (snd (<a s=15>dest_eq</a> (<a s=12>concl</a> <a href="#L27">execth1</a>)))) None <k>in</k>
+  <k>let</k> _ = List.iter (<k>fun</k> decode_th,pcofs -&gt;
+    decode_arr.(<a s=14>dest_small_numeral</a> <a href="#L31">pcofs</a>) &lt;- Some <a href="#L31">decode_th</a>)
+    <a href="#L28">execth2_raw</a> <k>in</k>
+  (<a href="#L27">execth1</a>,<a href="#L29">decode_arr</a>);;
+
+<c>(* The shared stepping interface has two levels.
+
+   GEN_BASIC_STEP_TAC performs the semantic step only. It selects a decode
+   theorem, asks step_conv for `step s s'`, unfolds eventually/eventually_n,
+   introduces the successor state named by sname, and runs the backend's
+   immediate post-step cleanup. It does not propagate the resulting state
+   update through the surrounding proof context.
+
+   GEN_STEP_TAC below is the proof-oriented wrapper normally exposed by a
+   backend. It calls the basic tactic, normalizes the update, re-establishes
+   loaded-code facts, pushes the update through assumptions and MAYCHANGE,
+   and derives simplified component reads for the new state. *)</c>
+<k>let</k> <d s=16>GEN_BASIC_STEP_TAC</d> backend_name step_tm state_ty step_conv post_step_tac =
+  <k>let</k> one = <t>`1:<a s=7>num</a>`</t> <k>in</k>
+  <k>fun</k> (decode_ths:thm option array) sname
+      (store_inst_term_to:term ref option) (asl,w) -&gt;
+    <k>let</k> sv = <a s=17>rand</a> <a href="#L51">w</a> <k>and</k> sv' = <a s=18>mk_var</a>(<a href="#L50">sname</a>,<a href="#L48">state_ty</a>) <k>in</k>
+    <k>let</k> atm = <a s=19>mk_comb</a>(<a s=19>mk_comb</a>(<a href="#L48">step_tm</a>,<a href="#L52">sv</a>),<a href="#L52">sv'</a>) <k>in</k>
+    <k>let</k> eth = <a href="#L48">step_conv</a> <a href="#L50">decode_ths</a> (<a s=20>map</a> snd <a href="#L51">asl</a>) <a href="#L53">atm</a> <k>in</k>
+
+    (<k>match</k> <a href="#L51">store_inst_term_to</a> <k>with</k>
+     | Some r -&gt; <a href="#L57">r</a> := <a s=11>rhs</a> (<a s=12>concl</a> <a href="#L54">eth</a>)
+     | None -&gt; ());
+
+    <k>let</k> progress_tac =
+      <k>let</k> c,_ = <a s=21>strip_comb</a> <a href="#L51">w</a> <k>in</k>
+      <k>if</k> <a s=22>name_of</a> <a href="#L61">c</a> = <g>"eventually"</g> <k>then</k>
+        <a s=23>GEN_REWRITE_TAC</a> <a s=24>I</a> [<a s=25>eventually_CASES</a>] <a s=26>THEN</a> <a s=27>DISJ2_TAC</a>
+      <k>else</k> <k>if</k> <a s=22>name_of</a> <a href="#L61">c</a> = <g>"eventually_n"</g> <k>then</k>
+        <k>let</k> stepn = <a s=28>dest_numeral</a>(<a s=17>rand</a>(<a s=29>rator</a>(<a s=29>rator</a> <a href="#L51">w</a>))) <k>in</k>
+        <k>let</k> stepn_decr = <a href="#L65">stepn</a> <a s=30>-/</a> <a s=31>num</a> 1 <k>in</k>
+        <k>let</k> stepn_thm = <a s=32>GSYM</a> (<a s=33>NUM_ADD_CONV</a>
+          (<a s=34>mk_binary</a> <g>"+"</g> (<a href="#L49">one</a>,<a s=35>mk_numeral</a>(<a href="#L66">stepn_decr</a>)))) <k>in</k>
+        <a s=23>GEN_REWRITE_TAC</a> (<a s=36>RATOR_CONV</a> <a s=37>o</a> <a s=36>RATOR_CONV</a> <a s=37>o</a> <a s=38>RAND_CONV</a>)
+          [<a href="#L67">stepn_thm</a>] <a s=26>THEN</a>
+        <a s=23>GEN_REWRITE_TAC</a> <a s=24>I</a> [<a s=39>EVENTUALLY_N_STEP</a>]
+      <k>else</k>
+        failwith
+          (<a href="#L48">backend_name</a> ^
+           <g>"_BASIC_STEP_TAC: neither eventually nor eventually_n"</g>) <k>in</k>
+
+    (<a href="#L60">progress_tac</a> <a s=26>THEN</a> <a s=40>CONJ_TAC</a> <a s=41>THENL</a>
+     [<a s=23>GEN_REWRITE_TAC</a> <a s=42>BINDER_CONV</a> [<a href="#L54">eth</a>] <a s=26>THEN</a>
+      (<a s=43>CONV_TAC</a> <a s=44>EXISTS_NONTRIVIAL_CONV</a> <a s=45>ORELSE</a>
+       (<a s=46>PRINT_GOAL_TAC</a> <a s=26>THEN</a>
+        <a s=47>FAIL_TAC</a>
+          (<a href="#L48">backend_name</a> ^
+           <g>"_BASIC_STEP_TAC: Equality between two states is ill-formed. "</g> ^
+           <g>"Did you forget to assume an extra condition like pointer "</g> ^
+           <g>"alignment?"</g>)));
+      <a s=48>X_GEN_TAC</a> <a href="#L52">sv'</a> <a s=26>THEN</a>
+      <a s=23>GEN_REWRITE_TAC</a> <a s=49>LAND_CONV</a> [<a href="#L54">eth</a>] <a s=26>THEN</a>
+      <a href="#L48">post_step_tac</a>]) (<a href="#L51">asl</a>,<a href="#L51">w</a>);;
+
+<c>(* For example, schematically,
+
+     ARM_BASIC_STEP_TAC decode_ths "s1" ...
+
+   decodes one instruction and introduces s1. If the context also contains
+   `aligned_bytes_loaded s pc code` and `read X1 s = x`, then
+
+     ARM_STEP_TAC (mc_length_th,decode_ths) [] "s1" ...
+
+   additionally preserves the loaded-code fact at s1 and, when X1 is
+   unchanged, derives `read X1 s1 = x`. The length theorem is needed only by
+   this full layer to establish loaded-code preservation.
+
+   The normalization hook runs after decoding and before the common
+   state-update machinery. subths describe subsidiary loaded-code blocks
+   whose preservation should be propagated along with the main block. *)</c>
+<k>let</k> <d s=50>GEN_STEP_TAC</d> basic_step_tac normalize_tac loaded_update log_update
+    (mc_length_th,decode_ths) (subths:thm list) sname
+    (store_inst_term_to:term ref option)
+    (strip_component_tac:thm_tactic) =
+  <a href="#L106">basic_step_tac</a> <a href="#L107">decode_ths</a> <a href="#L107">sname</a> <a href="#L108">store_inst_term_to</a> <a s=26>THEN</a>
+  <a href="#L106">normalize_tac</a> <a s=26>THEN</a>
+  <a s=51>NONSELFMODIFYING_STATE_UPDATE_TAC</a>
+    (<a s=52>MATCH_MP</a> <a href="#L106">loaded_update</a> <a href="#L107">mc_length_th</a>) <a s=26>THEN</a>
+  <a s=53>MAP_EVERY</a> (<a s=54>TRY</a> <a s=37>o</a> <a s=51>NONSELFMODIFYING_STATE_UPDATE_TAC</a> <a s=37>o</a>
+    <a s=52>MATCH_MP</a> <a href="#L106">loaded_update</a> <a s=37>o</a> <a s=55>CONJUNCT1</a>) <a href="#L107">subths</a> <a s=26>THEN</a>
+  <a s=56>ASSUMPTION_STATE_UPDATE_TAC</a> <a s=26>THEN</a>
+  <a s=57>MAYCHANGE_STATE_UPDATE_TAC</a> <a s=26>THEN</a>
+  <a s=58>DISCH_THEN</a>(<k>fun</k> th -&gt;
+    <k>let</k> thl = <a s=59>STATE_UPDATE_NEW_RULE</a> <a href="#L118">th</a> <k>in</k>
+    <a href="#L106">log_update</a> <a href="#L118">th</a> <a href="#L119">thl</a>;
+    <k>if</k> <a href="#L119">thl</a> = [] <k>then</k> <a s=60>ALL_TAC</a> <k>else</k>
+    <a s=61>MP_TAC</a>(<a s=62>end_itlist</a> <a s=63>CONJ</a> <a href="#L119">thl</a>) <a s=26>THEN</a>
+    <a s=64>ASSEMBLER_SIMPLIFY_TAC</a> <a s=26>THEN</a>
+    <a href="#L109">strip_component_tac</a> <a href="#L118">th</a>);;
+
+<k>let</k> <d s=65>GEN_VERBOSE_STEP_TAC</d> step_tac (exth1,exth2) sname g =
+  Format.print_string(<g>"Stepping to state "</g>^<a href="#L126">sname</a>);
+  Format.print_newline();
+  <a href="#L126">step_tac</a> (<a href="#L126">exth1</a>,<a href="#L126">exth2</a>) [] <a href="#L126">sname</a> None (<a s=66>K</a> <a s=67>STRIP_TAC</a>) <a href="#L126">g</a>;;
+
+<k>let</k> <d s=68>GEN_VERBOSE_SUBSTEP_TAC</d> step_tac (exth1,exth2) subths sname g =
+  Format.print_string(<g>"Stepping to state "</g>^<a href="#L131">sname</a>);
+  Format.print_newline();
+  <a href="#L131">step_tac</a> (<a href="#L131">exth1</a>,<a href="#L131">exth2</a>) <a href="#L131">subths</a> <a href="#L131">sname</a> None (<a s=66>K</a> <a s=67>STRIP_TAC</a>) <a href="#L131">g</a>;;
+
+<k>let</k> <d s=69>GEN_DISCARD_STATE_TAC</d> state_ty s =
+  <a s=70>DISCARD_ASSUMPTIONS_TAC</a> (<a s=71>vfree_in</a> (<a s=18>mk_var</a>(<a href="#L136">s</a>,<a href="#L136">state_ty</a>)) <a s=37>o</a> <a s=12>concl</a>);;
+
+<k>let</k> <d s=72>GEN_DISCARD_OLDSTATE_TAC</d> state_ty print_log s =
+  <k>let</k> v = <a s=18>mk_var</a>(<a href="#L139">s</a>,<a href="#L139">state_ty</a>) <k>in</k>
+  <k>let</k> <k>rec</k> unbound_statevars_of_read bound_svars tm =
+    <k>match</k> <a href="#L141">tm</a> <k>with</k>
+    | Comb(Comb(Const(<g>"read"</g>,_),_),s) -&gt;
+        <k>if</k> <a s=73>mem</a> <a href="#L143">s</a> <a href="#L141">bound_svars</a> <k>then</k> [] <k>else</k> [<a href="#L143">s</a>]
+    | Comb(a,b) -&gt;
+        <a s=74>union</a> (<a href="#L141">unbound_statevars_of_read</a> <a href="#L141">bound_svars</a> <a href="#L145">a</a>)
+              (<a href="#L141">unbound_statevars_of_read</a> <a href="#L141">bound_svars</a> <a href="#L145">b</a>)
+    | Abs(v,t) -&gt; <a href="#L141">unbound_statevars_of_read</a> (<a href="#L148">v</a>::<a href="#L141">bound_svars</a>) <a href="#L148">t</a>
+    | _ -&gt; [] <k>in</k>
+  <a s=70>DISCARD_ASSUMPTIONS_TAC</a>
+   (<k>fun</k> thm -&gt;
+      <k>let</k> us = <a href="#L141">unbound_statevars_of_read</a> [] (<a s=12>concl</a> <a href="#L151">thm</a>) <k>in</k>
+      <k>if</k> <a href="#L152">us</a> = [] || <a href="#L152">us</a> = [<a href="#L140">v</a>] <k>then</k> <k>false</k>
+      <k>else</k> <k>if</k> not(<a s=73>mem</a> <a href="#L140">v</a> <a href="#L152">us</a>) <k>then</k> <k>true</k>
+      <k>else</k> <k>if</k> !<a href="#L139">print_log</a> <k>then</k>
+        (Printf.printf
+          <g>"Info: assumption `%s` is erased, but it might have contained \
+useful information\n"</g>
+          (<a s=75>string_of_term</a> (<a s=12>concl</a> <a href="#L151">thm</a>));
+         <k>true</k>)
+      <k>else</k> <k>true</k>);;
+
+<c>(* REPEAT GEN_TAC, giving the same subgoal with the same variable names, but
+   with a cheaper justification. GEN_TAC introduces a primed name x' for a
+   bound variable x whose name is already free in the goal or assumptions,
+   and its justification renames x' back to x by alpha-converting the whole
+   conclusion, once per variable. A big step strips one variable per state
+   component that the callee may change (56 on AArch64 for the frame
+   MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI alone), and their names repeat
+   across types (y, y', ... for each of int64 and int128), so most of them
+   are renamed. This justification generalizes
+   all variables at once and gets back to the bound names with one ALPHA,
+   falling back to the variable-by-variable steps if that fails. *)</c>
+<k>let</k> <d s=76>REPEAT_GEN_ALPHA_TAC</d>:tactic =
+  <k>fun</k> (asl,w) -&gt;
+    <k>let</k> afvs = <a s=77>itlist</a> (<a s=74>union</a> <a s=37>o</a> <a s=78>thm_frees</a> <a s=37>o</a> snd) <a href="#L175">asl</a> [] <k>in</k>
+    <k>let</k> <k>rec</k> strip w ps =
+      <k>if</k> not (<a s=79>is_forall</a> <a href="#L177">w</a>) <k>then</k> <a href="#L177">w</a>,<a href="#L177">ps</a> <k>else</k>
+      <k>let</k> x,bod = <a s=80>dest_forall</a> <a href="#L177">w</a> <k>in</k>
+      <k>let</k> x' = <a s=81>mk_primed_var</a> (<a s=74>union</a> <a href="#L176">afvs</a> (<a s=82>frees</a> <a href="#L177">w</a>)) <a href="#L179">x</a> <k>in</k>
+      <a href="#L177">strip</a> (<a s=83>vsubst</a>[<a href="#L180">x'</a>,<a href="#L179">x</a>] bod) ((<a href="#L179">x</a>,<a href="#L180">x'</a>)::<a href="#L177">ps</a>) <k>in</k>
+    <k>let</k> w',ps = <a href="#L177">strip</a> <a href="#L175">w</a> [] <k>in</k>
+    <k>if</k> ps = [] <k>then</k> <a s=60>ALL_TAC</a> (<a href="#L175">asl</a>,<a href="#L175">w</a>) <k>else</k>
+    <k>let</k> xs' = <a s=84>rev_itlist</a> (<k>fun</k> (_,x') l -&gt; <a href="#L184">x'</a>::<a href="#L184">l</a>) ps [] <k>in</k>
+    <a s=85>null_meta</a>,[<a href="#L175">asl</a>,<a href="#L182">w'</a>],
+    <k>fun</k> i [th] -&gt;
+      <k>let</k> gth = <a s=86>GENL</a> <a href="#L184">xs'</a> <a href="#L186">th</a> <k>in</k>
+      <k>try</k> <a s=87>EQ_MP</a> (<a s=88>ALPHA</a> (<a s=12>concl</a> <a href="#L187">gth</a>) (<a s=89>instantiate</a> <a href="#L186">i</a> <a href="#L175">w</a>)) <a href="#L187">gth</a>
+      <k>with</k> Failure _ -&gt;
+        <a s=84>rev_itlist</a> (<k>fun</k> (x,x') th -&gt; <m c=0>CONV_RULE</m> (<a s=92>GEN_ALPHA_CONV</a> <a href="#L190">x</a>) (<a s=93>GEN</a> <a href="#L190">x'</a> <a href="#L190">th</a>))
+                   ps <a href="#L186">th</a>;;
+
+<c>(* Simulate through a core ensures theorem while preserving the surrounding
+   eventual-execution goal. Backends supply their code-loading update theorem
+   and old-state cleanup tactic.
+
+   After the callee's frame is expanded, the antecedent of the goal is a
+   nest of beta-redexes, one level per state component that the callee may
+   change, e.g.
+
+     (\s s'. ?y. (\s s'. ?y. ... ) (write X1 y s) s') s29 s30
+
+   It is beta-reduced with TOP_DEPTH_CONV BETA_CONV before the existentials
+   are moved out with REWRITE_TAC[LEFT_IMP_EXISTS_THM]: that gives the same
+   goal, but REWRITE_TAC with its basic rewrites spends about 10 times as
+   long on the unreduced nest (2.7 s instead of 0.27 s for a callee whose
+   frame has 58 components: the 56 of MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI
+   on AArch64 and two more). *)</c>
+<k>let</k> <d s=94>GEN_BIGSTEP_TAC</d> backend_name loaded_update discard_oldstate_tac =
+  <k>let</k> lemma = <a s=95>prove</a>
+   (<t>`P s <a s=96>/\</a> (<a s=97>!</a><v>s'</v>:S. Q <v>s'</v> <a s=96>/\</a> C s <v>s'</v> <a s=98>==&gt;</a> <a s=99>eventually</a> step R <v>s'</v>)
+     <a s=98>==&gt;</a> <a s=100>ensures</a> step P Q C <a s=98>==&gt;</a> <a s=99>eventually</a> step R s`</t>,
+    <a s=67>STRIP_TAC</a> <a s=26>THEN</a> <a s=23>GEN_REWRITE_TAC</a> <a s=49>LAND_CONV</a> [<a s=101>ensures</a>] <a s=26>THEN</a>
+    <a s=58>DISCH_THEN</a>(<a s=61>MP_TAC</a> <a s=37>o</a> <a s=102>SPEC</a> <t>`s:S`</t>) <a s=26>THEN</a> <a s=103>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=104>MATCH_MP_TAC</a>(<a s=105>MESON</a>[]
+     <t>`(<a s=97>!</a><v>s</v>:S. <a s=99>eventually</a> step P <v>s</v> <a s=98>==&gt;</a> <a s=99>eventually</a> step Q <v>s</v>)
+      <a s=98>==&gt;</a> <a s=99>eventually</a> step P s <a s=98>==&gt;</a> <a s=99>eventually</a> step Q s`</t>) <a s=26>THEN</a>
+    <a s=23>GEN_REWRITE_TAC</a> <a s=24>I</a> [<a s=106>EVENTUALLY_IMP_EVENTUALLY</a>] <a s=26>THEN</a>
+    <a s=103>ASM_REWRITE_TAC</a>[]) <k>in</k>
+  <k>fun</k> (execth1,_) sname (asl,w) -&gt;
+    <k>if</k> not (<a s=107>is_imp</a> <a href="#L220">w</a>) ||
+       <k>let</k> the_lhs,the_rhs = <a s=108>dest_imp</a> <a href="#L220">w</a> <k>in</k>
+       not (<a s=109>is_comb</a> <a href="#L222">the_lhs</a> &amp;&amp;
+            <a s=22>name_of</a> (fst (<a s=21>strip_comb</a> <a href="#L222">the_lhs</a>)) = <g>"ensures"</g> &amp;&amp;
+            <a s=109>is_comb</a> the_rhs &amp;&amp;
+            <a s=22>name_of</a> (fst (<a s=21>strip_comb</a> the_rhs)) = <g>"eventually"</g>)
+    <k>then</k>
+      Printf.printf
+        <g>"%s_BIGSTEP_TAC: `ensures ... ==&gt; eventually ...` expected, \
+but got `%s`.\n"</g>
+        <a href="#L209">backend_name</a> (<a s=75>string_of_term</a> <a href="#L220">w</a>);
+    <k>let</k> sv = <a s=18>mk_var</a>(<a href="#L220">sname</a>,<a s=110>type_of</a>(<a s=17>rand</a>(<a s=17>rand</a> <a href="#L220">w</a>))) <k>in</k>
+    (<a s=23>GEN_REWRITE_TAC</a> (<a s=49>LAND_CONV</a> <a s=37>o</a> <a s=111>TOP_DEPTH_CONV</a>)
+      (!<a s=112>simulation_precanon_thms</a>) <a s=26>THEN</a>
+     <a s=104>MATCH_MP_TAC</a> <a href="#L210">lemma</a> <a s=26>THEN</a> <a s=40>CONJ_TAC</a> <a s=41>THENL</a>
+      [<a s=113>BETA_TAC</a> <a s=26>THEN</a> <a s=103>ASM_REWRITE_TAC</a>[];
+       <a s=113>BETA_TAC</a> <a s=26>THEN</a> <a s=48>X_GEN_TAC</a> <a href="#L232">sv</a> <a s=26>THEN</a>
+       <a s=114>REPEAT</a>(<a s=58>DISCH_THEN</a>(<a s=115>CONJUNCTS_THEN2</a> <a s=116>STRIP_ASSUME_TAC</a> <a s=61>MP_TAC</a>)) <a s=26>THEN</a>
+       <a s=23>GEN_REWRITE_TAC</a> (<a s=49>LAND_CONV</a> <a s=37>o</a> <a s=111>TOP_DEPTH_CONV</a>) [<a s=117>MAYCHANGE</a>; <a s=118>SEQ_ID</a>] <a s=26>THEN</a>
+       <a s=23>GEN_REWRITE_TAC</a> (<a s=49>LAND_CONV</a> <a s=37>o</a> <a s=111>TOP_DEPTH_CONV</a>) [<a s=32>GSYM</a> <a s=119>SEQ_ASSOC</a>] <a s=26>THEN</a>
+       <a s=23>GEN_REWRITE_TAC</a> (<a s=49>LAND_CONV</a> <a s=37>o</a> <a s=111>TOP_DEPTH_CONV</a>) [<a s=120>ASSIGNS_SEQ</a>] <a s=26>THEN</a>
+       <a s=23>GEN_REWRITE_TAC</a> (<a s=49>LAND_CONV</a> <a s=37>o</a> <a s=111>TOP_DEPTH_CONV</a>) [<a s=121>ASSIGNS_THM</a>] <a s=26>THEN</a>
+       <a s=43>CONV_TAC</a>(<a s=49>LAND_CONV</a>(<a s=111>TOP_DEPTH_CONV</a> <a s=122>BETA_CONV</a>)) <a s=26>THEN</a>
+       <a s=123>REWRITE_TAC</a>[<a s=124>LEFT_IMP_EXISTS_THM</a>] <a s=26>THEN</a> <a s=76>REPEAT_GEN_ALPHA_TAC</a> <a s=26>THEN</a>
+       <a s=51>NONSELFMODIFYING_STATE_UPDATE_TAC</a>
+        (<a s=52>MATCH_MP</a> <a href="#L209">loaded_update</a> <a href="#L220">execth1</a>) <a s=26>THEN</a>
+       <a s=56>ASSUMPTION_STATE_UPDATE_TAC</a> <a s=26>THEN</a>
+       <a s=57>MAYCHANGE_STATE_UPDATE_TAC</a> <a s=26>THEN</a>
+       <a s=58>DISCH_THEN</a>(<a s=66>K</a> <a s=60>ALL_TAC</a>) <a s=26>THEN</a>
+       <a href="#L209">discard_oldstate_tac</a> <a href="#L220">sname</a>])
+    (<a href="#L220">asl</a>,<a href="#L220">w</a>);;
+
+<c>(* ABI promotion starts from a goal whose precondition names caller-provided
+   values by equations such as `read X30 s = returnaddress`. The promotion
+   tactics then traverse and reorder the outer universal quantifiers. If the
+   right-hand variable of one of these equations is not an explicit outer
+   quantifier, the tactic can specialize that input instead of proving the
+   result for every caller value.
+
+   For each backend-supplied left-hand pattern, check the first matching
+   equality in the goal. A variable on its right must occur among the outer
+   `forall` binders. Missing equalities and non-variable right-hand sides are
+   accepted because a theorem may omit or already instantiate that input. *)</c>
+<k>let</k> <d s=125>GEN_CHECK_FORALLVARS_TAC</d> lhs_pats =
+  <k>let</k> find_and_check lhs_pat t quants =
+    <k>let</k> read_eq =
+      <k>try</k> Some (<a s=126>find_term</a>
+        (<k>fun</k> t -&gt; <a s=127>is_eq</a> <a href="#L268">t</a> &amp;&amp; <a s=128>can</a> (<a s=129>term_match</a> [] <a href="#L265">lhs_pat</a>) (<a s=130>lhs</a> <a href="#L268">t</a>)) <a href="#L265">t</a>)
+      <k>with</k> Failure _ -&gt; None <k>in</k>
+    <k>match</k> <a href="#L266">read_eq</a> <k>with</k>
+    | Some read_eq -&gt;
+        <k>let</k> the_var = <a s=11>rhs</a> <a href="#L271">read_eq</a> <k>in</k>
+        <k>if</k> <a s=131>is_var</a> <a href="#L272">the_var</a> &amp;&amp; not (<a s=73>mem</a> <a href="#L272">the_var</a> <a href="#L265">quants</a>) <k>then</k>
+          failwith
+            (<g>"variable "</g> ^ <a s=75>string_of_term</a> <a href="#L272">the_var</a> ^
+             <g>" (which is RHS of "</g> ^ <a s=75>string_of_term</a> <a href="#L265">lhs_pat</a> ^
+             <g>") does not appear at forall"</g>)
+        <k>else</k>
+          <a s=60>ALL_TAC</a>
+    | None -&gt; <a s=60>ALL_TAC</a> <k>in</k>
+  <a s=132>W</a>(<k>fun</k> (_,w) -&gt;
+    <k>let</k> quants = fst (<a s=133>strip_forall</a> <a href="#L281">w</a>) <k>in</k>
+    <a s=53>MAP_EVERY</a>
+      (<k>fun</k> lhs_pat -&gt; <a href="#L265">find_and_check</a> <a href="#L284">lhs_pat</a> <a href="#L281">w</a> <a href="#L282">quants</a>)
+      <a href="#L264">lhs_pats</a>);;
+
+<c>(* These lemmas contain no ABI facts. They only reorder explicit quantifiers,
+   split an event trace into a stack-spill prefix and the core trace, or carry
+   an implication across a change of inner quantified variables. Backend
+   files retain their old theorem names as exact-statement corollaries. *)</c>
+<k>let</k> <d s=134>SUBROUTINE_SWAP_FORALL3</d> = <a s=105>MESON</a>[]
+ <t>`(forall (<v>x</v>:A) (<v>y</v>:B) (<v>z</v>:C). P <v>x</v> <v>y</v> <v>z</v>) &lt;=&gt;
+  (forall <v>y</v> <v>x</v> <v>z</v>. P <v>x</v> <v>y</v> <v>z</v>)`</t>;;
+
+<k>let</k> <d s=135>SUBROUTINE_APPEND_FORALL</d> = <a s=105>MESON</a>[<a s=136>APPEND_EXISTS</a>]
+ <t>`(forall (<v>e</v>:(A)<a s=6>list</a>). P <v>e</v>) &lt;=&gt;
+  (forall <v>e_stack_spill</v> <v>e</v>. P (<a s=137>APPEND</a> <v>e_stack_spill</v> <v>e</v>))`</t>;;
+
+<k>let</k> <d s=138>SUBROUTINE_MONO_FORALL2</d> = <a s=105>MESON</a>[]
+ <t>`(<a s=97>!</a>(<v>x</v>:A). (<a s=97>!</a>(<v>y</v>:B). P <v>x</v> <v>y</v>) <a s=98>==&gt;</a> (<a s=97>!</a>(<v>z</v>:C). Q <v>x</v> <v>z</v>))
+  <a s=98>==&gt;</a> (<a s=97>!</a><v>x</v> <v>y</v>. P <v>x</v> <v>y</v>) <a s=98>==&gt;</a> (<a s=97>!</a><v>x</v> <v>z</v>. Q <v>x</v> <v>z</v>)`</t>;;
+
+<k>let</k> <d s=139>SUBROUTINE_MONO_FORALL3</d> = <a s=105>MESON</a>[]
+ <t>`(<a s=97>!</a>(<v>x</v>:A). (<a s=97>!</a>(<v>y</v>:B) (<v>y'</v>:C). P <v>x</v> <v>y</v> <v>y'</v>) <a s=98>==&gt;</a> (<a s=97>!</a>(<v>z</v>:D) (<v>z'</v>:E). Q <v>x</v> <v>z</v> <v>z'</v>))
+  <a s=98>==&gt;</a> (<a s=97>!</a><v>x</v> <v>y</v> <v>y'</v>. P <v>x</v> <v>y</v> <v>y'</v>) <a s=98>==&gt;</a> (<a s=97>!</a><v>x</v> <v>z</v> <v>z'</v>. Q <v>x</v> <v>z</v> <v>z'</v>)`</t>;;
+
+<k>let</k> <d s=140>SUBROUTINE_APPEND_PREFIX_NIL</d> = <a s=95>prove</a>
+ (<t>`<a s=97>!</a><v>e</v>:(A)<a s=6>list</a>. <a s=97>!</a><v>e2</v>.
+    <v>e</v> = <a s=137>APPEND</a> <v>e2</v> <v>e</v> &lt;=&gt; <a s=137>APPEND</a> [] <v>e</v> = <a s=137>APPEND</a> <v>e2</v> <v>e</v>`</t>,
+  <a s=141>MESON_TAC</a>[<a s=142>APPEND</a>]);;
+
+<c>(* The full step tactic leaves facts about earlier states in the context.
+   SINGLE_STEP is the usual linear-execution interface: after constructing
+   the successor state, it removes facts which mention only obsolete states
+   and simplifies the remaining context. Use the verbose step directly when
+   a proof still needs to relate the successor to an earlier state. *)</c>
+<k>let</k> <d s=143>GEN_SINGLE_STEP_TAC</d> verbose_step_tac discard_oldstate_tac th s =
+  <a s=144>time</a> (<a href="#L317">verbose_step_tac</a> <a href="#L317">th</a> <a href="#L317">s</a>) <a s=26>THEN</a>
+  <a href="#L317">discard_oldstate_tac</a> <a href="#L317">s</a> <a s=26>THEN</a>
+  <a s=145>CLARIFY_TAC</a>;;
+
+<c>(* Arithmetic accumulation collects useful equations after selected steps,
+   usually carry or borrow equations from multi-instruction arithmetic. For
+   example,
+
+     ARM_VACCSTEPS_TAC th [2;4] [1;2;3;4]
+
+   executes states s1 through s4 and runs accumulation after s2 and s4. If no
+   suitable arithmetic pattern is found, the step still succeeds.
+
+   VACCSTEP keeps facts about earlier states. XACCSTEP discards obsolete-state
+   facts and omits the listed components from accumulation. ACCSTEP also
+   discards obsolete-state facts, but runs a caller-supplied preprocessing
+   tactic before accumulation. *)</c>
+<k>let</k> <d s=146>GEN_VACCSTEP_TAC</d> verbose_step_tac th aflag s =
+  <a href="#L335">verbose_step_tac</a> <a href="#L335">th</a> <a href="#L335">s</a> <a s=26>THEN</a>
+  (<k>if</k> <a href="#L335">aflag</a> <k>then</k> <a s=54>TRY</a>(<a s=147>ACCUMULATE_ARITH_TAC</a> <a href="#L335">s</a> <a s=26>THEN</a> <a s=145>CLARIFY_TAC</a>)
+   <k>else</k> <a s=60>ALL_TAC</a>);;
+
+<k>let</k> <d s=148>GEN_XACCSTEP_TAC</d> single_step_tac th excs aflag s =
+  <a href="#L340">single_step_tac</a> <a href="#L340">th</a> <a href="#L340">s</a> <a s=26>THEN</a>
+  (<k>if</k> <a href="#L340">aflag</a> <k>then</k> <a s=54>TRY</a>(<a s=149>ACCUMULATEX_ARITH_TAC</a> <a href="#L340">excs</a> <a href="#L340">s</a> <a s=26>THEN</a> <a s=145>CLARIFY_TAC</a>)
+   <k>else</k> <a s=60>ALL_TAC</a>);;
+
+<k>let</k> <d s=150>GEN_ACCSTEP_TAC</d> single_step_tac acc_preproc th aflag s =
+  <a href="#L345">single_step_tac</a> <a href="#L345">th</a> <a href="#L345">s</a> <a s=26>THEN</a>
+  (<k>if</k> <a href="#L345">aflag</a> <k>then</k>
+     <a href="#L345">acc_preproc</a> <a s=26>THEN</a> <a s=54>TRY</a>(<a s=147>ACCUMULATE_ARITH_TAC</a> <a href="#L345">s</a> <a s=26>THEN</a> <a s=145>CLARIFY_TAC</a>)
+   <k>else</k> <a s=60>ALL_TAC</a>);;
+
+<c>(* The plural forms apply their corresponding one-step tactic to state names
+   s&lt;n&gt;. For accumulating variants, [anums] identifies the state numbers at
+   which arithmetic accumulation should run; [snums] is the complete sequence
+   of steps to execute. *)</c>
+<k>let</k> <d s=151>GEN_VSTEPS_TAC</d> verbose_step_tac th snums =
+  <a s=53>MAP_EVERY</a> (<a href="#L355">verbose_step_tac</a> <a href="#L355">th</a>) (<a s=152>statenames</a> <g>"s"</g> <a href="#L355">snums</a>);;
+
+<k>let</k> <d s=153>GEN_STEPS_TAC</d> single_step_tac th snums =
+  <a s=53>MAP_EVERY</a> (<a href="#L358">single_step_tac</a> <a href="#L358">th</a>) (<a s=152>statenames</a> <g>"s"</g> <a href="#L358">snums</a>);;
+
+<k>let</k> <d s=154>GEN_VACCSTEPS_TAC</d> vaccstep_tac th anums snums =
+  <a s=53>MAP_EVERY</a>
+    (<k>fun</k> n -&gt; <a href="#L361">vaccstep_tac</a> <a href="#L361">th</a> (<a s=73>mem</a> <a href="#L363">n</a> <a href="#L361">anums</a>) (<g>"s"</g>^string_of_int <a href="#L363">n</a>))
+    <a href="#L361">snums</a>;;
+
+<k>let</k> <d s=155>GEN_XACCSTEPS_TAC</d> xaccstep_tac th excs anums snums =
+  <a s=53>MAP_EVERY</a>
+    (<k>fun</k> n -&gt; <a href="#L366">xaccstep_tac</a> <a href="#L366">th</a> <a href="#L366">excs</a> (<a s=73>mem</a> <a href="#L368">n</a> <a href="#L366">anums</a>) (<g>"s"</g>^string_of_int <a href="#L368">n</a>))
+    <a href="#L366">snums</a>;;
+
+<k>let</k> <d s=156>GEN_ACCSTEPS_TAC</d> accstep_tac acc_preproc th anums snums =
+  <a s=53>MAP_EVERY</a>
+    (<k>fun</k> n -&gt;
+      <k>let</k> state_name = <g>"s"</g>^string_of_int <a href="#L373">n</a> <k>in</k>
+      <a href="#L371">accstep_tac</a> (<a href="#L371">acc_preproc</a> <a href="#L374">state_name</a>) <a href="#L371">th</a> (<a s=73>mem</a> <a href="#L373">n</a> <a href="#L371">anums</a>) <a href="#L374">state_name</a>)
+    <a href="#L371">snums</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[543,""],[70,"../../hol-light/equal.ml.html"],[89,"../../hol-light/lists.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[83,"../../hol-light/ind_types.ml.html"],[97,"../../hol-light/nums.ml.html"],[109,"../../hol-light/simp.ml.html"],[62,"../../hol-light/calc_num.ml.html"],[72,"../../hol-light/fusion.ml.html"],[88,"../../hol-light/lib.ml.html"],[58,"../../hol-light/basics.ml.html"],[101,"../../hol-light/printer.ml.html"],[564,"relational.ml.html"],[112,"../../hol-light/tactics.ml.html"],[59,"../../hol-light/bignum_zarith.ml.html"],[566,"relational_n.ml.html"],[557,"misc.ml.html"],[536,"components.ml.html"],[69,"../../hol-light/drule.ml.html"],[60,"../../hol-light/bool.ml.html"],[703,"../tools/sail/proofs/arm-memory-model-loader.ml.html"],[93,"../../hol-light/meson.ml.html"],[114,"../../hol-light/theorems.ml.html"],[554,"interval.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,13,0],[1,22,1],[2,57,5],[3,43,153],[4,419,1036],[5,976,92],[6,62,38],[7,627,41],[2,101,14],[8,1478,40],[2,26,2],[9,492,52],[9,501,54],[6,240,28],[9,423,43],[1,48,2],[9,410,41],[9,257,24],[9,269,27],[10,48,12],[11,106,12],[12,160,32],[7,662,53],[10,20,3],[13,1070,111],[14,134,8],[14,550,69],[11,366,59],[9,405,40],[15,128,37],[15,154,47],[2,373,43],[8,219,22],[11,126,16],[6,211,26],[2,133,21],[10,28,7],[2,139,22],[16,206,15],[14,538,67],[14,134,9],[2,185,27],[14,350,46],[17,1148,105],[14,167,11],[14,843,108],[14,171,12],[14,472,62],[2,145,23],[1,106,3],[18,3646,307],[19,501,17],[14,192,19],[14,180,15],[20,124,13],[18,3612,306],[13,1055,108],[14,639,79],[18,3595,305],[14,177,14],[14,446,58],[10,128,25],[20,103,12],[17,1259,114],[1,126,4],[10,22,4],[14,688,89],[1,131,5],[1,136,6],[17,1337,120],[9,319,35],[1,139,7],[10,274,48],[10,282,50],[12,749,71],[1,174,8],[10,118,23],[11,238,25],[11,330,42],[11,331,43],[2,32,3],[9,295,32],[9,350,38],[10,123,24],[14,19,1],[20,314,38],[9,545,58],[2,72,8],[19,71,7],[2,344,40],[21,76,8],[2,80,10],[20,302,37],[1,209,9],[14,907,115],[20,98,68],[20,244,70],[20,159,69],[13,1073,207],[13,1248,209],[13,1247,128],[20,249,31],[7,675,59],[14,582,73],[22,987,72],[13,1087,113],[11,327,40],[11,328,41],[9,251,23],[9,234,19],[2,217,34],[13,1308,134],[14,410,55],[14,183,16],[14,620,75],[14,671,85],[13,630,85],[13,34,2],[13,29,1],[13,147,23],[13,143,22],[2,46,4],[7,666,55],[23,333,54],[1,264,10],[11,259,27],[9,652,71],[10,93,19],[19,165,10],[2,24,1],[9,245,20],[10,26,6],[11,332,44],[1,291,11],[1,295,12],[17,186,17],[3,35,151],[1,299,13],[1,303,14],[1,307,15],[22,981,71],[3,34,3],[1,317,16],[10,464,85],[17,1388,125],[1,335,17],[24,1293,14],[1,340,18],[24,814,13],[1,345,19],[1,355,20],[17,1314,117],[1,358,21],[1,361,22],[1,366,23],[1,371,24]];window.HOLDOC_SETS=[[90,91]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

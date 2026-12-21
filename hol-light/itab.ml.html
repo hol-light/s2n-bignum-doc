@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: itab.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../static/style.css">
+</head>
+<body data-root="..">
+<header>
+<a class="home" href="../index.html">s2n-bignum</a>
+<span class="path">HOL Light: itab.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/itab.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-value"><a href="#L16" title="UNIFY_ACCEPT_TAC">UNIFY_ACCEPT_TAC</a></li>
+<li class="k-value"><a href="#L27" title="UNIFY_REFL_TAC">UNIFY_REFL_TAC</a></li>
+<li class="k-value"><a href="#L66" title="ITAUT_TAC">ITAUT_TAC</a></li>
+<li class="k-theorem"><a href="#L119" title="ITAUT">ITAUT</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="119"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* Intuitionistic theorem prover (complete for propositional fragment).      *)</c>
+<c>(*                                                                           *)</c>
+<c>(*       John Harrison, University of Cambridge Computer Laboratory          *)</c>
+<c>(*                                                                           *)</c>
+<c>(*            (c) Copyright, University of Cambridge 1998                    *)</c>
+<c>(*              (c) Copyright, John Harrison 1998-2007                       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <g>"tactics.ml"</g>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Accept a theorem modulo unification.                                      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=1>UNIFY_ACCEPT_TAC</d> (mvs:term list) (th:thm):tactic =
+  <k>fun</k> (asl,w) -&gt;
+    <k>let</k> insts = <a s=2>term_unify</a> <a href="#L16">mvs</a> (<a s=3>concl</a> <a href="#L16">th</a>) <a href="#L17">w</a> <k>in</k>
+    ([],<a href="#L18">insts</a>),[],
+    <k>let</k> th' = <a s=4>INSTANTIATE</a> <a href="#L18">insts</a> <a href="#L16">th</a> <k>in</k>
+    <k>fun</k> i [] -&gt; <a s=4>INSTANTIATE</a> <a href="#L21">i</a> <a href="#L20">th'</a>;;
+
+<c>(* REFL version of UNIFY_ACCEPT_TAC.
+   The conclusion ust be `expr = x` where x is a meta variable.
+   It can be `expr = f x y z` where f is a meta variable as well.
+*)</c>
+<k>let</k> <d s=5>UNIFY_REFL_TAC</d>: tactic =
+  <k>fun</k> (asl,w:goal) -&gt;
+    <k>let</k> w_lhs,w_rhs = <a s=6>dest_eq</a> <a href="#L28">w</a> <k>in</k>
+    <k>if</k> <a s=7>is_var</a> w_rhs <k>then</k>
+      <k>if</k> <a s=8>vfree_in</a> w_rhs <a href="#L29">w_lhs</a> <k>then</k>
+        failwith (<g>"UNIFY_REFL_TAC: failed: `"</g> ^ (<a s=9>string_of_term</a> <a href="#L28">w</a>) ^ <g>"`"</g>)
+      <k>else</k>
+        <a s=1>UNIFY_ACCEPT_TAC</a> [w_rhs] (<a s=10>REFL</a> <a href="#L29">w_lhs</a>) (<a href="#L28">asl</a>,<a href="#L28">w</a>)
+    <k>else</k>
+      <k>let</k> constr,rargs = <a s=11>strip_comb</a> w_rhs <k>in</k>
+      <k>if</k> not (<a s=7>is_var</a> <a href="#L36">constr</a>) <k>then</k> failwith <g>"UNIFY_REFL_TAC: not variable"</g> <k>else</k>
+      <k>if</k> <a s=8>vfree_in</a> <a href="#L36">constr</a> <a href="#L29">w_lhs</a> <k>then</k>
+        failwith (<g>"UNIFY_REFL_TAC: failed: `"</g> ^ (<a s=9>string_of_term</a> <a href="#L28">w</a>) ^ <g>"`"</g>)
+      <k>else</k>
+        <c>(* replace non-variable arguments of the RHS function with temporary
+           variables, distinct from each other and from those of the goal. *)</c>
+        <k>let</k> rargs_vars = <a s=12>map2</a>
+          (<k>fun</k> v gv -&gt; <k>if</k> <a s=7>is_var</a> <a href="#L44">v</a> <k>then</k> <a href="#L44">v</a> <k>else</k>
+            <k>let</k> _ = Printf.printf
+              <g>"UNIFY_REFL_TAC: warning: this isn't var: %s\n"</g>
+              (<a s=9>string_of_term</a> <a href="#L44">v</a>) <k>in</k> <a href="#L44">gv</a>)
+          rargs (<a s=13>genvars</a> [<a href="#L28">w</a>] (<a s=14>map</a> <a s=15>type_of</a> rargs)) <k>in</k>
+        <k>let</k> f = <a s=16>list_mk_abs</a> (<a href="#L43">rargs_vars</a>,<a href="#L29">w_lhs</a>) <k>in</k>
+        <k>let</k> the_goal = <a s=17>mk_eq</a> (<a href="#L29">w_lhs</a>, <a s=18>list_mk_comb</a> (<a href="#L49">f</a>,rargs)) <k>in</k>
+        <k>let</k> th = <a s=19>prove</a>(<a href="#L50">the_goal</a>,
+          <a s=20>CONV_TAC</a> (<a s=21>RAND_CONV</a> (<a s=22>DEPTH_CONV</a> <a s=23>BETA_CONV</a>)) <a s=24>THEN</a>
+          <a s=25>REFL_TAC</a>) <k>in</k>
+        <a s=1>UNIFY_ACCEPT_TAC</a> [<a href="#L36">constr</a>] <a href="#L51">th</a> (<a href="#L28">asl</a>,<a href="#L28">w</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The actual prover, as a tactic. The metavariables are made by gv, which   *)</c>
+<c>(* numbers them upwards from the genvar_index of the initial goal (with the  *)</c>
+<c>(* hypotheses of its assumptions). Every goal of the search is made from     *)</c>
+<c>(* that goal and these metavariables, so they are distinct from everything   *)</c>
+<c>(* they meet. Since the tactic solves the goal completely, it need not       *)</c>
+<c>(* return them or their instantiation, which could otherwise reach other     *)</c>
+<c>(* goals of an enclosing proof.                                              *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=26>ITAUT_TAC</d> =
+  <k>let</k> CONJUNCTS_THEN' ttac cth =
+    <a href="#L67">ttac</a>(<a s=27>CONJUNCT1</a> <a href="#L67">cth</a>) <a s=24>THEN</a> <a href="#L67">ttac</a>(<a s=28>CONJUNCT2</a> <a href="#L67">cth</a>) <k>in</k>
+  <k>let</k> IMPLICATE t =
+    <k>let</k> th1 = <a s=29>AP_THM</a> <a s=30>NOT_DEF</a> (<a s=31>dest_neg</a> <a href="#L69">t</a>) <k>in</k>
+    <a s=32>CONV_RULE</a> (<a s=21>RAND_CONV</a> <a s=23>BETA_CONV</a>) <a href="#L70">th1</a> <k>in</k>
+  <k>let</k> RIGHT_REVERSIBLE_TAC = <a s=33>FIRST</a>
+   [<a s=34>CONJ_TAC</a>;                                                     <c>(* and     *)</c>
+    <a s=35>GEN_TAC</a>;                                                      <c>(* forall  *)</c>
+    <a s=36>DISCH_TAC</a>;                                                    <c>(* implies; not *)</c>
+    <a s=37>EQ_TAC</a>]                                                       <c>(* iff     *)</c>
+  <k>and</k> LEFT_REVERSIBLE_TAC th gl = <a s=38>tryfind</a> (<k>fun</k> ttac -&gt; <a href="#L77">ttac</a> <a href="#L77">th</a> <a href="#L77">gl</a>)
+   [<a href="#L67">CONJUNCTS_THEN'</a> <a s=39>ASSUME_TAC</a>;                                   <c>(* and    *)</c>
+    <a s=40>DISJ_CASES_TAC</a>;                                               <c>(* or     *)</c>
+    <a s=41>CHOOSE_TAC</a>;                                                   <c>(* exists *)</c>
+    (<k>fun</k> th -&gt; <a s=39>ASSUME_TAC</a> (<a s=42>EQ_MP</a> (<a href="#L69">IMPLICATE</a> (<a s=3>concl</a> <a href="#L81">th</a>)) <a href="#L81">th</a>));     <c>(* not    *)</c>
+    (<a href="#L67">CONJUNCTS_THEN'</a> <a s=43>MP_TAC</a> <a s=44>o</a> <a s=45>uncurry</a> <a s=46>CONJ</a>  <a s=44>o</a> <a s=47>EQ_IMP_RULE</a>)]       <c>(* iff    *)</c>
+  <k>in</k>
+  <k>let</k> <k>rec</k> ITAUT_TAC gv mvs n gl =
+    <k>if</k> <a href="#L84">n</a> &lt;= 0 <k>then</k> failwith <g>"ITAUT_TAC: Too deep"</g> <k>else</k>
+    ((<a s=48>FIRST_ASSUM</a> (<a s=1>UNIFY_ACCEPT_TAC</a> <a href="#L84">mvs</a>)) <a s=49>ORELSE</a>
+     (<a s=50>ACCEPT_TAC</a> <a s=51>TRUTH</a>) <a s=49>ORELSE</a>
+     (<a s=48>FIRST_ASSUM</a> <a s=52>CONTR_TAC</a>) <a s=49>ORELSE</a>
+     (<a href="#L72">RIGHT_REVERSIBLE_TAC</a> <a s=24>THEN</a> <a s=53>TRY</a> (<a href="#L84">ITAUT_TAC</a> <a href="#L84">gv</a> <a href="#L84">mvs</a> <a href="#L84">n</a>)) <a s=49>ORELSE</a>
+     (<a s=54>FIRST_X_ASSUM</a> <a href="#L77">LEFT_REVERSIBLE_TAC</a> <a s=24>THEN</a> <a s=53>TRY</a>(<a href="#L84">ITAUT_TAC</a> <a href="#L84">gv</a> <a href="#L84">mvs</a> <a href="#L84">n</a>)) <a s=49>ORELSE</a>
+     (<a s=54>FIRST_X_ASSUM</a>(<k>fun</k> th -&gt; <a s=39>ASSUME_TAC</a> <a href="#L91">th</a> <a s=24>THEN</a>
+       (<k>let</k> v = <a href="#L84">gv</a>(<a s=15>type_of</a>(fst(<a s=55>dest_forall</a>(<a s=3>concl</a> <a href="#L91">th</a>)))) <k>in</k>
+        <a s=56>META_SPEC_TAC</a> <a href="#L92">v</a> <a href="#L91">th</a> <a s=24>THEN</a>
+        <a href="#L84">ITAUT_TAC</a> <a href="#L84">gv</a> (<a href="#L92">v</a>::<a href="#L84">mvs</a>) (<a href="#L84">n</a> - 2) <a s=24>THEN</a> <a s=57>NO_TAC</a>))) <a s=49>ORELSE</a>
+     (<a s=58>DISJ1_TAC</a> <a s=24>THEN</a> <a href="#L84">ITAUT_TAC</a> <a href="#L84">gv</a> <a href="#L84">mvs</a> <a href="#L84">n</a> <a s=24>THEN</a> <a s=57>NO_TAC</a>) <a s=49>ORELSE</a>
+     (<a s=59>DISJ2_TAC</a> <a s=24>THEN</a> <a href="#L84">ITAUT_TAC</a> <a href="#L84">gv</a> <a href="#L84">mvs</a> <a href="#L84">n</a> <a s=24>THEN</a> <a s=57>NO_TAC</a>) <a s=49>ORELSE</a>
+     (<k>fun</k> gl -&gt; <k>let</k> v = <a href="#L84">gv</a>(<a s=15>type_of</a>(fst(<a s=60>dest_exists</a>(snd <a href="#L97">gl</a>)))) <k>in</k>
+                (<a s=61>X_META_EXISTS_TAC</a> <a href="#L97">v</a> <a s=24>THEN</a>
+                 <a href="#L84">ITAUT_TAC</a> <a href="#L84">gv</a> (<a href="#L97">v</a>::<a href="#L84">mvs</a>) (<a href="#L84">n</a> - 2) <a s=24>THEN</a> <a s=57>NO_TAC</a>) <a href="#L97">gl</a>) <a s=49>ORELSE</a>
+     (<a s=48>FIRST_ASSUM</a>(<k>fun</k> th -&gt; <a s=62>SUBGOAL_THEN</a> (fst(<a s=63>dest_imp</a>(<a s=3>concl</a> <a href="#L100">th</a>)))
+                                      (<k>fun</k> ath -&gt; <a s=39>ASSUME_TAC</a> (<a s=64>MP</a> <a href="#L100">th</a> <a href="#L101">ath</a>)) <a s=24>THEN</a>
+                           <a href="#L84">ITAUT_TAC</a> <a href="#L84">gv</a> <a href="#L84">mvs</a> (<a href="#L84">n</a> - 1) <a s=24>THEN</a> <a s=57>NO_TAC</a>))) <a href="#L84">gl</a> <k>in</k>
+  <k>let</k> <k>rec</k> ITAUT_ITERDEEP_TAC gv n gl =
+    <a s=65>remark</a> (<g>"Searching with limit "</g>^(string_of_int <a href="#L103">n</a>));
+    ((<a href="#L84">ITAUT_TAC</a> <a href="#L103">gv</a> [] <a href="#L103">n</a> <a s=24>THEN</a> <a s=57>NO_TAC</a>) <a s=49>ORELSE</a>
+     <a href="#L103">ITAUT_ITERDEEP_TAC</a> <a href="#L103">gv</a> (<a href="#L103">n</a> + 1)) <a href="#L103">gl</a> <k>in</k>
+  <k>fun</k> gl -&gt;
+    <k>let</k> next = ref (-1) <k>in</k>
+    <k>let</k> gv ty =
+      <k>let</k> n = <k>if</k> !<a href="#L108">next</a> &gt;= 0 <k>then</k> !<a href="#L108">next</a> <k>else</k> <a s=66>genvar_index_goal</a> <a href="#L107">gl</a> <k>in</k>
+      <a href="#L108">next</a> := <a href="#L110">n</a> + 1; <a s=67>mk_genvar</a>(<a href="#L110">n</a>,<a href="#L109">ty</a>) <k>in</k>
+    <k>let</k> _,gls,just = <a href="#L103">ITAUT_ITERDEEP_TAC</a> <a href="#L109">gv</a> 0 <a href="#L107">gl</a> <k>in</k>
+    <a s=68>null_meta</a>,gls,just;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Alternative interface.                                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=69>ITAUT</d> tm = <a s=19>prove</a>(<a href="#L119">tm</a>,<a s=26>ITAUT_TAC</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"hol_loader.ml.html"],[86,""],[69,"drule.ml.html"],[72,"fusion.ml.html"],[101,"printer.ml.html"],[58,"basics.ml.html"],[88,"lib.ml.html"],[112,"tactics.ml.html"],[70,"equal.ml.html"],[60,"bool.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,16,0],[2,294,11],[3,492,52],[2,101,8],[1,27,1],[3,423,43],[3,245,20],[3,319,35],[4,749,71],[3,498,53],[5,106,12],[6,77,17],[5,60,3],[6,48,12],[3,234,19],[5,104,11],[3,657,72],[5,102,10],[7,907,115],[7,350,46],[8,139,22],[8,215,32],[8,46,4],[7,134,8],[7,366,47],[1,66,2],[9,124,13],[9,136,14],[8,62,6],[9,428,55],[5,346,52],[8,344,40],[7,189,18],[7,538,67],[7,518,65],[7,432,57],[7,451,59],[6,240,42],[7,249,32],[7,556,70],[7,528,66],[3,545,58],[7,446,58],[6,28,7],[6,18,2],[9,103,12],[9,219,26],[7,273,38],[7,167,11],[7,337,45],[9,79,6],[7,567,71],[7,180,15],[7,698,91],[5,331,43],[7,739,97],[7,174,13],[7,544,68],[7,550,69],[5,335,46],[7,725,95],[7,705,92],[5,328,41],[9,163,19],[6,457,84],[5,67,4],[5,37,1],[7,19,1],[1,119,3]];window.HOLDOC_SETS=[];</script>
+<script src="../static/app.js"></script>
+</body>
+</html>

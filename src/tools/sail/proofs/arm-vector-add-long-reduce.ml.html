@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/arm-vector-add-long-reduce.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/arm-vector-add-long-reduce.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/arm-vector-add-long-reduce.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-value"><a href="#L12" title="SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_BOUNDS_TAC">SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_BOUNDS_TAC</a></li>
+<li class="k-value"><a href="#L36" title="SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_TAC">SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_TAC</a></li>
+<li class="k-value"><a href="#L53" title="SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_CLAIM">SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_CLAIM</a></li>
+<li class="k-value"><a href="#L67" title="SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_CLAIMS">SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_CLAIMS</a></li></ul></details>
+<details open><summary>Loads (4)</summary><ul><li><a href="../../../arm/proofs/base.ml.html">arm/proofs/base.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/arm-vector-add-long-reduce.ml.html">tools/sail/generated/arm-vector-add-long-reduce.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="report.ml.html">tools/sail/proofs/report.ml</a></li><li class="missing">tools/sail/_build/arm-vector-add-long-reduce.ml</li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="77"></pre><pre class="src"><c>(* Exact five decoded unsigned widening sum reductions. Every vector
+   register, input value and overlap remains included. The actual scalar
+   result width is twice esize, with zero-top Q128 effect, and the native
+   proof establishes that the sum fits that width. No decoder/access-fault
+   refinement, signed reduction or reserved geometry is claimed. *)</c>
+<a s=0>needs</a> <a href="report.ml.html"><g>"tools/sail/proofs/report.ml"</g></a>;;
+<a s=1>loadt</a> <g>"tools/sail/_build/arm-vector-add-long-reduce.ml"</g>;;
+
+<c>(* Pure arithmetic: remove only moduli whose dividend is proved smaller.
+   Numeric bounds on remainder atoms follow from the standard MOD theorem.
+   The expression is taken from the proof goal, not an instruction template. *)</c>
+<k>let</k> <d s=2>SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_BOUNDS_TAC</d> =
+  <a s=3>W</a>(<k>fun</k> (_, goal) -&gt;
+    <k>let</k> modulo = <t>`MOD`</t> <k>and</k> addition = <t>`(<m c=0>+</m>):<a s=6>num</a>-&gt;<a s=6>num</a>-&gt;<a s=6>num</a>`</t> <k>in</k>
+    <k>let</k> <k>rec</k> bound term =
+      <k>if</k> <a s=7>is_binop</a> <a href="#L14">addition</a> <a href="#L15">term</a> <k>then</k>
+        <k>let</k> left, right = <a s=8>dest_binop</a> <a href="#L14">addition</a> <a href="#L15">term</a> <k>in</k>
+        <a s=9>CONV_RULE</a> <a s=10>NUM_REDUCE_CONV</a>
+          (<a s=11>MATCH_MP</a> <a s=12>LT_ADD2</a> (<a s=13>CONJ</a> (<a href="#L15">bound</a> <a href="#L17">left</a>) (<a href="#L15">bound</a> right)))
+      <k>else</k>
+        <k>let</k> _, divisor = <a s=8>dest_binop</a> <a href="#L14">modulo</a> <a href="#L15">term</a> <k>in</k>
+        <a s=14>prove</a>(<a s=15>mk_comb</a>(<a s=15>mk_comb</a>(<t>`(<m c=1>&lt;</m>):<a s=6>num</a>-&gt;<a s=6>num</a>-&gt;<a s=19>bool</a>`</t>,<a href="#L15">term</a>),divisor),
+          <a s=20>REWRITE_TAC</a>[<a s=21>MOD_LT_EQ</a>] <a s=22>THEN</a> <a s=23>CONV_TAC</a> <a s=10>NUM_REDUCE_CONV</a>) <k>in</k>
+    <k>let</k> wide = <a s=24>filter</a> (<k>fun</k> term -&gt;
+      <a s=7>is_binop</a> <a href="#L14">addition</a> (fst(<a s=8>dest_binop</a> <a href="#L14">modulo</a> <a href="#L24">term</a>)))
+      (<a s=25>find_terms</a> (<a s=7>is_binop</a> <a href="#L14">modulo</a>) <a href="#L13">goal</a>) <k>in</k>
+    <k>let</k> equations = <a s=26>map</a> (<k>fun</k> term -&gt;
+      <k>let</k> dividend = fst(<a s=8>dest_binop</a> <a href="#L14">modulo</a> <a href="#L27">term</a>) <k>in</k>
+      <k>let</k> theorem = <a href="#L15">bound</a> <a href="#L28">dividend</a> <k>in</k>
+      <a s=14>prove</a>(<a s=27>mk_eq</a>(<a href="#L27">term</a>,<a href="#L28">dividend</a>),
+        <a s=28>MATCH_MP_TAC</a> <a s=29>MOD_LT</a> <a s=22>THEN</a> <a s=28>MATCH_MP_TAC</a> <a s=30>LTE_TRANS</a> <a s=22>THEN</a>
+        <a s=31>EXISTS_TAC</a>(<a s=32>rand</a>(<a s=33>concl</a> <a href="#L29">theorem</a>)) <a s=22>THEN</a> <a s=34>CONJ_TAC</a> <a s=35>THENL</a>
+          [<a s=36>ACCEPT_TAC</a> <a href="#L29">theorem</a>; <a s=23>CONV_TAC</a> <a s=10>NUM_REDUCE_CONV</a>])) <a href="#L24">wide</a> <k>in</k>
+    <a s=20>REWRITE_TAC</a> <a href="#L27">equations</a>);;
+
+<k>let</k> <d s=37>SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_TAC</d> definition =
+  <a s=38>REPEAT</a> <a s=39>GEN_TAC</a> <a s=22>THEN</a>
+  <a s=20>REWRITE_TAC</a>[<a href="#L36">definition</a>; <a s=40>arm_UADDLV_ALT</a>; <a s=41>assign</a>; <a s=42>LET_DEF</a>; <a s=43>LET_END_DEF</a>;
+    <a s=44>FST</a>; <a s=45>SND</a>; <a s=46>NUM_OF_INT_OF_NUM</a>; <a s=47>QREG'</a>; <a s=48>DREG</a>;
+    <a s=49>READ_ZEROTOP_64</a>; <a s=50>WRITE_ZEROTOP_64</a>;
+    <a s=51>INT_OF_NUM_ADD</a>; <a s=52>GSYM</a> <a s=53>WORD_IWORD</a>] <a s=22>THEN</a>
+  <a s=23>CONV_TAC</a>(<a s=54>DEPTH_CONV</a> <a s=55>DIMINDEX_CONV</a>) <a s=22>THEN</a>
+  <a s=23>CONV_TAC</a> <a s=56>WORD_REDUCE_CONV</a> <a s=22>THEN</a> <a s=23>CONV_TAC</a> <a s=10>NUM_REDUCE_CONV</a> <a s=22>THEN</a>
+  <a s=23>CONV_TAC</a>(<a s=54>DEPTH_CONV</a> <a s=57>WORD_SIMPLE_SUBWORD_CONV</a>) <a s=22>THEN</a>
+  <a s=20>REWRITE_TAC</a>[<a s=51>INT_OF_NUM_ADD</a>; <a s=52>GSYM</a> <a s=53>WORD_IWORD</a>;
+    <a s=58>WORD_ZX_WORD</a>; <a s=59>VAL_WORD_SUBWORD</a>; <a s=60>ADD_ASSOC</a>; <a s=61>EQ_SYM_EQ</a>] <a s=22>THEN</a>
+  <a s=23>CONV_TAC</a>(<a s=54>DEPTH_CONV</a> <a s=55>DIMINDEX_CONV</a>) <a s=22>THEN</a>
+  <a s=23>CONV_TAC</a> <a s=10>NUM_REDUCE_CONV</a> <a s=22>THEN</a>
+  <a s=2>SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_BOUNDS_TAC</a> <a s=22>THEN</a>
+  <a s=20>REWRITE_TAC</a>[<a s=62>word_subword</a>; <a s=52>GSYM</a> <a s=63>WORD_ADD</a>; <a s=60>ADD_ASSOC</a>; <a s=61>EQ_SYM_EQ</a>] <a s=22>THEN</a>
+  <a s=23>CONV_TAC</a> <a s=10>NUM_REDUCE_CONV</a> <a s=22>THEN</a> <a s=20>REWRITE_TAC</a>[] <a s=22>THEN</a> <a s=64>PRINT_GOAL_TAC</a>;;
+
+<k>let</k> <d s=65>SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_CLAIM</d> width element_width definition =
+  <k>let</k> _, body = <a s=66>strip_forall</a> (<a s=33>concl</a> <a href="#L53">definition</a>) <k>in</k>
+  <k>let</k> source = fst(<a s=67>dest_const</a>(fst(<a s=68>strip_comb</a>(<a s=69>lhand</a> <a s=70>body</a>)))) <k>in</k>
+  <k>let</k> statement = <a s=71>parse_term</a>
+    (<g>"!d n:5 word. !s t:armstate. "</g> ^ <a href="#L55">source</a> ^
+     <g>" d n s t &lt;=&gt; arm_UADDLV (QREG' d) (QREG' n) "</g> ^
+     string_of_int (<a href="#L53">width</a> / <a href="#L53">element_width</a>) ^ <g>" "</g> ^
+     string_of_int <a href="#L53">element_width</a> ^ <g>" s t"</g>) <k>in</k>
+  <k>let</k> theorem = <a s=14>prove</a>(<a href="#L56">statement</a>,
+    <a s=37>SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_TAC</a> <a href="#L53">definition</a>) <k>in</k>
+  <k>let</k> name = Printf.sprintf <g>"SAIL_HL_ARM_UADDLV%dE%d_EQ"</g> <a href="#L53">width</a> <a href="#L53">element_width</a> <k>in</k>
+  <a s=72>sail_hl_report</a> (<a href="#L63">name</a>, <a href="#L61">theorem</a>);
+  <a href="#L63">name</a>, <a href="#L61">theorem</a>;;
+
+<k>let</k> <d s=73>SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_CLAIMS</d> = <a s=26>map</a>
+  (<k>fun</k> (width, element_width, definition) -&gt;
+    <a s=65>SAIL_HL_ARM_VECTOR_ADD_LONG_REDUCE_CLAIM</a> <a href="#L68">width</a> <a href="#L68">element_width</a> <a href="#L68">definition</a>) [
+  64,8,<m c=2>sail_hl_arm_5fUADDLV64E8</m>;
+  64,16,<m c=3>sail_hl_arm_5fUADDLV64E16</m>;
+  128,8,<m c=4>sail_hl_arm_5fUADDLV128E8</m>;
+  128,16,<m c=5>sail_hl_arm_5fUADDLV128E16</m>;
+  128,32,<m c=6>sail_hl_arm_5fUADDLV128E32</m>;
+];;
+<a s=84>check_axioms</a> ();;
+print_endline <g>"SAIL_HOL_LIGHT_ARM_VECTOR_ADD_LONG_REDUCE_PROOFS_OK"</g>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[721,""],[88,"../../../../hol-light/lib.ml.html"],[85,"../../../../hol-light/int.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[97,"../../../../hol-light/nums.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[69,"../../../../hol-light/drule.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[105,"../../../../hol-light/realax.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[387,"../../../arm/proofs/instruction.ml.html"],[564,"../../../common/relational.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[370,"../../../arm/proofs/decode.ml.html"],[536,"../../../common/components.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[114,"../../../../hol-light/theorems.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[766,"report.ml.html"],[625,"../generated/arm-vector-add-long-reduce.ml.html"],[78,"../../../../hol-light/hol_lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[0,113,11],[1,12,0],[2,26,6],[3,105,570],[4,49,270],[5,62,38],[6,301,32],[6,306,33],[7,344,40],[8,1478,40],[9,501,17],[4,561,93],[10,103,12],[11,907,115],[12,269,27],[3,78,565],[13,1767,256],[4,278,274],[12,114,75],[14,666,55],[4,1109,170],[11,134,8],[11,350,46],[2,215,38],[6,267,28],[2,48,12],[12,657,72],[11,582,73],[4,1175,180],[4,387,67],[11,474,64],[12,410,41],[12,492,52],[11,538,67],[11,134,9],[11,337,45],[1,36,1],[11,183,16],[11,518,65],[15,4199,568],[16,105,13],[17,17,0],[17,20,1],[17,87,18],[17,91,19],[3,2080,479],[18,14,4],[15,246,88],[19,1323,139],[19,1327,140],[3,511,232],[7,373,43],[20,972,170],[7,215,32],[21,388,66],[20,8260,913],[20,4443,591],[20,3582,503],[20,3903,545],[4,71,6],[22,29,3],[20,3899,544],[20,2213,342],[11,843,108],[1,53,2],[6,332,44],[12,282,29],[6,106,12],[7,22,0],[6,98,9],[23,564,24],[24,466,25],[1,67,3],[25,633,51],[25,664,56],[25,614,50],[25,659,55],[25,595,49],[25,654,54],[25,557,47],[25,644,52],[25,576,48],[25,649,53],[26,111,2]];window.HOLDOC_SETS=[[4,5],[16,17,18],[74,75],[76,77],[78,79],[80,81],[82,83]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+HOLDOC.shard("sb",[["SBND_K_POLY","SBND_K_POLY","theorem","src/arm/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml.html#L781","arm/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml"],["SBND_K_POLY","SBND_K_POLY","theorem","src/arm/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml.html#L781","arm/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml"]]);

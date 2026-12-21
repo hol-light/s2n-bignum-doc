@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: Library/records.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">HOL Light: Library/records.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/Library/records.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (11)</summary><ul class="outline"><li class="k-value"><a href="#L9" title="parse_record_specification">parse_record_specification</a></li>
+<li class="k-value"><a href="#L31" title="the_record_types">the_record_types</a></li>
+<li class="k-value"><a href="#L34" title="define_record_type">define_record_type</a></li>
+<li class="k-value"><a href="#L80" title="get_record_components">get_record_components</a></li>
+<li class="k-value"><a href="#L90" title="record_read_write_thms">record_read_write_thms</a></li>
+<li class="k-value"><a href="#L103" title="record_strongly_valid_component_thms">record_strongly_valid_component_thms</a></li>
+<li class="k-value"><a href="#L112" title="record_valid_component_thms">record_valid_component_thms</a></li>
+<li class="k-value"><a href="#L116" title="record_extensionally_valid_component_thms">record_extensionally_valid_component_thms</a></li>
+<li class="k-value"><a href="#L120" title="record_weakly_valid_component_thms">record_weakly_valid_component_thms</a></li>
+<li class="k-value"><a href="#L128" title="record_orthogonality_thms">record_orthogonality_thms</a></li>
+<li class="k-value"><a href="#L144" title="define_auto_record_type">define_auto_record_type</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="components.ml.html">Library/components.ml</a></li></ul></details>
+<details><summary>Loaded by (3)</summary><ul><li><a href="../../src/arm/proofs/base.ml.html">arm/proofs/base.ml</a></li><li><a href="../../src/riscv/proofs/base.ml.html">riscv/proofs/base.ml</a></li><li><a href="../../src/x86/proofs/base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="155"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* Definition of record types, defining standard components for the fields.  *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Ported from s2n-bignum (common/records.ml).                               *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="components.ml.html"><g>"Library/components.ml"</g></a>;;
+
+<k>let</k> <d s=1>parse_record_specification</d> =
+  <k>let</k> ptype src =
+    <k>let</k> pty,rst = <a s=2>parse_pretype</a> <a href="#L10">src</a> <k>in</k>
+    <a s=3>type_of_pretype</a> <a href="#L11">pty</a>,rst <k>in</k>
+  <k>let</k> recordelement src =
+    <k>match</k> <a href="#L13">src</a> <k>with</k>
+      (Ident t)::(Resword <g>":"</g>)::rst -&gt;
+        <k>let</k> ty,ors = <a href="#L10">ptype</a> <a href="#L15">rst</a> <k>in</k>
+        (<a href="#L15">t</a>,<a href="#L16">ty</a>),ors
+    | _ -&gt; raise Noparse <k>in</k>
+ <k>let</k> recordelements =
+   <a s=4>listof</a> <a href="#L13">recordelement</a> (<a s=5>a</a>(Resword <g>";"</g>)) <g>"';' or '}'"</g> <k>in</k>
+ <k>let</k> recspec =
+   <a s=5>a</a> (Resword <g>"{"</g>) <a s=6>++</a> <a href="#L19">recordelements</a> <a s=6>++</a> <a s=5>a</a> (Resword <g>"}"</g>)
+        <a s=7>&gt;&gt;</a> (<k>fun</k> ((_,s),_) -&gt; <a href="#L23">s</a>) <k>in</k>
+ <k>fun</k> s -&gt; <k>match</k> <a s=8>lex</a>(<a s=9>explode</a> <a href="#L24">s</a>) <k>with</k>
+            ((Ident tyname)::(Ident <g>"="</g>)::rst) -&gt;
+               <k>let</k> rs,er = <a href="#L21">recspec</a> <a href="#L25">rst</a> <k>in</k>
+               <k>if</k> <a s=10>er</a> &lt;&gt; [] <k>then</k> failwith <g>"Stuff after record spec"</g>
+               <k>else</k> <a href="#L25">tyname</a>,<a href="#L26">rs</a>
+          | _ -&gt; raise Noparse;;
+
+<k>let</k> <d s=11>the_record_types</d> = ref
+ ([]:(string*((string*hol_type)list*(thm*thm*thm)))list);;
+
+<k>let</k> <d s=12>define_record_type</d> =
+  <k>let</k> tweak = (<a s=13>MATCH_MP</a> <a s=14>o</a> <a s=15>prove</a>)
+   (<t>`(<a s=16>?</a><v>r</v>. P <v>r</v>) <a s=17>/\</a> (<a s=16>?</a><v>w</v>. Q <v>w</v>) <a s=18>==&gt;</a> <a s=16>?</a><v>c</v>. P(<a s=19>read</a> <v>c</v>) <a s=17>/\</a> Q(<a s=20>write</a> <v>c</v>)`</t>,
+    <a s=21>REWRITE_TAC</a>[<a s=22>EXISTS_COMPONENT</a>; <a s=23>read</a>; <a s=24>write</a>] <a s=25>THEN</a> <a s=26>MESON_TAC</a>[]) <k>in</k>
+  <k>fun</k> s -&gt;
+    <k>let</k> tyname,fields = <a s=1>parse_record_specification</a> <a href="#L38">s</a> <k>in</k>
+    <k>if</k> <a s=27>can</a> (<a s=28>assoc</a> <a href="#L39">tyname</a>) (!<a s=11>the_record_types</a>) <k>then</k>
+      <k>let</k> ofields,othms = <a s=28>assoc</a> <a href="#L39">tyname</a> (!<a s=11>the_record_types</a>) <k>in</k>
+      <k>if</k> <a href="#L41">ofields</a> = fields
+      <k>then</k> (<a s=29>warn</a> <k>true</k> <g>"Benign redefinition of record type"</g>; othms)
+      <k>else</k> failwith
+        (<g>"define_record_type: type "</g>^<a href="#L39">tyname</a>^
+         <g>" already defined with different fields"</g>)
+    <k>else</k>
+    <k>let</k> tyname_rec = <a href="#L39">tyname</a>^<g>"_RECORD"</g> <k>in</k>
+    <k>let</k> ith,rth =
+     <m c=0>define_type_raw</m> [<a s=33>mk_vartype</a> <a href="#L39">tyname</a>,[<a href="#L48">tyname_rec</a>,<a s=34>map</a> snd fields]] <k>in</k>
+    <k>let</k> f,ebod = <a s=35>dest_forall</a>(<a s=36>concl</a> rth) <k>in</k>
+    <k>let</k> fn,abod = <a s=37>dest_exists</a> ebod <k>in</k>
+    <k>let</k> avs,eqn = <a s=38>strip_forall</a> abod <k>in</k>
+    <k>let</k> left = <a s=39>rand</a>(<a s=40>lhand</a> eqn) <k>in</k>
+    <k>let</k> leftys = <a s=41>mk_fun_ty</a> (<a s=42>type_of</a> <a href="#L54">left</a>) (<a s=42>type_of</a> <a href="#L54">left</a>) <k>in</k>
+    <k>let</k> fnms = <a s=34>map</a> fst fields <k>in</k>
+    <k>let</k> defs = <a s=43>map2</a>
+      (<k>fun</k> fnm v -&gt; <k>let</k> vn,vty = <a s=44>dest_var</a> <a href="#L58">v</a> <k>in</k>
+                    <k>let</k> v' = <a s=45>mk_var</a>(<a href="#L58">vn</a>^<g>"'"</g>,vty) <k>in</k>
+                    <k>let</k> right = <a s=46>subst</a> [<a href="#L59">v'</a>,<a href="#L58">v</a>] <a href="#L54">left</a> <k>in</k>
+                    <k>let</k> wfn = <a s=45>mk_var</a>(<g>"writer"</g>,<a s=41>mk_fun_ty</a> (<a s=42>type_of</a> <a href="#L58">v</a>) <a href="#L55">leftys</a>) <k>in</k>
+                    <k>let</k> wdef = <a s=47>mk_eq</a>(<a s=48>mk_comb</a>(<a s=48>mk_comb</a>(<a href="#L61">wfn</a>,<a href="#L59">v'</a>),<a href="#L54">left</a>),<a href="#L60">right</a>) <k>in</k>
+                    <k>let</k> wcdef = <a s=49>list_mk_forall</a>(<a href="#L59">v'</a>::<a href="#L53">avs</a>,<a href="#L62">wdef</a>) <k>in</k>
+                    <k>let</k> wethm = <a s=50>prove_recursive_functions_exist</a> rth <a href="#L63">wcdef</a> <k>in</k>
+                    <k>let</k> rfn = <a s=45>mk_var</a>(<g>"reader"</g>,
+                                     <a s=41>mk_fun_ty</a> (<a s=42>type_of</a> <a href="#L54">left</a>) (<a s=42>type_of</a> <a href="#L58">v</a>)) <k>in</k>
+                    <k>let</k> rdef = <a s=47>mk_eq</a>(<a s=48>mk_comb</a>(<a href="#L65">rfn</a>,<a href="#L54">left</a>),<a href="#L58">v</a>) <k>in</k>
+                    <k>let</k> rcdef = <a s=49>list_mk_forall</a>(<a href="#L53">avs</a>,<a href="#L67">rdef</a>) <k>in</k>
+                    <k>let</k> rethm = <a s=50>prove_recursive_functions_exist</a> rth <a href="#L68">rcdef</a> <k>in</k>
+                    <a s=51>new_specification</a> [<a href="#L58">fnm</a>] (<a href="#L35">tweak</a> (<a s=52>CONJ</a> <a href="#L69">rethm</a> <a href="#L64">wethm</a>)))
+      <a href="#L56">fnms</a> <a href="#L53">avs</a> <k>in</k>
+    <k>let</k> result = <a href="#L49">ith</a>,rth,<a s=53>end_itlist</a> <a s=52>CONJ</a> <a href="#L57">defs</a> <k>in</k>
+    <a s=11>the_record_types</a> := (<a href="#L39">tyname</a>,(fields,<a href="#L72">result</a>))::(!<a s=11>the_record_types</a>);
+    <a href="#L72">result</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Get the components out of a record definition                             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <k>rec</k> <d s=54>get_record_components</d> cth =
+  <k>let</k> cjs = <a s=55>conjuncts</a>(<a s=36>concl</a> <a href="#L80">cth</a>) <k>in</k>
+  <k>let</k> n = <a s=56>length</a> <a href="#L81">cjs</a> / 2 <k>in</k>
+  <k>let</k> rcjs = <a s=34>map</a> (<k>fun</k> i -&gt; <a s=57>el</a> (2 * <a href="#L83">i</a>) <a href="#L81">cjs</a>) (0<a s=58>--</a>(<a href="#L82">n</a>-1)) <k>in</k>
+  <a s=34>map</a> (<a s=40>lhand</a> <a s=14>o</a> <a s=40>lhand</a> <a s=14>o</a> snd <a s=14>o</a> <a s=38>strip_forall</a>) <a href="#L83">rcjs</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Construct "read and write same component" theorems for all fields.        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=59>record_read_write_thms</d> (ith,cth) =
+  <k>let</k> pat = <t>`<a s=60>!</a>(<v>y</v>:B) (<v>s</v>:A). <a s=19>read</a> c (<a s=20>write</a> c <v>y</v> <v>s</v>) = <v>y</v>`</t>
+  <k>and</k> ctm = <t>`c:(A,B)<a s=61>component</a>`</t> <k>in</k>
+  <k>let</k> rule tm =
+    <a s=15>prove</a>(<a s=62>instantiate</a>(<a s=63>term_match</a> [] <a href="#L92">ctm</a> <a href="#L93">tm</a>) <a href="#L91">pat</a>,
+          <a s=64>REPEAT</a>(<a s=65>MATCH_MP_TAC</a> <a href="#L90">ith</a> <a s=66>ORELSE</a> <a s=67>GEN_TAC</a>) <a s=25>THEN</a>
+          <a s=21>REWRITE_TAC</a>[<a href="#L90">cth</a>] <a s=25>THEN</a> <a s=68>NO_TAC</a>) <k>in</k>
+  <a s=34>map</a> <a href="#L93">rule</a> (<a s=54>get_record_components</a> <a href="#L90">cth</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Construct "valid component" for all fields.                               *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=69>record_strongly_valid_component_thms</d> (ith,cth) =
+  <k>let</k> rule tm =
+    <a s=15>prove</a>(<a s=70>list_mk_icomb</a> <g>"strongly_valid_component"</g> [<a href="#L104">tm</a>],
+          <a s=71>GEN_REWRITE_TAC</a> <a s=72>I</a> [<a s=73>strongly_valid_component</a>] <a s=25>THEN</a>
+          <a s=64>REPEAT</a> <a s=74>CONJ_TAC</a> <a s=25>THEN</a>
+          <a s=64>REPEAT</a>(<a s=65>MATCH_MP_TAC</a> <a href="#L103">ith</a> <a s=66>ORELSE</a> <a s=67>GEN_TAC</a>) <a s=25>THEN</a>
+          <a s=21>REWRITE_TAC</a>[<a href="#L103">cth</a>] <a s=25>THEN</a> <a s=68>NO_TAC</a>) <k>in</k>
+  <a s=34>map</a> <a href="#L104">rule</a> (<a s=54>get_record_components</a> <a href="#L103">cth</a>);;
+
+<k>let</k> <d s=75>record_valid_component_thms</d> (ith,cth) =
+  <a s=34>map</a> (<a s=13>MATCH_MP</a> <a s=76>STRONGLY_VALID_IMP_VALID_COMPONENT</a>)
+      (<a s=69>record_strongly_valid_component_thms</a> (<a href="#L112">ith</a>,<a href="#L112">cth</a>));;
+
+<k>let</k> <d s=77>record_extensionally_valid_component_thms</d> (ith,cth) =
+  <a s=34>map</a> (<a s=13>MATCH_MP</a> <a s=78>STRONGLY_VALID_IMP_EXTENSIONALLY_VALID_COMPONENT</a>)
+      (<a s=69>record_strongly_valid_component_thms</a> (<a href="#L116">ith</a>,<a href="#L116">cth</a>));;
+
+<k>let</k> <d s=79>record_weakly_valid_component_thms</d> (ith,cth) =
+  <a s=34>map</a> (<a s=13>MATCH_MP</a> <a s=80>VALID_IMP_WEAKLY_VALID_COMPONENT</a>)
+      (<a s=75>record_valid_component_thms</a> (<a href="#L120">ith</a>,<a href="#L120">cth</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Create orthogonality theorems for all distinct pairs.                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=81>record_orthogonality_thms</d> (ith,cth) =
+  <k>let</k> cmps = <a s=54>get_record_components</a> <a href="#L128">cth</a> <k>in</k>
+  <k>let</k> dps = <a s=82>filter</a> (<k>fun</k> (a,b) -&gt; <a href="#L130">a</a> &lt;&gt; <a href="#L130">b</a>)
+                   (<a s=83>allpairs</a> (<k>fun</k> a b -&gt; <a href="#L131">a</a>,<a href="#L131">b</a>) <a href="#L129">cmps</a> <a href="#L129">cmps</a>) <k>in</k>
+  <k>let</k> cjs = <a s=34>map</a>
+   (<k>fun</k> (a,b) -&gt; <a s=70>list_mk_icomb</a> <g>"orthogonal_components"</g> [<a href="#L133">a</a>;<a href="#L133">b</a>]) <a href="#L130">dps</a> <k>in</k>
+  <k>let</k> tac =
+    <a s=21>REWRITE_TAC</a>[<a s=84>orthogonal_components</a>] <a s=25>THEN</a>
+    <a s=64>REPEAT</a>(<a s=74>CONJ_TAC</a> <a s=66>ORELSE</a> <a s=65>MATCH_MP_TAC</a> <a href="#L128">ith</a> <a s=66>ORELSE</a> <a s=67>GEN_TAC</a>) <a s=25>THEN</a>
+    <a s=21>REWRITE_TAC</a>[<a href="#L128">cth</a>] <k>in</k>
+  <a s=34>map</a> (<k>fun</k> tm -&gt; <a s=15>prove</a>(<a href="#L138">tm</a>,<a href="#L134">tac</a>)) <a href="#L132">cjs</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Combined function that does the definition and adds all the theorems.     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=85>define_auto_record_type</d> def =
+  <k>let</k> ith,rth,cth = <a s=12>define_record_type</a> <a href="#L144">def</a> <k>in</k>
+  (<a s=86>add_component_read_write_thms</a> (<a s=59>record_read_write_thms</a> (<a href="#L145">ith</a>,cth));
+   <a s=87>add_strongly_valid_component_thms</a>
+    (<a s=69>record_strongly_valid_component_thms</a> (<a href="#L145">ith</a>,cth));
+   <a s=88>add_valid_component_thms</a> (<a s=75>record_valid_component_thms</a> (<a href="#L145">ith</a>,cth));
+   <a s=89>add_extensionally_valid_component_thms</a>
+    (<a s=77>record_extensionally_valid_component_thms</a> (<a href="#L145">ith</a>,cth));
+   <a s=90>add_weakly_valid_component_thms</a>
+    (<a s=79>record_weakly_valid_component_thms</a> (<a href="#L145">ith</a>,cth));
+   <a s=91>add_component_orthogonality_thms</a> (<a s=81>record_orthogonality_thms</a> (<a href="#L145">ith</a>,cth));
+   <a href="#L145">ith</a>,rth,cth);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../hol_loader.ml.html"],[49,""],[99,"../parser.ml.html"],[100,"../preterm.ml.html"],[88,"../lib.ml.html"],[112,"../tactics.ml.html"],[69,"../drule.ml.html"],[60,"../bool.ml.html"],[31,"components.ml.html"],[109,"../simp.ml.html"],[93,"../meson.ml.html"],[83,"../ind_types.ml.html"],[72,"../fusion.ml.html"],[58,"../basics.ml.html"],[70,"../equal.ml.html"],[106,"../recursion.ml.html"],[97,"../nums.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,9,0],[2,181,17],[3,157,19],[2,48,5],[2,76,12],[2,29,1],[2,40,3],[2,102,16],[4,375,66],[5,944,121],[1,31,1],[1,34,2],[6,501,17],[4,28,7],[5,907,115],[7,326,71],[7,98,68],[7,159,69],[8,76,51],[8,79,52],[9,666,55],[8,71,16],[8,81,19],[8,85,20],[5,134,8],[10,981,71],[4,93,19],[4,298,56],[4,443,81],[11,302,34],[11,872,40],[11,1464,66],[12,148,6],[4,48,12],[13,331,43],[12,492,52],[13,335,46],[13,332,44],[12,410,41],[14,22,0],[12,649,69],[12,234,19],[4,77,17],[12,279,28],[12,257,24],[13,160,19],[12,657,72],[12,269,27],[7,247,30],[15,18,0],[16,256,31],[7,103,12],[4,128,25],[1,80,3],[13,325,39],[4,210,37],[4,67,15],[4,188,33],[1,90,4],[7,244,70],[8,61,64],[6,71,7],[6,165,10],[5,183,16],[5,582,73],[5,167,11],[5,518,65],[5,174,13],[1,103,5],[13,229,24],[9,662,53],[4,20,3],[8,216,42],[5,538,67],[1,112,6],[8,222,43],[1,116,7],[8,248,47],[1,120,8],[8,200,40],[1,128,9],[4,215,38],[4,427,79],[8,267,49],[1,144,10],[8,19,1],[8,31,6],[8,26,4],[8,43,10],[8,37,8],[8,49,12]];window.HOLDOC_SETS=[[30,31,32]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

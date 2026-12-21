@@ -1,0 +1,2400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/secp256k1_jadd_alt.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/secp256k1_jadd_alt.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/secp256k1_jadd_alt.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (14)</summary><ul class="outline"><li class="k-value"><a href="#L22" title="secp256k1_jadd_alt_mc">secp256k1_jadd_alt_mc</a></li>
+<li class="k-value"><a href="#L1723" title="SECP256K1_JADD_ALT_EXEC">SECP256K1_JADD_ALT_EXEC</a></li>
+<li class="k-theorem"><a href="#L1729" title="p256k1redlemma">p256k1redlemma</a></li>
+<li class="k-value"><a href="#L1737" title="lvs">lvs</a></li>
+<li class="k-value"><a href="#L1769" title="LOCAL_SQR_P256K1_TAC">LOCAL_SQR_P256K1_TAC</a></li>
+<li class="k-value"><a href="#L1904" title="LOCAL_MUL_P256K1_TAC">LOCAL_MUL_P256K1_TAC</a></li>
+<li class="k-value"><a href="#L2043" title="LOCAL_SUB_P256K1_TAC">LOCAL_SUB_P256K1_TAC</a></li>
+<li class="k-theorem"><a href="#L2134" title="unilemma0">unilemma0</a></li>
+<li class="k-theorem"><a href="#L2138" title="unilemma1">unilemma1</a></li>
+<li class="k-theorem"><a href="#L2142" title="weierstrass_of_jacobian_p256k1_add">weierstrass_of_jacobian_p256k1_add</a></li>
+<li class="k-definition"><a href="#L2175" title="represents_p256k1">represents_p256k1</a></li>
+<li class="k-constant"><a href="#L2176" title="represents_p256k1">represents_p256k1</a></li>
+<li class="k-theorem"><a href="#L2181" title="SECP256K1_JADD_ALT_CORRECT">SECP256K1_JADD_ALT_CORRECT</a></li>
+<li class="k-theorem"><a href="#L2336" title="SECP256K1_JADD_ALT_SUBROUTINE_CORRECT">SECP256K1_JADD_ALT_SUBROUTINE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (4)</summary><ul><li><a href="base.ml.html">arm/proofs/base.ml</a></li><li><a href="../../common/ecencoding.ml.html">common/ecencoding.ml</a></li><li><a href="../../../hol-light/EC/jacobian.ml.html">EC/jacobian.ml</a></li><li><a href="../../../hol-light/EC/secp256k1.ml.html">EC/secp256k1.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="2360"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Point addition in Jacobian coordinates for SECG secp256k1 curve.          *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../common/ecencoding.ml.html"><g>"common/ecencoding.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../../hol-light/EC/jacobian.ml.html"><g>"EC/jacobian.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../../hol-light/EC/secp256k1.ml.html"><g>"EC/secp256k1.ml"</g></a>;;
+
+<a s=1>prioritize_int</a>();;
+<a s=2>prioritize_real</a>();;
+<a s=3>prioritize_num</a>();;
+
+<c>(**** print_literal_from_elf "arm/secp256k1/secp256k1_jadd_alt.o";;
+ ****)</c>
+
+<k>let</k> <d s=4>secp256k1_jadd_alt_mc</d> = <a s=5>define_assert_from_elf</a>
+  <g>"secp256k1_jadd_alt_mc"</g> <g>"arm/secp256k1/secp256k1_jadd_alt.o"</g>
+[
+  0xd10383ff;       <c>(* arm_SUB SP SP (rvalue (word 224)) *)</c>
+  0xaa0003ef;       <c>(* arm_MOV X15 X0 *)</c>
+  0xaa0103f0;       <c>(* arm_MOV X16 X1 *)</c>
+  0xaa0203f1;       <c>(* arm_MOV X17 X2 *)</c>
+  0xa9440e02;       <c>(* arm_LDP X2 X3 X16 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x9b037c49;       <c>(* arm_MUL X9 X2 X3 *)</c>
+  0x9bc37c4a;       <c>(* arm_UMULH X10 X2 X3 *)</c>
+  0xa9451604;       <c>(* arm_LDP X4 X5 X16 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x9b057c4b;       <c>(* arm_MUL X11 X2 X5 *)</c>
+  0x9bc57c4c;       <c>(* arm_UMULH X12 X2 X5 *)</c>
+  0x9b047c47;       <c>(* arm_MUL X7 X2 X4 *)</c>
+  0x9bc47c46;       <c>(* arm_UMULH X6 X2 X4 *)</c>
+  0xab07014a;       <c>(* arm_ADDS X10 X10 X7 *)</c>
+  0xba06016b;       <c>(* arm_ADCS X11 X11 X6 *)</c>
+  0x9b047c67;       <c>(* arm_MUL X7 X3 X4 *)</c>
+  0x9bc47c66;       <c>(* arm_UMULH X6 X3 X4 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07016b;       <c>(* arm_ADDS X11 X11 X7 *)</c>
+  0x9b057c8d;       <c>(* arm_MUL X13 X4 X5 *)</c>
+  0x9bc57c8e;       <c>(* arm_UMULH X14 X4 X5 *)</c>
+  0xba06018c;       <c>(* arm_ADCS X12 X12 X6 *)</c>
+  0x9b057c67;       <c>(* arm_MUL X7 X3 X5 *)</c>
+  0x9bc57c66;       <c>(* arm_UMULH X6 X3 X5 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07018c;       <c>(* arm_ADDS X12 X12 X7 *)</c>
+  0xba0601ad;       <c>(* arm_ADCS X13 X13 X6 *)</c>
+  0x9a1f01ce;       <c>(* arm_ADC X14 X14 XZR *)</c>
+  0xab090129;       <c>(* arm_ADDS X9 X9 X9 *)</c>
+  0xba0a014a;       <c>(* arm_ADCS X10 X10 X10 *)</c>
+  0xba0b016b;       <c>(* arm_ADCS X11 X11 X11 *)</c>
+  0xba0c018c;       <c>(* arm_ADCS X12 X12 X12 *)</c>
+  0xba0d01ad;       <c>(* arm_ADCS X13 X13 X13 *)</c>
+  0xba0e01ce;       <c>(* arm_ADCS X14 X14 X14 *)</c>
+  0x9a9f37e6;       <c>(* arm_CSET X6 Condition_CS *)</c>
+  0x9bc27c47;       <c>(* arm_UMULH X7 X2 X2 *)</c>
+  0x9b027c48;       <c>(* arm_MUL X8 X2 X2 *)</c>
+  0xab070129;       <c>(* arm_ADDS X9 X9 X7 *)</c>
+  0x9b037c67;       <c>(* arm_MUL X7 X3 X3 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9bc37c67;       <c>(* arm_UMULH X7 X3 X3 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9b047c87;       <c>(* arm_MUL X7 X4 X4 *)</c>
+  0xba07018c;       <c>(* arm_ADCS X12 X12 X7 *)</c>
+  0x9bc47c87;       <c>(* arm_UMULH X7 X4 X4 *)</c>
+  0xba0701ad;       <c>(* arm_ADCS X13 X13 X7 *)</c>
+  0x9b057ca7;       <c>(* arm_MUL X7 X5 X5 *)</c>
+  0xba0701ce;       <c>(* arm_ADCS X14 X14 X7 *)</c>
+  0x9bc57ca7;       <c>(* arm_UMULH X7 X5 X5 *)</c>
+  0x9a0700c6;       <c>(* arm_ADC X6 X6 X7 *)</c>
+  0xd2807a23;       <c>(* arm_MOV X3 (rvalue (word 977)) *)</c>
+  0xb2600063;       <c>(* arm_ORR X3 X3 (rvalue (word 4294967296)) *)</c>
+  0x9b0c7c67;       <c>(* arm_MUL X7 X3 X12 *)</c>
+  0x9bcc7c64;       <c>(* arm_UMULH X4 X3 X12 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0x9b0d7c67;       <c>(* arm_MUL X7 X3 X13 *)</c>
+  0x9bcd7c6d;       <c>(* arm_UMULH X13 X3 X13 *)</c>
+  0xba070129;       <c>(* arm_ADCS X9 X9 X7 *)</c>
+  0x9b0e7c67;       <c>(* arm_MUL X7 X3 X14 *)</c>
+  0x9bce7c6e;       <c>(* arm_UMULH X14 X3 X14 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9b067c67;       <c>(* arm_MUL X7 X3 X6 *)</c>
+  0x9bc67c66;       <c>(* arm_UMULH X6 X3 X6 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9a9f37ec;       <c>(* arm_CSET X12 Condition_CS *)</c>
+  0xab040129;       <c>(* arm_ADDS X9 X9 X4 *)</c>
+  0xba0d014a;       <c>(* arm_ADCS X10 X10 X13 *)</c>
+  0xba0e016b;       <c>(* arm_ADCS X11 X11 X14 *)</c>
+  0x9a06018c;       <c>(* arm_ADC X12 X12 X6 *)</c>
+  0x91000582;       <c>(* arm_ADD X2 X12 (rvalue (word 1)) *)</c>
+  0x9b027c67;       <c>(* arm_MUL X7 X3 X2 *)</c>
+  0x9bc27c66;       <c>(* arm_UMULH X6 X3 X2 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0xba060129;       <c>(* arm_ADCS X9 X9 X6 *)</c>
+  0xba1f014a;       <c>(* arm_ADCS X10 X10 XZR *)</c>
+  0xba1f016b;       <c>(* arm_ADCS X11 X11 XZR *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb030108;       <c>(* arm_SUBS X8 X8 X3 *)</c>
+  0xfa1f0129;       <c>(* arm_SBCS X9 X9 XZR *)</c>
+  0xfa1f014a;       <c>(* arm_SBCS X10 X10 XZR *)</c>
+  0xda1f016b;       <c>(* arm_SBC X11 X11 XZR *)</c>
+  0xa90027e8;       <c>(* arm_STP X8 X9 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa9012fea;       <c>(* arm_STP X10 X11 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa9440e22;       <c>(* arm_LDP X2 X3 X17 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x9b037c49;       <c>(* arm_MUL X9 X2 X3 *)</c>
+  0x9bc37c4a;       <c>(* arm_UMULH X10 X2 X3 *)</c>
+  0xa9451624;       <c>(* arm_LDP X4 X5 X17 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x9b057c4b;       <c>(* arm_MUL X11 X2 X5 *)</c>
+  0x9bc57c4c;       <c>(* arm_UMULH X12 X2 X5 *)</c>
+  0x9b047c47;       <c>(* arm_MUL X7 X2 X4 *)</c>
+  0x9bc47c46;       <c>(* arm_UMULH X6 X2 X4 *)</c>
+  0xab07014a;       <c>(* arm_ADDS X10 X10 X7 *)</c>
+  0xba06016b;       <c>(* arm_ADCS X11 X11 X6 *)</c>
+  0x9b047c67;       <c>(* arm_MUL X7 X3 X4 *)</c>
+  0x9bc47c66;       <c>(* arm_UMULH X6 X3 X4 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07016b;       <c>(* arm_ADDS X11 X11 X7 *)</c>
+  0x9b057c8d;       <c>(* arm_MUL X13 X4 X5 *)</c>
+  0x9bc57c8e;       <c>(* arm_UMULH X14 X4 X5 *)</c>
+  0xba06018c;       <c>(* arm_ADCS X12 X12 X6 *)</c>
+  0x9b057c67;       <c>(* arm_MUL X7 X3 X5 *)</c>
+  0x9bc57c66;       <c>(* arm_UMULH X6 X3 X5 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07018c;       <c>(* arm_ADDS X12 X12 X7 *)</c>
+  0xba0601ad;       <c>(* arm_ADCS X13 X13 X6 *)</c>
+  0x9a1f01ce;       <c>(* arm_ADC X14 X14 XZR *)</c>
+  0xab090129;       <c>(* arm_ADDS X9 X9 X9 *)</c>
+  0xba0a014a;       <c>(* arm_ADCS X10 X10 X10 *)</c>
+  0xba0b016b;       <c>(* arm_ADCS X11 X11 X11 *)</c>
+  0xba0c018c;       <c>(* arm_ADCS X12 X12 X12 *)</c>
+  0xba0d01ad;       <c>(* arm_ADCS X13 X13 X13 *)</c>
+  0xba0e01ce;       <c>(* arm_ADCS X14 X14 X14 *)</c>
+  0x9a9f37e6;       <c>(* arm_CSET X6 Condition_CS *)</c>
+  0x9bc27c47;       <c>(* arm_UMULH X7 X2 X2 *)</c>
+  0x9b027c48;       <c>(* arm_MUL X8 X2 X2 *)</c>
+  0xab070129;       <c>(* arm_ADDS X9 X9 X7 *)</c>
+  0x9b037c67;       <c>(* arm_MUL X7 X3 X3 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9bc37c67;       <c>(* arm_UMULH X7 X3 X3 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9b047c87;       <c>(* arm_MUL X7 X4 X4 *)</c>
+  0xba07018c;       <c>(* arm_ADCS X12 X12 X7 *)</c>
+  0x9bc47c87;       <c>(* arm_UMULH X7 X4 X4 *)</c>
+  0xba0701ad;       <c>(* arm_ADCS X13 X13 X7 *)</c>
+  0x9b057ca7;       <c>(* arm_MUL X7 X5 X5 *)</c>
+  0xba0701ce;       <c>(* arm_ADCS X14 X14 X7 *)</c>
+  0x9bc57ca7;       <c>(* arm_UMULH X7 X5 X5 *)</c>
+  0x9a0700c6;       <c>(* arm_ADC X6 X6 X7 *)</c>
+  0xd2807a23;       <c>(* arm_MOV X3 (rvalue (word 977)) *)</c>
+  0xb2600063;       <c>(* arm_ORR X3 X3 (rvalue (word 4294967296)) *)</c>
+  0x9b0c7c67;       <c>(* arm_MUL X7 X3 X12 *)</c>
+  0x9bcc7c64;       <c>(* arm_UMULH X4 X3 X12 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0x9b0d7c67;       <c>(* arm_MUL X7 X3 X13 *)</c>
+  0x9bcd7c6d;       <c>(* arm_UMULH X13 X3 X13 *)</c>
+  0xba070129;       <c>(* arm_ADCS X9 X9 X7 *)</c>
+  0x9b0e7c67;       <c>(* arm_MUL X7 X3 X14 *)</c>
+  0x9bce7c6e;       <c>(* arm_UMULH X14 X3 X14 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9b067c67;       <c>(* arm_MUL X7 X3 X6 *)</c>
+  0x9bc67c66;       <c>(* arm_UMULH X6 X3 X6 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9a9f37ec;       <c>(* arm_CSET X12 Condition_CS *)</c>
+  0xab040129;       <c>(* arm_ADDS X9 X9 X4 *)</c>
+  0xba0d014a;       <c>(* arm_ADCS X10 X10 X13 *)</c>
+  0xba0e016b;       <c>(* arm_ADCS X11 X11 X14 *)</c>
+  0x9a06018c;       <c>(* arm_ADC X12 X12 X6 *)</c>
+  0x91000582;       <c>(* arm_ADD X2 X12 (rvalue (word 1)) *)</c>
+  0x9b027c67;       <c>(* arm_MUL X7 X3 X2 *)</c>
+  0x9bc27c66;       <c>(* arm_UMULH X6 X3 X2 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0xba060129;       <c>(* arm_ADCS X9 X9 X6 *)</c>
+  0xba1f014a;       <c>(* arm_ADCS X10 X10 XZR *)</c>
+  0xba1f016b;       <c>(* arm_ADCS X11 X11 XZR *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb030108;       <c>(* arm_SUBS X8 X8 X3 *)</c>
+  0xfa1f0129;       <c>(* arm_SBCS X9 X9 XZR *)</c>
+  0xfa1f014a;       <c>(* arm_SBCS X10 X10 XZR *)</c>
+  0xda1f016b;       <c>(* arm_SBC X11 X11 XZR *)</c>
+  0xa90a27e8;       <c>(* arm_STP X8 X9 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa90b2fea;       <c>(* arm_STP X10 X11 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0xa9441223;       <c>(* arm_LDP X3 X4 X17 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa9422207;       <c>(* arm_LDP X7 X8 X16 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9432a09;       <c>(* arm_LDP X9 X10 X16 (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9451a25;       <c>(* arm_LDP X5 X6 X17 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90c37ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;192))) *)</c>
+  0xa90d03ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;208))) *)</c>
+  0xa9441203;       <c>(* arm_LDP X3 X4 X16 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa9422227;       <c>(* arm_LDP X7 X8 X17 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9432a29;       <c>(* arm_LDP X9 X10 X17 (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9451a05;       <c>(* arm_LDP X5 X6 X16 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90237ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0xa90303ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0xa94013e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa9402227;       <c>(* arm_LDP X7 X8 X17 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9412a29;       <c>(* arm_LDP X9 X10 X17 (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9411be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90437ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa90503ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;80))) *)</c>
+  0xa94a13e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa9402207;       <c>(* arm_LDP X7 X8 X16 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9412a09;       <c>(* arm_LDP X9 X10 X16 (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa94b1be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90837ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xa90903ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xa94013e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa94223e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9432be9;       <c>(* arm_LDP X9 X10 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9411be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90237ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0xa90303ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0xa94a13e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa94c23e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;192))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa94d2be9;       <c>(* arm_LDP X9 X10 SP (Immediate_Offset (iword (&amp;208))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa94b1be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90c37ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;192))) *)</c>
+  0xa90d03ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;208))) *)</c>
+  0xa9441be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa9480fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xeb0400a5;       <c>(* arm_SUBS X5 X5 X4 *)</c>
+  0xfa0300c6;       <c>(* arm_SBCS X6 X6 X3 *)</c>
+  0xa94523e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;80))) *)</c>
+  0xa9490fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xfa0400e7;       <c>(* arm_SBCS X7 X7 X4 *)</c>
+  0xfa030108;       <c>(* arm_SBCS X8 X8 X3 *)</c>
+  0xd2807a24;       <c>(* arm_MOV X4 (rvalue (word 977)) *)</c>
+  0xb2600083;       <c>(* arm_ORR X3 X4 (rvalue (word 4294967296)) *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb0300a5;       <c>(* arm_SUBS X5 X5 X3 *)</c>
+  0xfa1f00c6;       <c>(* arm_SBCS X6 X6 XZR *)</c>
+  0xfa1f00e7;       <c>(* arm_SBCS X7 X7 XZR *)</c>
+  0xda1f0108;       <c>(* arm_SBC X8 X8 XZR *)</c>
+  0xa90a1be5;       <c>(* arm_STP X5 X6 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa90b23e7;       <c>(* arm_STP X7 X8 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0xa9421be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0xa94c0fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;192))) *)</c>
+  0xeb0400a5;       <c>(* arm_SUBS X5 X5 X4 *)</c>
+  0xfa0300c6;       <c>(* arm_SBCS X6 X6 X3 *)</c>
+  0xa94323e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0xa94d0fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;208))) *)</c>
+  0xfa0400e7;       <c>(* arm_SBCS X7 X7 X4 *)</c>
+  0xfa030108;       <c>(* arm_SBCS X8 X8 X3 *)</c>
+  0xd2807a24;       <c>(* arm_MOV X4 (rvalue (word 977)) *)</c>
+  0xb2600083;       <c>(* arm_ORR X3 X4 (rvalue (word 4294967296)) *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb0300a5;       <c>(* arm_SUBS X5 X5 X3 *)</c>
+  0xfa1f00c6;       <c>(* arm_SBCS X6 X6 XZR *)</c>
+  0xfa1f00e7;       <c>(* arm_SBCS X7 X7 XZR *)</c>
+  0xda1f0108;       <c>(* arm_SBC X8 X8 XZR *)</c>
+  0xa9021be5;       <c>(* arm_STP X5 X6 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0xa90323e7;       <c>(* arm_STP X7 X8 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0xa94a0fe2;       <c>(* arm_LDP X2 X3 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0x9b037c49;       <c>(* arm_MUL X9 X2 X3 *)</c>
+  0x9bc37c4a;       <c>(* arm_UMULH X10 X2 X3 *)</c>
+  0xa94b17e4;       <c>(* arm_LDP X4 X5 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0x9b057c4b;       <c>(* arm_MUL X11 X2 X5 *)</c>
+  0x9bc57c4c;       <c>(* arm_UMULH X12 X2 X5 *)</c>
+  0x9b047c47;       <c>(* arm_MUL X7 X2 X4 *)</c>
+  0x9bc47c46;       <c>(* arm_UMULH X6 X2 X4 *)</c>
+  0xab07014a;       <c>(* arm_ADDS X10 X10 X7 *)</c>
+  0xba06016b;       <c>(* arm_ADCS X11 X11 X6 *)</c>
+  0x9b047c67;       <c>(* arm_MUL X7 X3 X4 *)</c>
+  0x9bc47c66;       <c>(* arm_UMULH X6 X3 X4 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07016b;       <c>(* arm_ADDS X11 X11 X7 *)</c>
+  0x9b057c8d;       <c>(* arm_MUL X13 X4 X5 *)</c>
+  0x9bc57c8e;       <c>(* arm_UMULH X14 X4 X5 *)</c>
+  0xba06018c;       <c>(* arm_ADCS X12 X12 X6 *)</c>
+  0x9b057c67;       <c>(* arm_MUL X7 X3 X5 *)</c>
+  0x9bc57c66;       <c>(* arm_UMULH X6 X3 X5 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07018c;       <c>(* arm_ADDS X12 X12 X7 *)</c>
+  0xba0601ad;       <c>(* arm_ADCS X13 X13 X6 *)</c>
+  0x9a1f01ce;       <c>(* arm_ADC X14 X14 XZR *)</c>
+  0xab090129;       <c>(* arm_ADDS X9 X9 X9 *)</c>
+  0xba0a014a;       <c>(* arm_ADCS X10 X10 X10 *)</c>
+  0xba0b016b;       <c>(* arm_ADCS X11 X11 X11 *)</c>
+  0xba0c018c;       <c>(* arm_ADCS X12 X12 X12 *)</c>
+  0xba0d01ad;       <c>(* arm_ADCS X13 X13 X13 *)</c>
+  0xba0e01ce;       <c>(* arm_ADCS X14 X14 X14 *)</c>
+  0x9a9f37e6;       <c>(* arm_CSET X6 Condition_CS *)</c>
+  0x9bc27c47;       <c>(* arm_UMULH X7 X2 X2 *)</c>
+  0x9b027c48;       <c>(* arm_MUL X8 X2 X2 *)</c>
+  0xab070129;       <c>(* arm_ADDS X9 X9 X7 *)</c>
+  0x9b037c67;       <c>(* arm_MUL X7 X3 X3 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9bc37c67;       <c>(* arm_UMULH X7 X3 X3 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9b047c87;       <c>(* arm_MUL X7 X4 X4 *)</c>
+  0xba07018c;       <c>(* arm_ADCS X12 X12 X7 *)</c>
+  0x9bc47c87;       <c>(* arm_UMULH X7 X4 X4 *)</c>
+  0xba0701ad;       <c>(* arm_ADCS X13 X13 X7 *)</c>
+  0x9b057ca7;       <c>(* arm_MUL X7 X5 X5 *)</c>
+  0xba0701ce;       <c>(* arm_ADCS X14 X14 X7 *)</c>
+  0x9bc57ca7;       <c>(* arm_UMULH X7 X5 X5 *)</c>
+  0x9a0700c6;       <c>(* arm_ADC X6 X6 X7 *)</c>
+  0xd2807a23;       <c>(* arm_MOV X3 (rvalue (word 977)) *)</c>
+  0xb2600063;       <c>(* arm_ORR X3 X3 (rvalue (word 4294967296)) *)</c>
+  0x9b0c7c67;       <c>(* arm_MUL X7 X3 X12 *)</c>
+  0x9bcc7c64;       <c>(* arm_UMULH X4 X3 X12 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0x9b0d7c67;       <c>(* arm_MUL X7 X3 X13 *)</c>
+  0x9bcd7c6d;       <c>(* arm_UMULH X13 X3 X13 *)</c>
+  0xba070129;       <c>(* arm_ADCS X9 X9 X7 *)</c>
+  0x9b0e7c67;       <c>(* arm_MUL X7 X3 X14 *)</c>
+  0x9bce7c6e;       <c>(* arm_UMULH X14 X3 X14 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9b067c67;       <c>(* arm_MUL X7 X3 X6 *)</c>
+  0x9bc67c66;       <c>(* arm_UMULH X6 X3 X6 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9a9f37ec;       <c>(* arm_CSET X12 Condition_CS *)</c>
+  0xab040129;       <c>(* arm_ADDS X9 X9 X4 *)</c>
+  0xba0d014a;       <c>(* arm_ADCS X10 X10 X13 *)</c>
+  0xba0e016b;       <c>(* arm_ADCS X11 X11 X14 *)</c>
+  0x9a06018c;       <c>(* arm_ADC X12 X12 X6 *)</c>
+  0x91000582;       <c>(* arm_ADD X2 X12 (rvalue (word 1)) *)</c>
+  0x9b027c67;       <c>(* arm_MUL X7 X3 X2 *)</c>
+  0x9bc27c66;       <c>(* arm_UMULH X6 X3 X2 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0xba060129;       <c>(* arm_ADCS X9 X9 X6 *)</c>
+  0xba1f014a;       <c>(* arm_ADCS X10 X10 XZR *)</c>
+  0xba1f016b;       <c>(* arm_ADCS X11 X11 XZR *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb030108;       <c>(* arm_SUBS X8 X8 X3 *)</c>
+  0xfa1f0129;       <c>(* arm_SBCS X9 X9 XZR *)</c>
+  0xfa1f014a;       <c>(* arm_SBCS X10 X10 XZR *)</c>
+  0xda1f016b;       <c>(* arm_SBC X11 X11 XZR *)</c>
+  0xa90627e8;       <c>(* arm_STP X8 X9 SP (Immediate_Offset (iword (&amp;96))) *)</c>
+  0xa9072fea;       <c>(* arm_STP X10 X11 SP (Immediate_Offset (iword (&amp;112))) *)</c>
+  0xa9420fe2;       <c>(* arm_LDP X2 X3 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x9b037c49;       <c>(* arm_MUL X9 X2 X3 *)</c>
+  0x9bc37c4a;       <c>(* arm_UMULH X10 X2 X3 *)</c>
+  0xa94317e4;       <c>(* arm_LDP X4 X5 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x9b057c4b;       <c>(* arm_MUL X11 X2 X5 *)</c>
+  0x9bc57c4c;       <c>(* arm_UMULH X12 X2 X5 *)</c>
+  0x9b047c47;       <c>(* arm_MUL X7 X2 X4 *)</c>
+  0x9bc47c46;       <c>(* arm_UMULH X6 X2 X4 *)</c>
+  0xab07014a;       <c>(* arm_ADDS X10 X10 X7 *)</c>
+  0xba06016b;       <c>(* arm_ADCS X11 X11 X6 *)</c>
+  0x9b047c67;       <c>(* arm_MUL X7 X3 X4 *)</c>
+  0x9bc47c66;       <c>(* arm_UMULH X6 X3 X4 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07016b;       <c>(* arm_ADDS X11 X11 X7 *)</c>
+  0x9b057c8d;       <c>(* arm_MUL X13 X4 X5 *)</c>
+  0x9bc57c8e;       <c>(* arm_UMULH X14 X4 X5 *)</c>
+  0xba06018c;       <c>(* arm_ADCS X12 X12 X6 *)</c>
+  0x9b057c67;       <c>(* arm_MUL X7 X3 X5 *)</c>
+  0x9bc57c66;       <c>(* arm_UMULH X6 X3 X5 *)</c>
+  0x9a1f00c6;       <c>(* arm_ADC X6 X6 XZR *)</c>
+  0xab07018c;       <c>(* arm_ADDS X12 X12 X7 *)</c>
+  0xba0601ad;       <c>(* arm_ADCS X13 X13 X6 *)</c>
+  0x9a1f01ce;       <c>(* arm_ADC X14 X14 XZR *)</c>
+  0xab090129;       <c>(* arm_ADDS X9 X9 X9 *)</c>
+  0xba0a014a;       <c>(* arm_ADCS X10 X10 X10 *)</c>
+  0xba0b016b;       <c>(* arm_ADCS X11 X11 X11 *)</c>
+  0xba0c018c;       <c>(* arm_ADCS X12 X12 X12 *)</c>
+  0xba0d01ad;       <c>(* arm_ADCS X13 X13 X13 *)</c>
+  0xba0e01ce;       <c>(* arm_ADCS X14 X14 X14 *)</c>
+  0x9a9f37e6;       <c>(* arm_CSET X6 Condition_CS *)</c>
+  0x9bc27c47;       <c>(* arm_UMULH X7 X2 X2 *)</c>
+  0x9b027c48;       <c>(* arm_MUL X8 X2 X2 *)</c>
+  0xab070129;       <c>(* arm_ADDS X9 X9 X7 *)</c>
+  0x9b037c67;       <c>(* arm_MUL X7 X3 X3 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9bc37c67;       <c>(* arm_UMULH X7 X3 X3 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9b047c87;       <c>(* arm_MUL X7 X4 X4 *)</c>
+  0xba07018c;       <c>(* arm_ADCS X12 X12 X7 *)</c>
+  0x9bc47c87;       <c>(* arm_UMULH X7 X4 X4 *)</c>
+  0xba0701ad;       <c>(* arm_ADCS X13 X13 X7 *)</c>
+  0x9b057ca7;       <c>(* arm_MUL X7 X5 X5 *)</c>
+  0xba0701ce;       <c>(* arm_ADCS X14 X14 X7 *)</c>
+  0x9bc57ca7;       <c>(* arm_UMULH X7 X5 X5 *)</c>
+  0x9a0700c6;       <c>(* arm_ADC X6 X6 X7 *)</c>
+  0xd2807a23;       <c>(* arm_MOV X3 (rvalue (word 977)) *)</c>
+  0xb2600063;       <c>(* arm_ORR X3 X3 (rvalue (word 4294967296)) *)</c>
+  0x9b0c7c67;       <c>(* arm_MUL X7 X3 X12 *)</c>
+  0x9bcc7c64;       <c>(* arm_UMULH X4 X3 X12 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0x9b0d7c67;       <c>(* arm_MUL X7 X3 X13 *)</c>
+  0x9bcd7c6d;       <c>(* arm_UMULH X13 X3 X13 *)</c>
+  0xba070129;       <c>(* arm_ADCS X9 X9 X7 *)</c>
+  0x9b0e7c67;       <c>(* arm_MUL X7 X3 X14 *)</c>
+  0x9bce7c6e;       <c>(* arm_UMULH X14 X3 X14 *)</c>
+  0xba07014a;       <c>(* arm_ADCS X10 X10 X7 *)</c>
+  0x9b067c67;       <c>(* arm_MUL X7 X3 X6 *)</c>
+  0x9bc67c66;       <c>(* arm_UMULH X6 X3 X6 *)</c>
+  0xba07016b;       <c>(* arm_ADCS X11 X11 X7 *)</c>
+  0x9a9f37ec;       <c>(* arm_CSET X12 Condition_CS *)</c>
+  0xab040129;       <c>(* arm_ADDS X9 X9 X4 *)</c>
+  0xba0d014a;       <c>(* arm_ADCS X10 X10 X13 *)</c>
+  0xba0e016b;       <c>(* arm_ADCS X11 X11 X14 *)</c>
+  0x9a06018c;       <c>(* arm_ADC X12 X12 X6 *)</c>
+  0x91000582;       <c>(* arm_ADD X2 X12 (rvalue (word 1)) *)</c>
+  0x9b027c67;       <c>(* arm_MUL X7 X3 X2 *)</c>
+  0x9bc27c66;       <c>(* arm_UMULH X6 X3 X2 *)</c>
+  0xab070108;       <c>(* arm_ADDS X8 X8 X7 *)</c>
+  0xba060129;       <c>(* arm_ADCS X9 X9 X6 *)</c>
+  0xba1f014a;       <c>(* arm_ADCS X10 X10 XZR *)</c>
+  0xba1f016b;       <c>(* arm_ADCS X11 X11 XZR *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb030108;       <c>(* arm_SUBS X8 X8 X3 *)</c>
+  0xfa1f0129;       <c>(* arm_SBCS X9 X9 XZR *)</c>
+  0xfa1f014a;       <c>(* arm_SBCS X10 X10 XZR *)</c>
+  0xda1f016b;       <c>(* arm_SBC X11 X11 XZR *)</c>
+  0xa90027e8;       <c>(* arm_STP X8 X9 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa9012fea;       <c>(* arm_STP X10 X11 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa94613e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;96))) *)</c>
+  0xa94823e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9492be9;       <c>(* arm_LDP X9 X10 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9471be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;112))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90837ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xa90903ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xa94613e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;96))) *)</c>
+  0xa94423e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9452be9;       <c>(* arm_LDP X9 X10 SP (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9471be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;112))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90437ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa90503ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;80))) *)</c>
+  0xa9401be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa9480fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xeb0400a5;       <c>(* arm_SUBS X5 X5 X4 *)</c>
+  0xfa0300c6;       <c>(* arm_SBCS X6 X6 X3 *)</c>
+  0xa94123e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa9490fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xfa0400e7;       <c>(* arm_SBCS X7 X7 X4 *)</c>
+  0xfa030108;       <c>(* arm_SBCS X8 X8 X3 *)</c>
+  0xd2807a24;       <c>(* arm_MOV X4 (rvalue (word 977)) *)</c>
+  0xb2600083;       <c>(* arm_ORR X3 X4 (rvalue (word 4294967296)) *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb0300a5;       <c>(* arm_SUBS X5 X5 X3 *)</c>
+  0xfa1f00c6;       <c>(* arm_SBCS X6 X6 XZR *)</c>
+  0xfa1f00e7;       <c>(* arm_SBCS X7 X7 XZR *)</c>
+  0xda1f0108;       <c>(* arm_SBC X8 X8 XZR *)</c>
+  0xa9001be5;       <c>(* arm_STP X5 X6 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa90123e7;       <c>(* arm_STP X7 X8 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa9441be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa9480fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xeb0400a5;       <c>(* arm_SUBS X5 X5 X4 *)</c>
+  0xfa0300c6;       <c>(* arm_SBCS X6 X6 X3 *)</c>
+  0xa94523e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;80))) *)</c>
+  0xa9490fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xfa0400e7;       <c>(* arm_SBCS X7 X7 X4 *)</c>
+  0xfa030108;       <c>(* arm_SBCS X8 X8 X3 *)</c>
+  0xd2807a24;       <c>(* arm_MOV X4 (rvalue (word 977)) *)</c>
+  0xb2600083;       <c>(* arm_ORR X3 X4 (rvalue (word 4294967296)) *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb0300a5;       <c>(* arm_SUBS X5 X5 X3 *)</c>
+  0xfa1f00c6;       <c>(* arm_SBCS X6 X6 XZR *)</c>
+  0xfa1f00e7;       <c>(* arm_SBCS X7 X7 XZR *)</c>
+  0xda1f0108;       <c>(* arm_SBC X8 X8 XZR *)</c>
+  0xa9061be5;       <c>(* arm_STP X5 X6 SP (Immediate_Offset (iword (&amp;96))) *)</c>
+  0xa90723e7;       <c>(* arm_STP X7 X8 SP (Immediate_Offset (iword (&amp;112))) *)</c>
+  0xa94a13e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa9442207;       <c>(* arm_LDP X7 X8 X16 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9452a09;       <c>(* arm_LDP X9 X10 X16 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa94b1be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90a37ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa90b03ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0xa9401be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa9440fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xeb0400a5;       <c>(* arm_SUBS X5 X5 X4 *)</c>
+  0xfa0300c6;       <c>(* arm_SBCS X6 X6 X3 *)</c>
+  0xa94123e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa9450fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;80))) *)</c>
+  0xfa0400e7;       <c>(* arm_SBCS X7 X7 X4 *)</c>
+  0xfa030108;       <c>(* arm_SBCS X8 X8 X3 *)</c>
+  0xd2807a24;       <c>(* arm_MOV X4 (rvalue (word 977)) *)</c>
+  0xb2600083;       <c>(* arm_ORR X3 X4 (rvalue (word 4294967296)) *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb0300a5;       <c>(* arm_SUBS X5 X5 X3 *)</c>
+  0xfa1f00c6;       <c>(* arm_SBCS X6 X6 XZR *)</c>
+  0xfa1f00e7;       <c>(* arm_SBCS X7 X7 XZR *)</c>
+  0xda1f0108;       <c>(* arm_SBC X8 X8 XZR *)</c>
+  0xa9001be5;       <c>(* arm_STP X5 X6 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa90123e7;       <c>(* arm_STP X7 X8 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa9481be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xa9400fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xeb0400a5;       <c>(* arm_SUBS X5 X5 X4 *)</c>
+  0xfa0300c6;       <c>(* arm_SBCS X6 X6 X3 *)</c>
+  0xa94923e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xa9410fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xfa0400e7;       <c>(* arm_SBCS X7 X7 X4 *)</c>
+  0xfa030108;       <c>(* arm_SBCS X8 X8 X3 *)</c>
+  0xd2807a24;       <c>(* arm_MOV X4 (rvalue (word 977)) *)</c>
+  0xb2600083;       <c>(* arm_ORR X3 X4 (rvalue (word 4294967296)) *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb0300a5;       <c>(* arm_SUBS X5 X5 X3 *)</c>
+  0xfa1f00c6;       <c>(* arm_SBCS X6 X6 XZR *)</c>
+  0xfa1f00e7;       <c>(* arm_SBCS X7 X7 XZR *)</c>
+  0xda1f0108;       <c>(* arm_SBC X8 X8 XZR *)</c>
+  0xa9081be5;       <c>(* arm_STP X5 X6 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xa90923e7;       <c>(* arm_STP X7 X8 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xa94613e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;96))) *)</c>
+  0xa94c23e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;192))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa94d2be9;       <c>(* arm_LDP X9 X10 SP (Immediate_Offset (iword (&amp;208))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9471be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;112))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90637ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;96))) *)</c>
+  0xa90703ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;112))) *)</c>
+  0xa94a13e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa9442227;       <c>(* arm_LDP X7 X8 X17 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9452a29;       <c>(* arm_LDP X9 X10 X17 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa94b1be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90a37ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0xa90b03ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0xa94213e3;       <c>(* arm_LDP X3 X4 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0xa94823e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0x9b077c6c;       <c>(* arm_MUL X12 X3 X7 *)</c>
+  0x9bc77c6d;       <c>(* arm_UMULH X13 X3 X7 *)</c>
+  0x9b087c6b;       <c>(* arm_MUL X11 X3 X8 *)</c>
+  0x9bc87c6e;       <c>(* arm_UMULH X14 X3 X8 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0xa9492be9;       <c>(* arm_LDP X9 X10 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0x9b097c6b;       <c>(* arm_MUL X11 X3 X9 *)</c>
+  0x9bc97c60;       <c>(* arm_UMULH X0 X3 X9 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b0a7c6b;       <c>(* arm_MUL X11 X3 X10 *)</c>
+  0x9bca7c61;       <c>(* arm_UMULH X1 X3 X10 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a1f0021;       <c>(* arm_ADC X1 X1 XZR *)</c>
+  0xa9431be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x9b077c8b;       <c>(* arm_MUL X11 X4 X7 *)</c>
+  0xab0b01ad;       <c>(* arm_ADDS X13 X13 X11 *)</c>
+  0x9b087c8b;       <c>(* arm_MUL X11 X4 X8 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b097c8b;       <c>(* arm_MUL X11 X4 X9 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b0a7c8b;       <c>(* arm_MUL X11 X4 X10 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bca7c83;       <c>(* arm_UMULH X3 X4 X10 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9bc77c8b;       <c>(* arm_UMULH X11 X4 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9bc87c8b;       <c>(* arm_UMULH X11 X4 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9bc97c8b;       <c>(* arm_UMULH X11 X4 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9a1f0063;       <c>(* arm_ADC X3 X3 XZR *)</c>
+  0x9b077cab;       <c>(* arm_MUL X11 X5 X7 *)</c>
+  0xab0b01ce;       <c>(* arm_ADDS X14 X14 X11 *)</c>
+  0x9b087cab;       <c>(* arm_MUL X11 X5 X8 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9b097cab;       <c>(* arm_MUL X11 X5 X9 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b0a7cab;       <c>(* arm_MUL X11 X5 X10 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bca7ca4;       <c>(* arm_UMULH X4 X5 X10 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9bc77cab;       <c>(* arm_UMULH X11 X5 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9bc87cab;       <c>(* arm_UMULH X11 X5 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9bc97cab;       <c>(* arm_UMULH X11 X5 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9a1f0084;       <c>(* arm_ADC X4 X4 XZR *)</c>
+  0x9b077ccb;       <c>(* arm_MUL X11 X6 X7 *)</c>
+  0xab0b0000;       <c>(* arm_ADDS X0 X0 X11 *)</c>
+  0x9b087ccb;       <c>(* arm_MUL X11 X6 X8 *)</c>
+  0xba0b0021;       <c>(* arm_ADCS X1 X1 X11 *)</c>
+  0x9b097ccb;       <c>(* arm_MUL X11 X6 X9 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9b0a7ccb;       <c>(* arm_MUL X11 X6 X10 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9bca7cc5;       <c>(* arm_UMULH X5 X6 X10 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0x9bc77ccb;       <c>(* arm_UMULH X11 X6 X7 *)</c>
+  0xab0b0021;       <c>(* arm_ADDS X1 X1 X11 *)</c>
+  0x9bc87ccb;       <c>(* arm_UMULH X11 X6 X8 *)</c>
+  0xba0b0063;       <c>(* arm_ADCS X3 X3 X11 *)</c>
+  0x9bc97ccb;       <c>(* arm_UMULH X11 X6 X9 *)</c>
+  0xba0b0084;       <c>(* arm_ADCS X4 X4 X11 *)</c>
+  0x9a1f00a5;       <c>(* arm_ADC X5 X5 XZR *)</c>
+  0xd2807a27;       <c>(* arm_MOV X7 (rvalue (word 977)) *)</c>
+  0xb26000e7;       <c>(* arm_ORR X7 X7 (rvalue (word 4294967296)) *)</c>
+  0x9b017ceb;       <c>(* arm_MUL X11 X7 X1 *)</c>
+  0x9bc17ce9;       <c>(* arm_UMULH X9 X7 X1 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0x9b037ceb;       <c>(* arm_MUL X11 X7 X3 *)</c>
+  0x9bc37ce3;       <c>(* arm_UMULH X3 X7 X3 *)</c>
+  0xba0b01ad;       <c>(* arm_ADCS X13 X13 X11 *)</c>
+  0x9b047ceb;       <c>(* arm_MUL X11 X7 X4 *)</c>
+  0x9bc47ce4;       <c>(* arm_UMULH X4 X7 X4 *)</c>
+  0xba0b01ce;       <c>(* arm_ADCS X14 X14 X11 *)</c>
+  0x9b057ceb;       <c>(* arm_MUL X11 X7 X5 *)</c>
+  0x9bc57ce5;       <c>(* arm_UMULH X5 X7 X5 *)</c>
+  0xba0b0000;       <c>(* arm_ADCS X0 X0 X11 *)</c>
+  0x9a9f37e1;       <c>(* arm_CSET X1 Condition_CS *)</c>
+  0xab0901ad;       <c>(* arm_ADDS X13 X13 X9 *)</c>
+  0xba0301ce;       <c>(* arm_ADCS X14 X14 X3 *)</c>
+  0xba040000;       <c>(* arm_ADCS X0 X0 X4 *)</c>
+  0x9a050021;       <c>(* arm_ADC X1 X1 X5 *)</c>
+  0x91000428;       <c>(* arm_ADD X8 X1 (rvalue (word 1)) *)</c>
+  0x9b087ceb;       <c>(* arm_MUL X11 X7 X8 *)</c>
+  0x9bc87ce9;       <c>(* arm_UMULH X9 X7 X8 *)</c>
+  0xab0b018c;       <c>(* arm_ADDS X12 X12 X11 *)</c>
+  0xba0901ad;       <c>(* arm_ADCS X13 X13 X9 *)</c>
+  0xba1f01ce;       <c>(* arm_ADCS X14 X14 XZR *)</c>
+  0xba1f0000;       <c>(* arm_ADCS X0 X0 XZR *)</c>
+  0x9a9f30e7;       <c>(* arm_CSEL X7 X7 XZR Condition_CC *)</c>
+  0xeb07018c;       <c>(* arm_SUBS X12 X12 X7 *)</c>
+  0xfa1f01ad;       <c>(* arm_SBCS X13 X13 XZR *)</c>
+  0xfa1f01ce;       <c>(* arm_SBCS X14 X14 XZR *)</c>
+  0xda1f0000;       <c>(* arm_SBC X0 X0 XZR *)</c>
+  0xa90837ec;       <c>(* arm_STP X12 X13 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xa90903ee;       <c>(* arm_STP X14 X0 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xa9481be5;       <c>(* arm_LDP X5 X6 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xa9460fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;96))) *)</c>
+  0xeb0400a5;       <c>(* arm_SUBS X5 X5 X4 *)</c>
+  0xfa0300c6;       <c>(* arm_SBCS X6 X6 X3 *)</c>
+  0xa94923e7;       <c>(* arm_LDP X7 X8 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xa9470fe4;       <c>(* arm_LDP X4 X3 SP (Immediate_Offset (iword (&amp;112))) *)</c>
+  0xfa0400e7;       <c>(* arm_SBCS X7 X7 X4 *)</c>
+  0xfa030108;       <c>(* arm_SBCS X8 X8 X3 *)</c>
+  0xd2807a24;       <c>(* arm_MOV X4 (rvalue (word 977)) *)</c>
+  0xb2600083;       <c>(* arm_ORR X3 X4 (rvalue (word 4294967296)) *)</c>
+  0x9a9f3063;       <c>(* arm_CSEL X3 X3 XZR Condition_CC *)</c>
+  0xeb0300a5;       <c>(* arm_SUBS X5 X5 X3 *)</c>
+  0xfa1f00c6;       <c>(* arm_SBCS X6 X6 XZR *)</c>
+  0xfa1f00e7;       <c>(* arm_SBCS X7 X7 XZR *)</c>
+  0xda1f0108;       <c>(* arm_SBC X8 X8 XZR *)</c>
+  0xa9081be5;       <c>(* arm_STP X5 X6 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0xa90923e7;       <c>(* arm_STP X7 X8 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0xa9440600;       <c>(* arm_LDP X0 X1 X16 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa9450e02;       <c>(* arm_LDP X2 X3 X16 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0xaa01000c;       <c>(* arm_ORR X12 X0 X1 *)</c>
+  0xaa03004d;       <c>(* arm_ORR X13 X2 X3 *)</c>
+  0xaa0d018c;       <c>(* arm_ORR X12 X12 X13 *)</c>
+  0xeb1f019f;       <c>(* arm_CMP X12 XZR *)</c>
+  0x9a9f07ec;       <c>(* arm_CSET X12 Condition_NE *)</c>
+  0xa9441624;       <c>(* arm_LDP X4 X5 X17 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa9451e26;       <c>(* arm_LDP X6 X7 X17 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0xaa05008d;       <c>(* arm_ORR X13 X4 X5 *)</c>
+  0xaa0700ce;       <c>(* arm_ORR X14 X6 X7 *)</c>
+  0xaa0e01ad;       <c>(* arm_ORR X13 X13 X14 *)</c>
+  0xeb1f01bf;       <c>(* arm_CMP X13 XZR *)</c>
+  0x9a9f07ed;       <c>(* arm_CSET X13 Condition_NE *)</c>
+  0xeb0c01bf;       <c>(* arm_CMP X13 X12 *)</c>
+  0xa94a27e8;       <c>(* arm_LDP X8 X9 SP (Immediate_Offset (iword (&amp;160))) *)</c>
+  0x9a883008;       <c>(* arm_CSEL X8 X0 X8 Condition_CC *)</c>
+  0x9a893029;       <c>(* arm_CSEL X9 X1 X9 Condition_CC *)</c>
+  0x9a888088;       <c>(* arm_CSEL X8 X4 X8 Condition_HI *)</c>
+  0x9a8980a9;       <c>(* arm_CSEL X9 X5 X9 Condition_HI *)</c>
+  0xa94b2fea;       <c>(* arm_LDP X10 X11 SP (Immediate_Offset (iword (&amp;176))) *)</c>
+  0x9a8a304a;       <c>(* arm_CSEL X10 X2 X10 Condition_CC *)</c>
+  0x9a8b306b;       <c>(* arm_CSEL X11 X3 X11 Condition_CC *)</c>
+  0x9a8a80ca;       <c>(* arm_CSEL X10 X6 X10 Condition_HI *)</c>
+  0x9a8b80eb;       <c>(* arm_CSEL X11 X7 X11 Condition_HI *)</c>
+  0xa940360c;       <c>(* arm_LDP X12 X13 X16 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa94007e0;       <c>(* arm_LDP X0 X1 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x9a803180;       <c>(* arm_CSEL X0 X12 X0 Condition_CC *)</c>
+  0x9a8131a1;       <c>(* arm_CSEL X1 X13 X1 Condition_CC *)</c>
+  0xa940362c;       <c>(* arm_LDP X12 X13 X17 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x9a808180;       <c>(* arm_CSEL X0 X12 X0 Condition_HI *)</c>
+  0x9a8181a1;       <c>(* arm_CSEL X1 X13 X1 Condition_HI *)</c>
+  0xa941360c;       <c>(* arm_LDP X12 X13 X16 (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa9410fe2;       <c>(* arm_LDP X2 X3 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x9a823182;       <c>(* arm_CSEL X2 X12 X2 Condition_CC *)</c>
+  0x9a8331a3;       <c>(* arm_CSEL X3 X13 X3 Condition_CC *)</c>
+  0xa941362c;       <c>(* arm_LDP X12 X13 X17 (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x9a828182;       <c>(* arm_CSEL X2 X12 X2 Condition_HI *)</c>
+  0x9a8381a3;       <c>(* arm_CSEL X3 X13 X3 Condition_HI *)</c>
+  0xa942360c;       <c>(* arm_LDP X12 X13 X16 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0xa94817e4;       <c>(* arm_LDP X4 X5 SP (Immediate_Offset (iword (&amp;128))) *)</c>
+  0x9a843184;       <c>(* arm_CSEL X4 X12 X4 Condition_CC *)</c>
+  0x9a8531a5;       <c>(* arm_CSEL X5 X13 X5 Condition_CC *)</c>
+  0xa942362c;       <c>(* arm_LDP X12 X13 X17 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x9a848184;       <c>(* arm_CSEL X4 X12 X4 Condition_HI *)</c>
+  0x9a8581a5;       <c>(* arm_CSEL X5 X13 X5 Condition_HI *)</c>
+  0xa943360c;       <c>(* arm_LDP X12 X13 X16 (Immediate_Offset (iword (&amp;48))) *)</c>
+  0xa9491fe6;       <c>(* arm_LDP X6 X7 SP (Immediate_Offset (iword (&amp;144))) *)</c>
+  0x9a863186;       <c>(* arm_CSEL X6 X12 X6 Condition_CC *)</c>
+  0x9a8731a7;       <c>(* arm_CSEL X7 X13 X7 Condition_CC *)</c>
+  0xa943362c;       <c>(* arm_LDP X12 X13 X17 (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x9a868186;       <c>(* arm_CSEL X6 X12 X6 Condition_HI *)</c>
+  0x9a8781a7;       <c>(* arm_CSEL X7 X13 X7 Condition_HI *)</c>
+  0xa90005e0;       <c>(* arm_STP X0 X1 X15 (Immediate_Offset (iword (&amp;0))) *)</c>
+  0xa9010de2;       <c>(* arm_STP X2 X3 X15 (Immediate_Offset (iword (&amp;16))) *)</c>
+  0xa90215e4;       <c>(* arm_STP X4 X5 X15 (Immediate_Offset (iword (&amp;32))) *)</c>
+  0xa9031de6;       <c>(* arm_STP X6 X7 X15 (Immediate_Offset (iword (&amp;48))) *)</c>
+  0xa90425e8;       <c>(* arm_STP X8 X9 X15 (Immediate_Offset (iword (&amp;64))) *)</c>
+  0xa9052dea;       <c>(* arm_STP X10 X11 X15 (Immediate_Offset (iword (&amp;80))) *)</c>
+  0x910383ff;       <c>(* arm_ADD SP SP (rvalue (word 224)) *)</c>
+  0xd65f03c0        <c>(* arm_RET X30 *)</c>
+];;
+
+<k>let</k> <d s=6>SECP256K1_JADD_ALT_EXEC</d> = <a s=7>ARM_MK_EXEC_RULE</a> <a s=4>secp256k1_jadd_alt_mc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Common supporting definitions and lemmas for component proofs.            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=8>p256k1redlemma</d> = <a s=9>prove</a>
+ (<t>`<a s=10>!</a><v>n</v>. <v>n</v> <m c=0>&lt;=</m> (2 <a s=13>EXP</a> 64 <m c=1>-</m> 1) <m c=2>*</m> (<a s=19>p_256k1</a> <m c=1>-</m> 1)
+       <a s=20>==&gt;</a> let q = <v>n</v> DIV 2 <a s=13>EXP</a> 256 <m c=3>+</m> 1 in
+           q <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64 <a s=26>/\</a>
+           q <m c=2>*</m> <a s=19>p_256k1</a> <m c=0>&lt;=</m> <v>n</v> <m c=3>+</m> <a s=19>p_256k1</a> <a s=26>/\</a>
+           <v>n</v> <m c=4>&lt;</m> q <m c=2>*</m> <a s=19>p_256k1</a> <m c=3>+</m> <a s=19>p_256k1</a>`</t>,
+  <a s=27>CONV_TAC</a>(<a s=28>TOP_DEPTH_CONV</a> <a s=29>let_CONV</a>) <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=33>ARITH_TAC</a>);;
+
+<k>let</k> <d s=34>lvs</d> =
+ [<g>"x_1"</g>,[<t>`<a s=35>X16</a>`</t>;<t>`0`</t>];
+  <g>"y_1"</g>,[<t>`<a s=35>X16</a>`</t>;<t>`32`</t>];
+  <g>"z_1"</g>,[<t>`<a s=35>X16</a>`</t>;<t>`64`</t>];
+  <g>"x_2"</g>,[<t>`<a s=36>X17</a>`</t>;<t>`0`</t>];
+  <g>"y_2"</g>,[<t>`<a s=36>X17</a>`</t>;<t>`32`</t>];
+  <g>"z_2"</g>,[<t>`<a s=36>X17</a>`</t>;<t>`64`</t>];
+  <g>"x_3"</g>,[<t>`<a s=37>X15</a>`</t>;<t>`0`</t>];
+  <g>"y_3"</g>,[<t>`<a s=37>X15</a>`</t>;<t>`32`</t>];
+  <g>"z_3"</g>,[<t>`<a s=37>X15</a>`</t>;<t>`64`</t>];
+  <g>"z1sq"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`0`</t>];
+  <g>"ww"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`0`</t>];
+  <g>"resx"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`0`</t>];
+  <g>"yd"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`32`</t>];
+  <g>"y2a"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`32`</t>];
+  <g>"x2a"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`64`</t>];
+  <g>"zzx2"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`64`</t>];
+  <g>"zz"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`96`</t>];
+  <g>"t1"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`96`</t>];
+  <g>"t2"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`128`</t>];
+  <g>"x1a"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`128`</t>];
+  <g>"zzx1"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`128`</t>];
+  <g>"resy"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`128`</t>];
+  <g>"xd"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`160`</t>];
+  <g>"z2sq"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`160`</t>];
+  <g>"resz"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`160`</t>];
+  <g>"y1a"</g>,[<t>`<a s=38>SP</a>`</t>;<t>`192`</t>]];;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Instances of sqr.                                                         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=39>LOCAL_SQR_P256K1_TAC</d> =
+  <a s=40>ARM_MACRO_SIM_ABBREV_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> <a s=4>secp256k1_jadd_alt_mc</a> 78 <a s=34>lvs</a>
+  <t>`<a s=10>!</a>(<v>t</v>:armstate) <v>pcin</v> <v>pcout</v> <v>p3</v> <v>n3</v> <v>p1</v> <v>n1</v>.
+    <a s=10>!</a><v>n</v>. <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p1</v> <v>t</v>) (<a s=44>word</a> <v>n1</v>),8 <m c=2>*</m> 4)) <v>t</v> = <v>n</v>
+    <a s=20>==&gt;</a>
+    <a s=45>aligned</a> 16 (<a s=41>read</a> <a s=38>SP</a> <v>t</v>) <a s=26>/\</a>
+    <a s=46>nonoverlapping</a> (<a s=44>word</a> pc,0x1a80) (<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),32)
+    <a s=20>==&gt;</a> <a s=47>ensures</a> <a s=48>arm</a>
+         (\<v>s</v>. <a s=49>aligned_bytes_loaded</a> <v>s</v> (<a s=44>word</a> pc) secp256k1_jadd_alt_mc <a s=26>/\</a>
+              <a s=41>read</a> PC <v>s</v> = <v>pcin</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=38>SP</a> <v>s</v> = <a s=41>read</a> <a s=38>SP</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=37>X15</a> <v>s</v> = <a s=41>read</a> <a s=37>X15</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=35>X16</a> <v>s</v> = <a s=41>read</a> <a s=35>X16</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=36>X17</a> <v>s</v> = <a s=41>read</a> <a s=36>X17</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p1</v> <v>t</v>) (<a s=44>word</a> <v>n1</v>),8 <m c=2>*</m> 4)) <v>s</v> =
+              <v>n</v>)
+             (\<v>s</v>. <a s=41>read</a> PC <v>s</v> = <v>pcout</v> <a s=26>/\</a>
+                  <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),
+                       8 <m c=2>*</m> 4)) <v>s</v> = (<v>n</v> <a s=13>EXP</a> 2) MOD <a s=19>p_256k1</a>)
+           (<a s=50>MAYCHANGE</a> [PC; <a s=51>X2</a>; <a s=52>X3</a>; <a s=53>X4</a>; <a s=54>X5</a>; <a s=55>X6</a>; <a s=56>X7</a>; <a s=57>X8</a>; <a s=58>X9</a>;
+                      <a s=59>X10</a>; <a s=60>X11</a>; <a s=61>X12</a>; <a s=62>X13</a>; <a s=63>X14</a>] ,,
+            <a s=50>MAYCHANGE</a>
+             [memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),8 <m c=2>*</m> 4)] ,,
+            <a s=50>MAYCHANGE</a> <a s=64>SOME_FLAGS</a> ,, <a s=50>MAYCHANGE</a> [events])`</t>
+ (<a s=31>REWRITE_TAC</a>[<a s=65>C_ARGUMENTS</a>; <a s=66>C_RETURN</a>; <a s=67>SOME_FLAGS</a>; <a s=68>NONOVERLAPPING_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<a s=70>REPEAT_TCL</a> <a s=71>CONJUNCTS_THEN</a> <a s=72>ASSUME_TAC</a>) <a s=30>THEN</a>
+  <a s=73>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+  <a s=74>FIRST_ASSUM</a>(<a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"n_"</g> <a s=76>o</a> <a s=77>lhand</a> <a s=76>o</a> <a s=78>concl</a>) <a s=30>THEN</a>
+
+  <c>(*** The initial squaring block, very similar to bignum_sqr_4_8 ***)</c>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (1<a s=80>--</a>45) (1<a s=80>--</a>45) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=83>GSYM</a> <a s=84>WORD_BITVAL</a>; <a s=85>COND_SWAP</a>]) <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=87>ABBREV_TAC</a>
+   [<t>`l = <a s=88>bignum_of_wordlist</a>[mullo_s31; sum_s33; sum_s35; sum_s37]`</t>;
+    <t>`h = <a s=88>bignum_of_wordlist</a>[sum_s39; sum_s41; sum_s43; sum_s45]`</t>] <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`2 <a s=13>EXP</a> 256 <m c=2>*</m> h <m c=3>+</m> l = n <a s=13>EXP</a> 2`</t> (<a s=90>SUBST1_TAC</a> <a s=76>o</a> <a s=91>SYM</a>) <a s=92>THENL</a>
+   [<a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>; <g>"n"</g>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>; <a s=95>bignum_of_wordlist</a>] <a s=30>THEN</a>
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=100>DECARRY_RULE</a>) <a s=30>THEN</a>
+    <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L1809">th</a>]) <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>;
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=103>K</a> <a s=104>ALL_TAC</a>)] <a s=30>THEN</a>
+
+  <c>(*** The initial modular reduction of the high part ***)</c>
+
+  <a s=89>SUBGOAL_THEN</a>
+    <t>`(2 <a s=13>EXP</a> 256 <m c=2>*</m> h <m c=3>+</m> l) MOD <a s=19>p_256k1</a> = (4294968273 <m c=2>*</m> h <m c=3>+</m> l) MOD <a s=19>p_256k1</a>`</t>
+  <a s=90>SUBST1_TAC</a> <a s=92>THENL</a>
+   [<a s=105>ONCE_REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=106>MOD_ADD_MOD</a>] <a s=30>THEN</a>
+    <a s=105>ONCE_REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=107>MOD_MULT_LMOD</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=108>NUM_REDUCE_CONV</a>;
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** Instantiate the quotient approximation lemma ***)</c>
+
+  <a s=97>MP_TAC</a>(<a s=109>SPEC</a> <t>`4294968273 <m c=2>*</m> h <m c=3>+</m> l`</t> <a s=8>p256k1redlemma</a>) <a s=30>THEN</a> <a s=110>ANTS_TAC</a> <a s=92>THENL</a>
+   [<a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>] <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a>
+    <a s=27>CONV_TAC</a> <a s=108>NUM_REDUCE_CONV</a> <a s=30>THEN</a> <a s=111>BOUNDER_TAC</a>[];
+    <a s=27>CONV_TAC</a>(<a s=28>TOP_DEPTH_CONV</a> <a s=29>let_CONV</a>) <a s=30>THEN</a> <a s=112>STRIP_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** Reduction from 8 digits to 5 digits ***)</c>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (46<a s=80>--</a>64) (46<a s=80>--</a>64) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=85>COND_SWAP</a>; <a s=83>GSYM</a> <a s=84>WORD_BITVAL</a>]) <a s=30>THEN</a>
+  <a s=87>ABBREV_TAC</a>
+   <t>`ca = <a s=88>bignum_of_wordlist</a>
+          [sum_s50; sum_s61; sum_s62; sum_s63; sum_s64]`</t> <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`(4294968273 <m c=2>*</m> h <m c=3>+</m> l) DIV 2 <a s=13>EXP</a> 256 <m c=3>+</m> 1 <m c=0>&lt;=</m> 2 <a s=13>EXP</a> 33`</t>
+  <a s=72>ASSUME_TAC</a> <a s=92>THENL</a>
+   [<a s=31>REWRITE_TAC</a>[<a s=113>ARITH_RULE</a> <t>`a <m c=3>+</m> 1 <m c=0>&lt;=</m> b &lt;=&gt; a <m c=4>&lt;</m> b`</t>] <a s=30>THEN</a>
+    <a s=114>SIMP_TAC</a>[<a s=115>RDIV_LT_EQ</a>; <a s=116>EXP_EQ_0</a>; <a s=117>ARITH_EQ</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=108>NUM_REDUCE_CONV</a> <a s=30>THEN</a>
+    <a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>] <a s=30>THEN</a> <a s=111>BOUNDER_TAC</a>[];
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`4294968273 <m c=2>*</m> h <m c=3>+</m> l = ca`</t> <a s=118>SUBST_ALL_TAC</a> <a s=92>THENL</a>
+   [<a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>; <g>"ca"</g>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>; <a s=95>bignum_of_wordlist</a>] <a s=30>THEN</a>
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=100>DECARRY_RULE</a>) <a s=30>THEN</a>
+    <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L1846">th</a>]) <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>;
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=103>K</a> <a s=104>ALL_TAC</a>)] <a s=30>THEN</a>
+
+  <c>(*** Quotient estimate computation ***)</c>
+
+  <a s=89>SUBGOAL_THEN</a> <t>`ca DIV 2 <a s=13>EXP</a> 256 = <a s=119>val</a>(sum_s64:<a s=120>int64</a>)`</t> <a s=118>SUBST_ALL_TAC</a> <a s=92>THENL</a>
+   [<a s=93>EXPAND_TAC</a> <g>"ca"</g> <a s=30>THEN</a> <a s=27>CONV_TAC</a>(<a s=121>LAND_CONV</a> <a s=122>BIGNUM_OF_WORDLIST_DIV_CONV</a>) <a s=30>THEN</a>
+    <a s=123>REFL_TAC</a>;
+    <a s=74>FIRST_ASSUM</a>(<a s=72>ASSUME_TAC</a> <a s=76>o</a> <a s=124>MATCH_MP</a> (<a s=113>ARITH_RULE</a>
+     <t>`n <m c=3>+</m> 1 <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64 <a s=20>==&gt;</a> n <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64 <m c=1>-</m> 1`</t>))] <a s=30>THEN</a>
+  <a s=125>ARM_STEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> [93] <a s=30>THEN</a>
+  <a s=87>ABBREV_TAC</a> <t>`q:<a s=120>int64</a> = <a s=43>word_add</a> sum_s64 (<a s=44>word</a> 1)`</t> <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`<a s=119>val</a>(sum_s64:<a s=120>int64</a>) <m c=3>+</m> 1 = <a s=119>val</a>(q:<a s=120>int64</a>)`</t> <a s=118>SUBST_ALL_TAC</a> <a s=92>THENL</a>
+   [<a s=93>EXPAND_TAC</a> <g>"q"</g> <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=126>VAL_WORD_ADD</a>; <a s=127>VAL_WORD_1</a>] <a s=30>THEN</a>
+    <a s=128>ASM_SIMP_TAC</a>[<a s=129>DIMINDEX_64</a>; <a s=130>MOD_LT</a>];
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** The rest of the computation ***)</c>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (66<a s=80>--</a>78) (66<a s=80>--</a>78) <a s=30>THEN</a>
+  <a s=131>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=121>LAND_CONV</a> <a s=133>BIGNUM_EXPAND_CONV</a>) <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a> <a s=134>SYM_CONV</a> <a s=30>THEN</a> <a s=135>MATCH_MP_TAC</a> <a s=136>MOD_UNIQ_BALANCED_REAL</a> <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=137>EXISTS_TAC</a> [<t>`<a s=119>val</a>(q:<a s=120>int64</a>)`</t>; <t>`256`</t>] <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=33>ARITH_TAC</a>; <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=111>BOUNDER_TAC</a>[]; <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** Comparison computation and then the rest is easy ***)</c>
+
+  <a s=89>SUBGOAL_THEN</a> <t>`ca <m c=4>&lt;</m> <a s=119>val</a>(q:<a s=120>int64</a>) <m c=2>*</m> <a s=19>p_256k1</a> &lt;=&gt; <a s=139>~</a>carry_s71`</t> <a s=90>SUBST1_TAC</a> <a s=92>THENL</a>
+   [<a s=27>CONV_TAC</a> <a s=134>SYM_CONV</a> <a s=30>THEN</a> <a s=135>MATCH_MP_TAC</a> <a s=140>FLAG_FROM_CARRY_LT</a> <a s=30>THEN</a>
+    <a s=137>EXISTS_TAC</a> <t>`256`</t> <a s=30>THEN</a> <a s=93>EXPAND_TAC</a> <g>"ca"</g> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>; <a s=95>bignum_of_wordlist</a>; <a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=141>REAL_BITVAL_NOT</a>] <a s=30>THEN</a>
+    <a s=89>SUBGOAL_THEN</a> <t>`<m c=6>&amp;</m>(<a s=119>val</a>(sum_s64:<a s=120>int64</a>)):<a s=144>real</a> = <m c=6>&amp;</m>(<a s=119>val</a>(q:<a s=120>int64</a>)) <m c=1>-</m> <m c=6>&amp;</m>1`</t>
+    <a s=90>SUBST1_TAC</a> <a s=92>THENL</a>
+     [<a s=145>FIRST_X_ASSUM</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=124>MATCH_MP</a> (<a s=113>ARITH_RULE</a>
+       <t>`n <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64 <m c=1>-</m> 1 <a s=20>==&gt;</a> n <m c=3>+</m> 1 <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64`</t>)) <a s=30>THEN</a>
+      <a s=146>UNDISCH_THEN</a>
+       <t>`<a s=43>word_add</a> sum_s64 (<a s=44>word</a> 1):<a s=120>int64</a> = q`</t> (<a s=90>SUBST1_TAC</a> <a s=76>o</a> <a s=91>SYM</a>) <a s=30>THEN</a>
+      <a s=114>SIMP_TAC</a>[<a s=126>VAL_WORD_ADD</a>; <a s=127>VAL_WORD_1</a>; <a s=129>DIMINDEX_64</a>; <a s=130>MOD_LT</a>] <a s=30>THEN</a>
+      <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>;
+      <a s=147>ACCUMULATOR_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=100>DECARRY_RULE</a>) <a s=30>THEN</a>
+      <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L1889">th</a>]) <a s=30>THEN</a> <a s=111>BOUNDER_TAC</a>[]];
+    <a s=93>EXPAND_TAC</a> <g>"ca"</g> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=141>REAL_BITVAL_NOT</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>; <a s=95>bignum_of_wordlist</a>; <a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=148>WORD_UNMASK_64</a>]) <a s=30>THEN</a>
+    <a s=147>ACCUMULATOR_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=149>DESUM_RULE</a>) <a s=30>THEN</a>
+    <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L1895">th</a>]) <a s=30>THEN</a>
+    <a s=150>ASM_CASES_TAC</a> <t>`carry_s71:<a s=151>bool</a>`</t> <a s=30>THEN</a>
+    <a s=132>ASM_REWRITE_TAC</a>[<a s=152>BITVAL_CLAUSES</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=153>WORD_REDUCE_CONV</a> <a s=30>THEN</a>
+    <a s=154>REAL_INTEGER_TAC</a>]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Instances of mul.                                                         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=155>LOCAL_MUL_P256K1_TAC</d> =
+  <a s=40>ARM_MACRO_SIM_ABBREV_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> <a s=4>secp256k1_jadd_alt_mc</a> 100 <a s=34>lvs</a>
+  <t>`<a s=10>!</a>(<v>t</v>:armstate) <v>pcin</v> <v>pcout</v> <v>p3</v> <v>n3</v> <v>p1</v> <v>n1</v> <v>p2</v> <v>n2</v>.
+    <a s=10>!</a><v>m</v>. <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p1</v> <v>t</v>) (<a s=44>word</a> <v>n1</v>),8 <m c=2>*</m> 4)) <v>t</v> = <v>m</v>
+    <a s=20>==&gt;</a>
+    <a s=10>!</a><v>n</v>. <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p2</v> <v>t</v>) (<a s=44>word</a> <v>n2</v>),8 <m c=2>*</m> 4)) <v>t</v> = <v>n</v>
+    <a s=20>==&gt;</a>
+    <a s=45>aligned</a> 16 (<a s=41>read</a> <a s=38>SP</a> <v>t</v>) <a s=26>/\</a>
+    <a s=46>nonoverlapping</a> (<a s=44>word</a> pc,0x1a80) (<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),32)
+    <a s=20>==&gt;</a> <a s=47>ensures</a> <a s=48>arm</a>
+         (\<v>s</v>. <a s=49>aligned_bytes_loaded</a> <v>s</v> (<a s=44>word</a> pc) secp256k1_jadd_alt_mc <a s=26>/\</a>
+              <a s=41>read</a> PC <v>s</v> = <v>pcin</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=38>SP</a> <v>s</v> = <a s=41>read</a> <a s=38>SP</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=37>X15</a> <v>s</v> = <a s=41>read</a> <a s=37>X15</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=35>X16</a> <v>s</v> = <a s=41>read</a> <a s=35>X16</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=36>X17</a> <v>s</v> = <a s=41>read</a> <a s=36>X17</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p1</v> <v>t</v>) (<a s=44>word</a> <v>n1</v>),8 <m c=2>*</m> 4)) <v>s</v> =
+              <v>m</v> <a s=26>/\</a>
+              <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p2</v> <v>t</v>) (<a s=44>word</a> <v>n2</v>),8 <m c=2>*</m> 4)) <v>s</v> =
+              <v>n</v>)
+             (\<v>s</v>. <a s=41>read</a> PC <v>s</v> = <v>pcout</v> <a s=26>/\</a>
+                  <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),
+                       8 <m c=2>*</m> 4)) <v>s</v> = (<v>m</v> <m c=2>*</m> <v>n</v>) MOD <a s=19>p_256k1</a>)
+            (<a s=50>MAYCHANGE</a> [PC; <a s=156>X0</a>; <a s=157>X1</a>; <a s=52>X3</a>; <a s=53>X4</a>; <a s=54>X5</a>; <a s=55>X6</a>; <a s=56>X7</a>; <a s=57>X8</a>; <a s=58>X9</a>;
+                        <a s=59>X10</a>; <a s=60>X11</a>; <a s=61>X12</a>; <a s=62>X13</a>; <a s=63>X14</a>] ,,
+              <a s=50>MAYCHANGE</a>
+               [memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),8 <m c=2>*</m> 4)] ,,
+              <a s=50>MAYCHANGE</a> <a s=64>SOME_FLAGS</a> ,, <a s=50>MAYCHANGE</a> [events])`</t>
+ (<a s=31>REWRITE_TAC</a>[<a s=65>C_ARGUMENTS</a>; <a s=66>C_RETURN</a>; <a s=67>SOME_FLAGS</a>; <a s=68>NONOVERLAPPING_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<a s=70>REPEAT_TCL</a> <a s=71>CONJUNCTS_THEN</a> <a s=72>ASSUME_TAC</a>) <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=158>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=30>THEN</a> <a s=73>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+  <a s=74>FIRST_ASSUM</a>(<a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"n_"</g> <a s=76>o</a> <a s=77>lhand</a> <a s=76>o</a> <a s=78>concl</a>) <a s=30>THEN</a>
+  <a s=74>FIRST_ASSUM</a>(<a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"m_"</g> <a s=76>o</a> <a s=77>lhand</a> <a s=76>o</a> <a s=78>concl</a>) <a s=30>THEN</a>
+
+  <c>(*** The initial multiply block, very similar to bignum_mul_4_8 ***)</c>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (1<a s=80>--</a>67) (1<a s=80>--</a>67) <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=87>ABBREV_TAC</a>
+   [<t>`l = <a s=88>bignum_of_wordlist</a>[mullo_s3; sum_s18; sum_s35; sum_s52]`</t>;
+    <t>`h = <a s=88>bignum_of_wordlist</a>[sum_s62; sum_s64; sum_s66; sum_s67]`</t>] <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`2 <a s=13>EXP</a> 256 <m c=2>*</m> h <m c=3>+</m> l = m <m c=2>*</m> n`</t> (<a s=90>SUBST1_TAC</a> <a s=76>o</a> <a s=91>SYM</a>) <a s=92>THENL</a>
+   [<a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>; <g>"m"</g>; <g>"n"</g>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=95>bignum_of_wordlist</a>; <a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=100>DECARRY_RULE</a>) <a s=30>THEN</a>
+    <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L1948">th</a>]) <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>;
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=103>K</a> <a s=104>ALL_TAC</a>)] <a s=30>THEN</a>
+
+  <c>(*** The initial modular reduction of the high part ***)</c>
+
+  <a s=89>SUBGOAL_THEN</a>
+    <t>`(2 <a s=13>EXP</a> 256 <m c=2>*</m> h <m c=3>+</m> l) MOD <a s=19>p_256k1</a> = (4294968273 <m c=2>*</m> h <m c=3>+</m> l) MOD <a s=19>p_256k1</a>`</t>
+  <a s=90>SUBST1_TAC</a> <a s=92>THENL</a>
+   [<a s=105>ONCE_REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=106>MOD_ADD_MOD</a>] <a s=30>THEN</a>
+    <a s=105>ONCE_REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=107>MOD_MULT_LMOD</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=108>NUM_REDUCE_CONV</a>;
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** Instantiate the quotient approximation lemma ***)</c>
+
+  <a s=97>MP_TAC</a>(<a s=109>SPEC</a> <t>`4294968273 <m c=2>*</m> h <m c=3>+</m> l`</t> <a s=8>p256k1redlemma</a>) <a s=30>THEN</a> <a s=110>ANTS_TAC</a> <a s=92>THENL</a>
+   [<a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>] <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a>
+    <a s=27>CONV_TAC</a> <a s=108>NUM_REDUCE_CONV</a> <a s=30>THEN</a> <a s=111>BOUNDER_TAC</a>[];
+    <a s=27>CONV_TAC</a>(<a s=28>TOP_DEPTH_CONV</a> <a s=29>let_CONV</a>) <a s=30>THEN</a> <a s=112>STRIP_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** Reduction from 8 digits to 5 digits ***)</c>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (68<a s=80>--</a>86) (68<a s=80>--</a>86) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=85>COND_SWAP</a>; <a s=83>GSYM</a> <a s=84>WORD_BITVAL</a>]) <a s=30>THEN</a>
+  <a s=87>ABBREV_TAC</a>
+   <t>`ca = <a s=88>bignum_of_wordlist</a>
+          [sum_s72; sum_s83; sum_s84; sum_s85; sum_s86]`</t> <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`(4294968273 <m c=2>*</m> h <m c=3>+</m> l) DIV 2 <a s=13>EXP</a> 256 <m c=3>+</m> 1 <m c=0>&lt;=</m> 2 <a s=13>EXP</a> 33`</t>
+  <a s=72>ASSUME_TAC</a> <a s=92>THENL</a>
+   [<a s=31>REWRITE_TAC</a>[<a s=113>ARITH_RULE</a> <t>`a <m c=3>+</m> 1 <m c=0>&lt;=</m> b &lt;=&gt; a <m c=4>&lt;</m> b`</t>] <a s=30>THEN</a>
+    <a s=114>SIMP_TAC</a>[<a s=115>RDIV_LT_EQ</a>; <a s=116>EXP_EQ_0</a>; <a s=117>ARITH_EQ</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=108>NUM_REDUCE_CONV</a> <a s=30>THEN</a>
+    <a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>] <a s=30>THEN</a> <a s=111>BOUNDER_TAC</a>[];
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`4294968273 <m c=2>*</m> h <m c=3>+</m> l = ca`</t> <a s=118>SUBST_ALL_TAC</a> <a s=92>THENL</a>
+   [<a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>; <g>"ca"</g>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>; <a s=95>bignum_of_wordlist</a>] <a s=30>THEN</a>
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=100>DECARRY_RULE</a>) <a s=30>THEN</a>
+    <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L1985">th</a>]) <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>;
+    <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=103>K</a> <a s=104>ALL_TAC</a>)] <a s=30>THEN</a>
+
+  <c>(*** Quotient estimate computation ***)</c>
+
+  <a s=89>SUBGOAL_THEN</a> <t>`ca DIV 2 <a s=13>EXP</a> 256 = <a s=119>val</a>(sum_s86:<a s=120>int64</a>)`</t> <a s=118>SUBST_ALL_TAC</a> <a s=92>THENL</a>
+   [<a s=93>EXPAND_TAC</a> <g>"ca"</g> <a s=30>THEN</a> <a s=27>CONV_TAC</a>(<a s=121>LAND_CONV</a> <a s=122>BIGNUM_OF_WORDLIST_DIV_CONV</a>) <a s=30>THEN</a>
+    <a s=123>REFL_TAC</a>;
+    <a s=74>FIRST_ASSUM</a>(<a s=72>ASSUME_TAC</a> <a s=76>o</a> <a s=124>MATCH_MP</a> (<a s=113>ARITH_RULE</a>
+     <t>`n <m c=3>+</m> 1 <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64 <a s=20>==&gt;</a> n <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64 <m c=1>-</m> 1`</t>))] <a s=30>THEN</a>
+  <a s=125>ARM_STEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> [87] <a s=30>THEN</a>
+  <a s=87>ABBREV_TAC</a> <t>`q:<a s=120>int64</a> = <a s=43>word_add</a> sum_s86 (<a s=44>word</a> 1)`</t> <a s=30>THEN</a>
+  <a s=89>SUBGOAL_THEN</a> <t>`<a s=119>val</a>(sum_s86:<a s=120>int64</a>) <m c=3>+</m> 1 = <a s=119>val</a>(q:<a s=120>int64</a>)`</t> <a s=118>SUBST_ALL_TAC</a> <a s=92>THENL</a>
+   [<a s=93>EXPAND_TAC</a> <g>"q"</g> <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=126>VAL_WORD_ADD</a>; <a s=127>VAL_WORD_1</a>] <a s=30>THEN</a>
+    <a s=128>ASM_SIMP_TAC</a>[<a s=129>DIMINDEX_64</a>; <a s=130>MOD_LT</a>];
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** The rest of the computation ***)</c>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (88<a s=80>--</a>100) (88<a s=80>--</a>100) <a s=30>THEN</a>
+  <a s=131>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=121>LAND_CONV</a> <a s=133>BIGNUM_EXPAND_CONV</a>) <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a> <a s=134>SYM_CONV</a> <a s=30>THEN</a> <a s=135>MATCH_MP_TAC</a> <a s=136>MOD_UNIQ_BALANCED_REAL</a> <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=137>EXISTS_TAC</a> [<t>`<a s=119>val</a>(q:<a s=120>int64</a>)`</t>; <t>`256`</t>] <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=33>ARITH_TAC</a>; <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=111>BOUNDER_TAC</a>[]; <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <c>(*** Comparison computation and then the rest is easy ***)</c>
+
+  <a s=89>SUBGOAL_THEN</a> <t>`ca <m c=4>&lt;</m> <a s=119>val</a>(q:<a s=120>int64</a>) <m c=2>*</m> <a s=19>p_256k1</a> &lt;=&gt; <a s=139>~</a>carry_s93`</t> <a s=90>SUBST1_TAC</a> <a s=92>THENL</a>
+   [<a s=27>CONV_TAC</a> <a s=134>SYM_CONV</a> <a s=30>THEN</a> <a s=135>MATCH_MP_TAC</a> <a s=140>FLAG_FROM_CARRY_LT</a> <a s=30>THEN</a>
+    <a s=137>EXISTS_TAC</a> <t>`256`</t> <a s=30>THEN</a> <a s=93>EXPAND_TAC</a> <g>"ca"</g> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>; <a s=95>bignum_of_wordlist</a>; <a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=141>REAL_BITVAL_NOT</a>] <a s=30>THEN</a>
+    <a s=89>SUBGOAL_THEN</a> <t>`<m c=6>&amp;</m>(<a s=119>val</a>(sum_s86:<a s=120>int64</a>)):<a s=144>real</a> = <m c=6>&amp;</m>(<a s=119>val</a>(q:<a s=120>int64</a>)) <m c=1>-</m> <m c=6>&amp;</m>1`</t>
+    <a s=90>SUBST1_TAC</a> <a s=92>THENL</a>
+     [<a s=145>FIRST_X_ASSUM</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=124>MATCH_MP</a> (<a s=113>ARITH_RULE</a>
+       <t>`n <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64 <m c=1>-</m> 1 <a s=20>==&gt;</a> n <m c=3>+</m> 1 <m c=4>&lt;</m> 2 <a s=13>EXP</a> 64`</t>)) <a s=30>THEN</a>
+      <a s=146>UNDISCH_THEN</a>
+       <t>`<a s=43>word_add</a> sum_s86 (<a s=44>word</a> 1):<a s=120>int64</a> = q`</t> (<a s=90>SUBST1_TAC</a> <a s=76>o</a> <a s=91>SYM</a>) <a s=30>THEN</a>
+      <a s=114>SIMP_TAC</a>[<a s=126>VAL_WORD_ADD</a>; <a s=127>VAL_WORD_1</a>; <a s=129>DIMINDEX_64</a>; <a s=130>MOD_LT</a>] <a s=30>THEN</a>
+      <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>;
+      <a s=147>ACCUMULATOR_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=100>DECARRY_RULE</a>) <a s=30>THEN</a>
+      <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L2028">th</a>]) <a s=30>THEN</a> <a s=111>BOUNDER_TAC</a>[]];
+    <a s=93>EXPAND_TAC</a> <g>"ca"</g> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=141>REAL_BITVAL_NOT</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>; <a s=95>bignum_of_wordlist</a>; <a s=83>GSYM</a> <a s=94>REAL_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=148>WORD_UNMASK_64</a>]) <a s=30>THEN</a>
+    <a s=147>ACCUMULATOR_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=149>DESUM_RULE</a>) <a s=30>THEN</a>
+    <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L2034">th</a>]) <a s=30>THEN</a>
+    <a s=150>ASM_CASES_TAC</a> <t>`carry_s93:<a s=151>bool</a>`</t> <a s=30>THEN</a>
+    <a s=132>ASM_REWRITE_TAC</a>[<a s=152>BITVAL_CLAUSES</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=153>WORD_REDUCE_CONV</a> <a s=30>THEN</a>
+    <a s=154>REAL_INTEGER_TAC</a>]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Instances of sub.                                                         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=159>LOCAL_SUB_P256K1_TAC</d> =
+  <a s=40>ARM_MACRO_SIM_ABBREV_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> <a s=4>secp256k1_jadd_alt_mc</a> 17 <a s=34>lvs</a>
+  <t>`<a s=10>!</a>(<v>t</v>:armstate) <v>pcin</v> <v>pcout</v> <v>p3</v> <v>n3</v> <v>p1</v> <v>n1</v> <v>p2</v> <v>n2</v>.
+    <a s=10>!</a><v>m</v>. <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p1</v> <v>t</v>) (<a s=44>word</a> <v>n1</v>),8 <m c=2>*</m> 4)) <v>t</v> = <v>m</v>
+    <a s=20>==&gt;</a>
+    <a s=10>!</a><v>n</v>. <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p2</v> <v>t</v>) (<a s=44>word</a> <v>n2</v>),8 <m c=2>*</m> 4)) <v>t</v> = <v>n</v>
+    <a s=20>==&gt;</a>
+    <a s=45>aligned</a> 16 (<a s=41>read</a> <a s=38>SP</a> <v>t</v>) <a s=26>/\</a>
+    <a s=46>nonoverlapping</a> (<a s=44>word</a> pc,0x1a80) (<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),32)
+    <a s=20>==&gt;</a> <a s=47>ensures</a> <a s=48>arm</a>
+         (\<v>s</v>. <a s=49>aligned_bytes_loaded</a> <v>s</v> (<a s=44>word</a> pc) secp256k1_jadd_alt_mc <a s=26>/\</a>
+              <a s=41>read</a> PC <v>s</v> = <v>pcin</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=38>SP</a> <v>s</v> = <a s=41>read</a> <a s=38>SP</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=37>X15</a> <v>s</v> = <a s=41>read</a> <a s=37>X15</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=35>X16</a> <v>s</v> = <a s=41>read</a> <a s=35>X16</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a> <a s=36>X17</a> <v>s</v> = <a s=41>read</a> <a s=36>X17</a> <v>t</v> <a s=26>/\</a>
+              <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p1</v> <v>t</v>) (<a s=44>word</a> <v>n1</v>),8 <m c=2>*</m> 4)) <v>s</v> =
+              <v>m</v> <a s=26>/\</a>
+              <a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p2</v> <v>t</v>) (<a s=44>word</a> <v>n2</v>),8 <m c=2>*</m> 4)) <v>s</v> =
+              <v>n</v>)
+             (\<v>s</v>. <a s=41>read</a> PC <v>s</v> = <v>pcout</v> <a s=26>/\</a>
+                  (<v>m</v> <m c=4>&lt;</m> <a s=19>p_256k1</a> <a s=26>/\</a> <v>n</v> <m c=4>&lt;</m> <a s=19>p_256k1</a>
+                   <a s=20>==&gt;</a> <m c=6>&amp;</m>(<a s=41>read</a>(memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),
+                            8 <m c=2>*</m> 4)) <v>s</v>) = (<m c=6>&amp;</m><v>m</v> <m c=1>-</m> <m c=6>&amp;</m><v>n</v>) rem <m c=6>&amp;</m><a s=19>p_256k1</a>))
+            (<a s=50>MAYCHANGE</a> [PC; <a s=52>X3</a>; <a s=53>X4</a>; <a s=54>X5</a>; <a s=55>X6</a>; <a s=56>X7</a>; <a s=57>X8</a>] ,,
+             <a s=50>MAYCHANGE</a>
+               [memory <a s=42>:&gt;</a> bytes(<a s=43>word_add</a> (<a s=41>read</a> <v>p3</v> <v>t</v>) (<a s=44>word</a> <v>n3</v>),8 <m c=2>*</m> 4)] ,,
+              <a s=50>MAYCHANGE</a> <a s=64>SOME_FLAGS</a> ,, <a s=50>MAYCHANGE</a> [events])`</t>
+ (<a s=31>REWRITE_TAC</a>[<a s=65>C_ARGUMENTS</a>; <a s=66>C_RETURN</a>; <a s=67>SOME_FLAGS</a>; <a s=68>NONOVERLAPPING_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<a s=70>REPEAT_TCL</a> <a s=71>CONJUNCTS_THEN</a> <a s=72>ASSUME_TAC</a>) <a s=30>THEN</a>
+
+  <a s=31>REWRITE_TAC</a>[<a s=158>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=30>THEN</a> <a s=73>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+  <a s=74>FIRST_ASSUM</a>(<a s=160>BIGNUM_DIGITIZE_TAC</a> <g>"n_"</g> <a s=76>o</a> <a s=77>lhand</a> <a s=76>o</a> <a s=78>concl</a>) <a s=30>THEN</a>
+  <a s=74>FIRST_ASSUM</a>(<a s=160>BIGNUM_DIGITIZE_TAC</a> <g>"m_"</g> <a s=76>o</a> <a s=77>lhand</a> <a s=76>o</a> <a s=78>concl</a>) <a s=30>THEN</a>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (1<a s=80>--</a>8) (1<a s=80>--</a>8) <a s=30>THEN</a>
+
+  <a s=89>SUBGOAL_THEN</a> <t>`carry_s8 &lt;=&gt; m <m c=4>&lt;</m> n`</t> <a s=118>SUBST_ALL_TAC</a> <a s=92>THENL</a>
+   [<a s=135>MATCH_MP_TAC</a> <a s=140>FLAG_FROM_CARRY_LT</a> <a s=30>THEN</a> <a s=137>EXISTS_TAC</a> <t>`256`</t> <a s=30>THEN</a>
+    <a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"m"</g>; <g>"n"</g>] <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=161>REAL_OF_NUM_ADD</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=162>REAL_OF_NUM_MUL</a>; <a s=83>GSYM</a> <a s=163>REAL_OF_NUM_POW</a>] <a s=30>THEN</a>
+    <a s=147>ACCUMULATOR_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=100>DECARRY_RULE</a>) <a s=30>THEN</a>
+    <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L2085">th</a>]) <a s=30>THEN</a> <a s=111>BOUNDER_TAC</a>[];
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <a s=79>ARM_ACCSTEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (12<a s=80>--</a>17) (9<a s=80>--</a>17) <a s=30>THEN</a>
+
+  <a s=131>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=112>STRIP_TAC</a> <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=121>LAND_CONV</a>(<a s=164>RAND_CONV</a> <a s=133>BIGNUM_EXPAND_CONV</a>)) <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=165>DISCARD_STATE_TAC</a> <g>"s17"</g> <a s=30>THEN</a>
+
+  <a s=27>CONV_TAC</a> <a s=134>SYM_CONV</a> <a s=30>THEN</a> <a s=135>MATCH_MP_TAC</a> <a s=166>INT_REM_UNIQ</a> <a s=30>THEN</a>
+  <a s=137>EXISTS_TAC</a> <t>`<a s=167>--</a>(<m c=6>&amp;</m>(<a s=168>bitval</a>(m <m c=4>&lt;</m> n))):<a s=169>int</a>`</t> <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=170>INT_ABS_NUM</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<m c=7>INT_ARITH</m> <t>`m <m c=1>-</m> n:<a s=169>int</a> = <a s=167>--</a>b <m c=2>*</m> p <m c=3>+</m> z &lt;=&gt; z = b <m c=2>*</m> p <m c=3>+</m> m <m c=1>-</m> n`</t>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=173>int_eq</a>; <a s=174>int_le</a>; <a s=175>int_lt</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=176>int_add_th</a>; <a s=177>int_mul_th</a>; <a s=178>int_of_num_th</a>; <a s=179>int_sub_th</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=161>REAL_OF_NUM_ADD</a>; <a s=83>GSYM</a> <a s=162>REAL_OF_NUM_MUL</a>;
+              <a s=83>GSYM</a> <a s=163>REAL_OF_NUM_POW</a>] <a s=30>THEN</a>
+  <a s=135>MATCH_MP_TAC</a>(<m c=8>REAL_ARITH</m>
+  <t>`<a s=10>!</a><v>t</v>:<a s=144>real</a>. p <m c=4>&lt;</m> <v>t</v> <a s=26>/\</a>
+            (<m c=6>&amp;</m>0 <m c=0>&lt;=</m> a <a s=26>/\</a> a <m c=4>&lt;</m> p) <a s=26>/\</a>
+            (<m c=6>&amp;</m>0 <m c=0>&lt;=</m> z <a s=26>/\</a> z <m c=4>&lt;</m> <v>t</v>) <a s=26>/\</a>
+            ((<m c=6>&amp;</m>0 <m c=0>&lt;=</m> z <a s=26>/\</a> z <m c=4>&lt;</m> <v>t</v>) <a s=26>/\</a> (<m c=6>&amp;</m>0 <m c=0>&lt;=</m> a <a s=26>/\</a> a <m c=4>&lt;</m> <v>t</v>) <a s=20>==&gt;</a> z = a)
+            <a s=20>==&gt;</a> z = a <a s=26>/\</a> <m c=6>&amp;</m>0 <m c=0>&lt;=</m> z <a s=26>/\</a> z <m c=4>&lt;</m> p`</t>) <a s=30>THEN</a>
+  <a s=137>EXISTS_TAC</a> <t>`(<m c=6>&amp;</m>2:<a s=144>real</a>) <m c=9>pow</m> 256`</t> <a s=30>THEN</a>
+
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>; <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a>
+   [<a s=86>MAP_EVERY</a> <a s=185>UNDISCH_TAC</a> [<t>`m <m c=4>&lt;</m> <a s=19>p_256k1</a>`</t>; <t>`n <m c=4>&lt;</m> <a s=19>p_256k1</a>`</t>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=186>REAL_OF_NUM_LT</a>] <a s=30>THEN</a>
+    <a s=150>ASM_CASES_TAC</a> <t>`<m c=6>&amp;</m>m:<a s=144>real</a> <m c=4>&lt;</m> <m c=6>&amp;</m>n`</t> <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[<a s=152>BITVAL_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=187>POP_ASSUM</a> <a s=97>MP_TAC</a> <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <m c=5>REAL_ARITH_TAC</m>;
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=111>BOUNDER_TAC</a>[]; <a s=112>STRIP_TAC</a>] <a s=30>THEN</a>
+
+  <a s=135>MATCH_MP_TAC</a> <a s=188>EQUAL_FROM_CONGRUENT_REAL</a> <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=137>EXISTS_TAC</a> [<t>`256`</t>; <t>`<m c=6>&amp;</m>0:<a s=144>real</a>`</t>] <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=154>REAL_INTEGER_TAC</a>; <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=96>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=98>end_itlist</a> <a s=99>CONJ</a> <a s=76>o</a> <a s=149>DESUM_RULE</a>) <a s=30>THEN</a>
+  <a s=189>COND_CASES_TAC</a> <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[<a s=152>BITVAL_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a> <a s=153>WORD_REDUCE_CONV</a> <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"m"</g>; <g>"n"</g>] <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=161>REAL_OF_NUM_ADD</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=162>REAL_OF_NUM_MUL</a>; <a s=83>GSYM</a> <a s=163>REAL_OF_NUM_POW</a>; <a s=32>p_256k1</a>] <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a href="#L2127">th</a>]) <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=164>RAND_CONV</a> <m c=10>REAL_POLY_CONV</m>) <a s=30>THEN</a> <a s=154>REAL_INTEGER_TAC</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Overall point operation proof.                                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=192>unilemma0</d> = <a s=9>prove</a>
+ (<t>`x = a MOD <a s=19>p_256k1</a> <a s=20>==&gt;</a> x <m c=4>&lt;</m> <a s=19>p_256k1</a> <a s=26>/\</a> <m c=6>&amp;</m>x = <m c=6>&amp;</m>a rem <m c=6>&amp;</m><a s=19>p_256k1</a>`</t>,
+  <a s=31>REWRITE_TAC</a>[<a s=193>INT_OF_NUM_REM</a>; <a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=33>ARITH_TAC</a>);;
+
+<k>let</k> <d s=194>unilemma1</d> = <a s=9>prove</a>
+ (<t>`<m c=6>&amp;</m>x = a rem <m c=6>&amp;</m><a s=19>p_256k1</a> <a s=20>==&gt;</a> x <m c=4>&lt;</m> <a s=19>p_256k1</a> <a s=26>/\</a> <m c=6>&amp;</m>x = a rem <m c=6>&amp;</m><a s=19>p_256k1</a>`</t>,
+  <a s=114>SIMP_TAC</a>[<a s=83>GSYM</a> <a s=195>INT_OF_NUM_LT</a>; <a s=196>INT_LT_REM_EQ</a>; <a s=32>p_256k1</a>] <a s=30>THEN</a> <m c=11>INT_ARITH_TAC</m>);;
+
+<k>let</k> <d s=199>weierstrass_of_jacobian_p256k1_add</d> = <a s=9>prove</a>
+ (<t>`<a s=10>!</a><v>P1</v> <v>P2</v> <v>x1</v> <v>y1</v> <v>z1</v> <v>x2</v> <v>y2</v> <v>z2</v> <v>x3</v> <v>y3</v> <v>z3</v>.
+        <a s=139>~</a>(<a s=200>weierstrass_of_jacobian</a> (<a s=201>integer_mod_ring</a> <a s=19>p_256k1</a>)
+           (<v>x1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>) =
+          <a s=200>weierstrass_of_jacobian</a> (<a s=201>integer_mod_ring</a> <a s=19>p_256k1</a>)
+           (<v>x2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>)) <a s=26>/\</a>
+        <a s=202>jacobian_add_unexceptional</a> <a s=203>secp256k1</a>
+         (<v>x1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>)
+         (<v>x2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>) =
+        (<v>x3</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y3</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z3</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>)
+        <a s=20>==&gt;</a> <a s=200>weierstrass_of_jacobian</a> (<a s=201>integer_mod_ring</a> <a s=19>p_256k1</a>)
+                (<v>x1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z1</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>) = <v>P1</v> <a s=26>/\</a>
+            <a s=200>weierstrass_of_jacobian</a> (<a s=201>integer_mod_ring</a> <a s=19>p_256k1</a>)
+                (<v>x2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z2</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>) = <v>P2</v>
+            <a s=20>==&gt;</a> <a s=200>weierstrass_of_jacobian</a> (<a s=201>integer_mod_ring</a> <a s=19>p_256k1</a>)
+                  (<v>x3</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>y3</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>,<v>z3</v> rem <m c=6>&amp;</m><a s=19>p_256k1</a>) =
+                <a s=204>group_mul</a> <a s=205>p256k1_group</a> <v>P1</v> <v>P2</v>`</t>,
+  <a s=206>REPEAT</a> <a s=207>GEN_TAC</a> <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<a s=208>CONJUNCTS_THEN2</a> <a s=72>ASSUME_TAC</a> (<a s=90>SUBST1_TAC</a> <a s=76>o</a> <a s=91>SYM</a>)) <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<a s=71>CONJUNCTS_THEN</a>(<a s=90>SUBST1_TAC</a> <a s=76>o</a> <a s=91>SYM</a>)) <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=209>secp256k1</a>; <a s=210>P256K1_GROUP</a>] <a s=30>THEN</a>
+  <a s=135>MATCH_MP_TAC</a> <a s=211>WEIERSTRASS_OF_JACOBIAN_ADD_UNEXCEPTIONAL</a> <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=212>CONJ_ASSOC</a>] <a s=30>THEN</a> <a s=138>CONJ_TAC</a> <a s=92>THENL</a>
+   [<a s=104>ALL_TAC</a>;
+    <a s=213>W</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=214>PART_MATCH</a> (<a s=215>rand</a> <a s=76>o</a> <a s=215>rand</a>) <a s=216>WEIERSTRASS_OF_JACOBIAN_EQ</a> <a s=76>o</a>
+      <a s=215>rand</a> <a s=76>o</a> snd) <a s=30>THEN</a>
+    <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=69>DISCH_THEN</a> <a s=135>MATCH_MP_TAC</a>] <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[<a s=217>FIELD_INTEGER_MOD_RING</a>; <a s=218>PRIME_P256K1</a>] <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[<a s=219>jacobian_point</a>; <a s=220>INTEGER_MOD_RING_CHAR</a>;
+                  <a s=221>INTEGER_MOD_RING_CLAUSES</a>; <a s=222>IN_INTEGER_MOD_RING_CARRIER</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=223>INT_REM_POS_EQ</a>; <a s=196>INT_LT_REM_EQ</a>; <a s=83>GSYM</a> <a s=224>INT_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=225>INT_REDUCE_CONV</a>);;
+
+<k>let</k> <d s=226>represents_p256k1</d> = <m c=12>new_definition</m>
+ <t>`<d s=229>represents_p256k1</d> P (x,y,z) &lt;=&gt;
+        x <m c=4>&lt;</m> <a s=19>p_256k1</a> <a s=26>/\</a> y <m c=4>&lt;</m> <a s=19>p_256k1</a> <a s=26>/\</a> z <m c=4>&lt;</m> <a s=19>p_256k1</a> <a s=26>/\</a>
+        <a s=200>weierstrass_of_jacobian</a> (<a s=201>integer_mod_ring</a> <a s=19>p_256k1</a>)
+         (<a s=230>tripled</a> (<a s=231>modular_decode</a> (256,<a s=19>p_256k1</a>)) (x,y,z)) = P`</t>;;
+
+<k>let</k> <d s=232>SECP256K1_JADD_ALT_CORRECT</d> = <a s=233>time</a> <a s=9>prove</a>
+ (<t>`<a s=10>!</a><v>p3</v> <v>p1</v> <v>t1</v> <v>p2</v> <v>t2</v> <v>pc</v> <v>stackpointer</v>.
+        <a s=45>aligned</a> 16 <v>stackpointer</v> <a s=26>/\</a>
+        <a s=234>ALL</a> (<a s=46>nonoverlapping</a> (<v>stackpointer</v>,224))
+            [(<a s=44>word</a> <v>pc</v>,0x1a80); (<v>p1</v>,96); (<v>p2</v>,96); (<v>p3</v>,96)] <a s=26>/\</a>
+        <a s=46>nonoverlapping</a> (<v>p3</v>,96) (<a s=44>word</a> <v>pc</v>,0x1a80)
+        <a s=20>==&gt;</a> <a s=47>ensures</a> <a s=48>arm</a>
+             (\<v>s</v>. <a s=49>aligned_bytes_loaded</a> <v>s</v> (<a s=44>word</a> <v>pc</v>) secp256k1_jadd_alt_mc <a s=26>/\</a>
+                  <a s=41>read</a> PC <v>s</v> = <a s=44>word</a>(<v>pc</v> <m c=3>+</m> 0x4) <a s=26>/\</a>
+                  <a s=41>read</a> <a s=38>SP</a> <v>s</v> = <v>stackpointer</v> <a s=26>/\</a>
+                  <a s=235>C_ARGUMENTS</a> [<v>p3</v>; <v>p1</v>; <v>p2</v>] <v>s</v> <a s=26>/\</a>
+                  <a s=236>bignum_triple_from_memory</a> (<v>p1</v>,4) <v>s</v> = <v>t1</v> <a s=26>/\</a>
+                  <a s=236>bignum_triple_from_memory</a> (<v>p2</v>,4) <v>s</v> = <v>t2</v>)
+             (\<v>s</v>. <a s=41>read</a> PC <v>s</v> = <a s=44>word</a> (<v>pc</v> <m c=3>+</m> 0x1a78) <a s=26>/\</a>
+                  <a s=10>!</a><v>P1</v> <v>P2</v>. <a s=229>represents_p256k1</a> <v>P1</v> <v>t1</v> <a s=26>/\</a>
+                          <a s=229>represents_p256k1</a> <v>P2</v> <v>t2</v> <a s=26>/\</a>
+                          (<v>P1</v> = <v>P2</v> <a s=20>==&gt;</a> <v>P2</v> = NONE)
+                          <a s=20>==&gt;</a> <a s=229>represents_p256k1</a>(<a s=204>group_mul</a> <a s=205>p256k1_group</a> <v>P1</v> <v>P2</v>)
+                               (<a s=236>bignum_triple_from_memory</a>(<v>p3</v>,4) <v>s</v>))
+          (<a s=50>MAYCHANGE</a> [PC; <a s=156>X0</a>; <a s=157>X1</a>; <a s=51>X2</a>; <a s=52>X3</a>; <a s=53>X4</a>; <a s=54>X5</a>; <a s=55>X6</a>; <a s=56>X7</a>; <a s=57>X8</a>; <a s=58>X9</a>; <a s=59>X10</a>;
+                      <a s=60>X11</a>; <a s=61>X12</a>; <a s=62>X13</a>; <a s=63>X14</a>; <a s=37>X15</a>; <a s=35>X16</a>; <a s=36>X17</a>] ,,
+           <a s=50>MAYCHANGE</a> <a s=64>SOME_FLAGS</a> ,, <a s=50>MAYCHANGE</a> [events] ,,
+           <a s=50>MAYCHANGE</a> [memory <a s=42>:&gt;</a> bytes(<v>p3</v>,96);
+                      memory <a s=42>:&gt;</a> bytes(<v>stackpointer</v>,224)])`</t>,
+  <a s=31>REWRITE_TAC</a>[<a s=237>FORALL_PAIR_THM</a>] <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=238>X_GEN_TAC</a>
+   [<t>`p3:<a s=120>int64</a>`</t>; <t>`p1:<a s=120>int64</a>`</t>; <t>`x1:<a s=239>num</a>`</t>; <t>`y1:<a s=239>num</a>`</t>; <t>`z1:<a s=239>num</a>`</t>; <t>`p2:<a s=120>int64</a>`</t>;
+    <t>`x2:<a s=239>num</a>`</t>; <t>`y2:<a s=239>num</a>`</t>; <t>`z2:<a s=239>num</a>`</t>; <t>`pc:<a s=239>num</a>`</t>; <t>`stackpointer:<a s=120>int64</a>`</t>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=240>ALLPAIRS</a>; <a s=241>ALL</a>; <a s=68>NONOVERLAPPING_CLAUSES</a>] <a s=30>THEN</a> <a s=112>STRIP_TAC</a> <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=65>C_ARGUMENTS</a>; <a s=67>SOME_FLAGS</a>; <a s=242>PAIR_EQ</a>; <a s=243>bignum_triple_from_memory</a>] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=244>ONCE_DEPTH_CONV</a> <a s=245>NUM_MULT_CONV</a>) <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=244>ONCE_DEPTH_CONV</a> <a s=246>NORMALIZE_RELATIVE_ADDRESS_CONV</a>) <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=158>BIGNUM_FROM_MEMORY_BYTES</a>] <a s=30>THEN</a> <a s=73>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+
+  <a s=39>LOCAL_SQR_P256K1_TAC</a> 3 [<g>"z1sq"</g>;<g>"z_1"</g>] <a s=30>THEN</a>
+  <a s=39>LOCAL_SQR_P256K1_TAC</a> 0 [<g>"z2sq"</g>;<g>"z_2"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"y1a"</g>;<g>"z_2"</g>;<g>"y_1"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"y2a"</g>;<g>"z_1"</g>;<g>"y_2"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"x2a"</g>;<g>"z1sq"</g>;<g>"x_2"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"x1a"</g>;<g>"z2sq"</g>;<g>"x_1"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"y2a"</g>;<g>"z1sq"</g>;<g>"y2a"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"y1a"</g>;<g>"z2sq"</g>;<g>"y1a"</g>] <a s=30>THEN</a>
+  <a s=159>LOCAL_SUB_P256K1_TAC</a> 0 [<g>"xd"</g>;<g>"x2a"</g>;<g>"x1a"</g>] <a s=30>THEN</a>
+  <a s=159>LOCAL_SUB_P256K1_TAC</a> 0 [<g>"yd"</g>;<g>"y2a"</g>;<g>"y1a"</g>] <a s=30>THEN</a>
+  <a s=39>LOCAL_SQR_P256K1_TAC</a> 0 [<g>"zz"</g>;<g>"xd"</g>] <a s=30>THEN</a>
+  <a s=39>LOCAL_SQR_P256K1_TAC</a> 0 [<g>"ww"</g>;<g>"yd"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"zzx1"</g>;<g>"zz"</g>;<g>"x1a"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"zzx2"</g>;<g>"zz"</g>;<g>"x2a"</g>] <a s=30>THEN</a>
+  <a s=159>LOCAL_SUB_P256K1_TAC</a> 0 [<g>"resx"</g>;<g>"ww"</g>;<g>"zzx1"</g>] <a s=30>THEN</a>
+  <a s=159>LOCAL_SUB_P256K1_TAC</a> 0 [<g>"t1"</g>;<g>"zzx2"</g>;<g>"zzx1"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"xd"</g>;<g>"xd"</g>;<g>"z_1"</g>] <a s=30>THEN</a>
+  <a s=159>LOCAL_SUB_P256K1_TAC</a> 0 [<g>"resx"</g>;<g>"resx"</g>;<g>"zzx2"</g>] <a s=30>THEN</a>
+  <a s=159>LOCAL_SUB_P256K1_TAC</a> 0 [<g>"t2"</g>;<g>"zzx1"</g>;<g>"resx"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"t1"</g>;<g>"t1"</g>;<g>"y1a"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"resz"</g>;<g>"xd"</g>;<g>"z_2"</g>] <a s=30>THEN</a>
+  <a s=155>LOCAL_MUL_P256K1_TAC</a> 0 [<g>"t2"</g>;<g>"yd"</g>;<g>"t2"</g>] <a s=30>THEN</a>
+  <a s=159>LOCAL_SUB_P256K1_TAC</a> 0 [<g>"resy"</g>;<g>"t2"</g>;<g>"t1"</g>] <a s=30>THEN</a>
+
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"x1_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (p1,8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"y1_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (<a s=43>word_add</a> p1 (<a s=44>word</a> 32),8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"z1_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (<a s=43>word_add</a> p1 (<a s=44>word</a> 64),8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"x2_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (p2,8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"y2_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (<a s=43>word_add</a> p2 (<a s=44>word</a> 32),8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"z2_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (<a s=43>word_add</a> p2 (<a s=44>word</a> 64),8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"resx_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (stackpointer,8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"resy_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (<a s=43>word_add</a> stackpointer (<a s=44>word</a> 128),8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=75>BIGNUM_LDIGITIZE_TAC</a> <g>"resz_"</g>
+   <t>`<a s=41>read</a> (memory <a s=42>:&gt;</a> bytes (<a s=43>word_add</a> stackpointer (<a s=44>word</a> 160),8 <m c=2>*</m> 4)) s26`</t> <a s=30>THEN</a>
+  <a s=125>ARM_STEPS_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a> (27<a s=80>--</a>85) <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=244>ONCE_DEPTH_CONV</a> <a s=247>BIGNUM_LEXPAND_CONV</a>) <a s=30>THEN</a>
+  <a s=131>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=165>DISCARD_STATE_TAC</a> <g>"s85"</g> <a s=30>THEN</a>
+  <a s=248>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=249>nonoverlapping_modulo</a> a b c`</t>] <a s=30>THEN</a>
+
+  <a s=86>MAP_EVERY</a> <a s=238>X_GEN_TAC</a> [<t>`P1:(<a s=169>int</a>#<a s=169>int</a>)<a s=250>option</a>`</t>; <t>`P2:(<a s=169>int</a>#<a s=169>int</a>)<a s=250>option</a>`</t>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=226>represents_p256k1</a>; <a s=251>tripled</a>; <a s=252>paired</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=253>modular_decode</a>; <a s=224>INT_OF_NUM_CLAUSES</a>; <a s=193>INT_OF_NUM_REM</a>] <a s=30>THEN</a>
+  <a s=112>STRIP_TAC</a> <a s=30>THEN</a>
+  <a s=206>REPEAT</a>(<a s=145>FIRST_X_ASSUM</a>(<a s=97>MP_TAC</a> <a s=76>o</a> <a s=254>check</a> (<a s=255>is_imp</a> <a s=76>o</a> <a s=78>concl</a>))) <a s=30>THEN</a>
+  <a s=206>REPEAT</a>(<a s=110>ANTS_TAC</a> <a s=92>THENL</a>
+   [<a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=32>p_256k1</a>]) <a s=30>THEN</a>
+    <a s=27>CONV_TAC</a> <a s=108>NUM_REDUCE_CONV</a> <a s=30>THEN</a> <a s=256>ASM</a> <a s=111>BOUNDER_TAC</a>[];
+    (<a s=69>DISCH_THEN</a>(<a s=257>STRIP_ASSUME_TAC</a> <a s=76>o</a> <a s=124>MATCH_MP</a> <a s=192>unilemma0</a>) <a s=258>ORELSE</a>
+     <a s=69>DISCH_THEN</a>(<a s=257>STRIP_ASSUME_TAC</a> <a s=76>o</a> <a s=124>MATCH_MP</a> <a s=194>unilemma1</a>) <a s=258>ORELSE</a>
+     <a s=112>STRIP_TAC</a>)]) <a s=30>THEN</a>
+
+  <a s=31>REWRITE_TAC</a>[<a s=259>WORD_SUB_0</a>; <a s=260>VAL_EQ_0</a>; <a s=261>INT_OF_NUM_EQ</a>; <a s=262>WORD_OR_EQ_0</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=212>CONJ_ASSOC</a>] <a s=30>THEN</a>
+  <a s=97>MP_TAC</a>(<a s=263>GEN_ALL</a>(<a s=109>SPEC</a> <t>`[x0:<a s=120>int64</a>;x1;x2;x3]`</t> <a s=264>BIGNUM_OF_WORDLIST_EQ_0</a>)) <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[<a s=241>ALL</a>; <a s=83>GSYM</a> <a s=261>INT_OF_NUM_EQ</a>] <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a href="#L2279">th</a>]) <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=86>MAP_EVERY</a> <a s=150>ASM_CASES_TAC</a> [<t>`<m c=6>&amp;</m>z1:<a s=169>int</a> = <m c=6>&amp;</m>0`</t>; <t>`<m c=6>&amp;</m>z2:<a s=169>int</a> = <m c=6>&amp;</m>0`</t>] <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=27>CONV_TAC</a>(<a s=265>DEPTH_CONV</a> <a s=266>WORD_NUM_RED_CONV</a>) <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a>(<a s=108>NUM_REDUCE_CONV</a> <t>`2 <a s=13>EXP</a> 256`</t>)] <a s=92>THENL</a>
+   [<a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=86>MAP_EVERY</a> <a s=93>EXPAND_TAC</a> [<g>"P1"</g>; <g>"P2"</g>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=193>INT_OF_NUM_REM</a>; <a s=83>GSYM</a> <a s=224>INT_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=132>ASM_REWRITE_TAC</a>[<a s=267>INT_MUL_LZERO</a>; <a s=268>INT_MUL_RZERO</a>; <a s=269>INT_REM_ZERO</a>;
+                    <a s=83>GSYM</a> <a s=224>INT_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=270>weierstrass_of_jacobian</a>; <a s=221>INTEGER_MOD_RING_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=210>P256K1_GROUP</a>; <a s=271>weierstrass_add</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=225>INT_REDUCE_CONV</a>;
+    <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=93>EXPAND_TAC</a> <g>"P1"</g> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=193>INT_OF_NUM_REM</a>] <a s=30>THEN</a>
+    <a s=132>ASM_REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=224>INT_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=268>INT_MUL_RZERO</a>; <a s=269>INT_REM_ZERO</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=270>weierstrass_of_jacobian</a>; <a s=221>INTEGER_MOD_RING_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=210>P256K1_GROUP</a>; <a s=271>weierstrass_add</a>];
+    <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a> <a s=93>EXPAND_TAC</a> <g>"P2"</g> <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=193>INT_OF_NUM_REM</a>] <a s=30>THEN</a>
+    <a s=132>ASM_REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=224>INT_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=268>INT_MUL_RZERO</a>; <a s=269>INT_REM_ZERO</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=270>weierstrass_of_jacobian</a>; <a s=221>INTEGER_MOD_RING_CLAUSES</a>] <a s=30>THEN</a>
+    <a s=31>REWRITE_TAC</a>[<a s=210>P256K1_GROUP</a>; <a s=271>weierstrass_add</a>];
+    <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+
+  <a s=89>SUBGOAL_THEN</a> <t>`<a s=139>~</a>(<m c=6>&amp;</m>z1 rem <m c=6>&amp;</m><a s=19>p_256k1</a> = <m c=6>&amp;</m>0) <a s=26>/\</a> <a s=139>~</a>(<m c=6>&amp;</m>z2 rem <m c=6>&amp;</m><a s=19>p_256k1</a> = <m c=6>&amp;</m>0)`</t>
+  <a s=257>STRIP_ASSUME_TAC</a> <a s=92>THENL</a>
+   [<a s=128>ASM_SIMP_TAC</a>[<a s=193>INT_OF_NUM_REM</a>; <a s=130>MOD_LT</a>]; <a s=104>ALL_TAC</a>] <a s=30>THEN</a>
+  <a s=272>GEN_REWRITE_TAC</a> <a s=121>LAND_CONV</a> [<a s=83>GSYM</a> <a s=273>CONTRAPOS_THM</a>] <a s=30>THEN</a> <a s=110>ANTS_TAC</a> <a s=92>THENL</a>
+   [<a s=93>EXPAND_TAC</a> <g>"P2"</g> <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=270>weierstrass_of_jacobian</a>] <a s=30>THEN</a>
+    <a s=132>ASM_REWRITE_TAC</a>[<a s=221>INTEGER_MOD_RING_CLAUSES</a>; <a s=274>OPTION_DISTINCT</a>;
+                    <a s=83>GSYM</a> <a s=193>INT_OF_NUM_REM</a>];
+    <a s=275>DISCH_TAC</a>] <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=206>REPEAT</a>(<a s=138>CONJ_TAC</a> <a s=92>THENL</a> [<a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=33>ARITH_TAC</a>; <a s=104>ALL_TAC</a>]) <a s=30>THEN</a>
+  <a s=206>REPEAT</a>(<a s=145>FIRST_X_ASSUM</a>(<a s=103>K</a> <a s=104>ALL_TAC</a> <a s=76>o</a> <a s=276>GEN_REWRITE_RULE</a> <a s=277>I</a> [<a s=83>GSYM</a> <a s=278>NOT_LE</a>])) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>
+   [<a s=279>num_congruent</a>; <a s=83>GSYM</a> <a s=224>INT_OF_NUM_CLAUSES</a>; <a s=83>GSYM</a> <a s=193>INT_OF_NUM_REM</a>]) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=83>GSYM</a> <a s=280>INT_REM_EQ</a>]) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=281>CONV_RULE</a> <a s=282>INT_REM_DOWN_CONV</a>) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=82>REWRITE_RULE</a>[<a s=283>INT_POW_2</a>]) <a s=30>THEN</a>
+  <a s=81>RULE_ASSUM_TAC</a>(<a s=284>ONCE_REWRITE_RULE</a>[<a s=83>GSYM</a> <a s=285>INT_ADD_REM</a>; <a s=83>GSYM</a> <a s=286>INT_SUB_REM</a>]) <a s=30>THEN</a>
+  <a s=206>REPEAT</a>(<a s=145>FIRST_X_ASSUM</a>(<a s=97>MP_TAC</a> <a s=76>o</a>
+    <a s=254>check</a>(<a s=287>can</a> (<a s=288>term_match</a> [] <t>`<a s=200>weierstrass_of_jacobian</a> f j = p`</t>) <a s=76>o</a> <a s=78>concl</a>))) <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=289>IMP_IMP</a>] <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=193>INT_OF_NUM_REM</a>; <a s=83>GSYM</a> <a s=224>INT_OF_NUM_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a> <a s=282>INT_REM_DOWN_CONV</a> <a s=30>THEN</a>
+  <a s=69>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=257>STRIP_ASSUME_TAC</a> <a href="#L2326">th</a> <a s=30>THEN</a> <a s=97>MP_TAC</a> <a href="#L2326">th</a>) <a s=30>THEN</a>
+  <a s=135>MATCH_MP_TAC</a> <a s=199>weierstrass_of_jacobian_p256k1_add</a> <a s=30>THEN</a> <a s=132>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=132>ASM_REWRITE_TAC</a>[<a s=290>jacobian_add_unexceptional</a>; <a s=209>secp256k1</a>;
+                  <a s=221>INTEGER_MOD_RING_CLAUSES</a>] <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=32>p_256k1</a>] <a s=30>THEN</a> <a s=27>CONV_TAC</a> <a s=225>INT_REDUCE_CONV</a> <a s=30>THEN</a>
+  <a s=31>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=32>p_256k1</a>] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a>(<a s=28>TOP_DEPTH_CONV</a> <a s=29>let_CONV</a>) <a s=30>THEN</a> <a s=31>REWRITE_TAC</a>[<a s=242>PAIR_EQ</a>] <a s=30>THEN</a>
+  <a s=27>CONV_TAC</a> <a s=282>INT_REM_DOWN_CONV</a> <a s=30>THEN</a>
+  <a s=206>REPEAT</a> <a s=138>CONJ_TAC</a> <a s=30>THEN</a> <a s=291>AP_THM_TAC</a> <a s=30>THEN</a> <a s=292>AP_TERM_TAC</a> <a s=30>THEN</a> <m c=11>INT_ARITH_TAC</m>);;
+
+<k>let</k> <d s=293>SECP256K1_JADD_ALT_SUBROUTINE_CORRECT</d> = <a s=233>time</a> <a s=9>prove</a>
+ (<t>`<a s=10>!</a><v>p3</v> <v>p1</v> <v>t1</v> <v>p2</v> <v>t2</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=45>aligned</a> 16 <v>stackpointer</v> <a s=26>/\</a>
+        <a s=234>ALL</a> (<a s=46>nonoverlapping</a> (<a s=294>word_sub</a> <v>stackpointer</v> (<a s=44>word</a> 224),224))
+            [(<a s=44>word</a> <v>pc</v>,0x1a80); (<v>p1</v>,96); (<v>p2</v>,96); (<v>p3</v>,96)] <a s=26>/\</a>
+        <a s=46>nonoverlapping</a> (<v>p3</v>,96) (<a s=44>word</a> <v>pc</v>,0x1a80)
+        <a s=20>==&gt;</a> <a s=47>ensures</a> <a s=48>arm</a>
+             (\<v>s</v>. <a s=49>aligned_bytes_loaded</a> <v>s</v> (<a s=44>word</a> <v>pc</v>) secp256k1_jadd_alt_mc <a s=26>/\</a>
+                  <a s=41>read</a> PC <v>s</v> = <a s=44>word</a> <v>pc</v> <a s=26>/\</a>
+                  <a s=41>read</a> <a s=38>SP</a> <v>s</v> = <v>stackpointer</v> <a s=26>/\</a>
+                  <a s=41>read</a> <a s=295>X30</a> <v>s</v> = <v>returnaddress</v> <a s=26>/\</a>
+                  <a s=235>C_ARGUMENTS</a> [<v>p3</v>; <v>p1</v>; <v>p2</v>] <v>s</v> <a s=26>/\</a>
+                  <a s=236>bignum_triple_from_memory</a> (<v>p1</v>,4) <v>s</v> = <v>t1</v> <a s=26>/\</a>
+                  <a s=236>bignum_triple_from_memory</a> (<v>p2</v>,4) <v>s</v> = <v>t2</v>)
+             (\<v>s</v>. <a s=41>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=26>/\</a>
+                  <a s=10>!</a><v>P1</v> <v>P2</v>. <a s=229>represents_p256k1</a> <v>P1</v> <v>t1</v> <a s=26>/\</a>
+                          <a s=229>represents_p256k1</a> <v>P2</v> <v>t2</v> <a s=26>/\</a>
+                          (<v>P1</v> = <v>P2</v> <a s=20>==&gt;</a> <v>P2</v> = NONE)
+                          <a s=20>==&gt;</a> <a s=229>represents_p256k1</a>(<a s=204>group_mul</a> <a s=205>p256k1_group</a> <v>P1</v> <v>P2</v>)
+                               (<a s=236>bignum_triple_from_memory</a>(<v>p3</v>,4) <v>s</v>))
+          (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+           <a s=50>MAYCHANGE</a> [memory <a s=42>:&gt;</a> bytes(<v>p3</v>,96);
+                      memory <a s=42>:&gt;</a> bytes(<a s=294>word_sub</a> <v>stackpointer</v> (<a s=44>word</a> 224),224)])`</t>,
+  <a s=296>ARM_ADD_RETURN_STACK_TAC</a> <a s=6>SECP256K1_JADD_ALT_EXEC</a>
+   <a s=232>SECP256K1_JADD_ALT_CORRECT</a> <t>`[]`</t> 224);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[85,"../../../hol-light/int.ml.html"],[105,"../../../hol-light/realax.ml.html"],[462,""],[370,"decode.ml.html"],[128,"arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[57,"../../../hol-light/arith.ml.html"],[21,"../../../hol-light/EC/secp256k1.ml.html"],[70,"../../../hol-light/equal.ml.html"],[98,"../../../hol-light/pair.ml.html"],[109,"../../../hol-light/simp.ml.html"],[387,"instruction.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[559,"../../common/overlap.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[534,"../../common/bignum.ml.html"],[88,"../../../hol-light/lib.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[66,"../../../hol-light/class.ml.html"],[103,"../../../hol-light/real.ml.html"],[554,"../../common/interval.ml.html"],[63,"../../../hol-light/calc_rat.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[69,"../../../hol-light/drule.ml.html"],[557,"../../common/misc.ml.html"],[34,"../../../hol-light/Library/floor.ml.html"],[61,"../../../hol-light/calc_int.ml.html"],[104,"../../../hol-light/realarith.ml.html"],[14,"../../../hol-light/EC/jacobian.ml.html"],[52,"../../../hol-light/Library/ringtheory.ml.html"],[37,"../../../hol-light/Library/grouptheory.ml.html"],[114,"../../../hol-light/theorems.ml.html"],[540,"../../common/ecencoding.ml.html"],[89,"../../../hol-light/lists.ml.html"],[97,"../../../hol-light/nums.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[58,"../../../hol-light/basics.ml.html"],[23,"../../../hol-light/EC/weierstrass.ml.html"],[546,"../../common/for_hollight.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,68,8],[2,1757,225],[2,48,0],[3,22,0],[4,2162,75],[3,1723,1],[5,79,6],[3,1729,2],[6,907,115],[7,244,70],[1,75,564],[8,274,273],[8,219,272],[1,122,571],[2,1764,255],[8,842,281],[1,130,572],[8,146,271],[9,18,24],[7,159,69],[1,105,570],[8,49,270],[1,78,565],[2,1767,256],[8,278,274],[7,98,68],[6,350,46],[10,217,34],[11,486,57],[6,134,8],[12,666,55],[9,18,0],[1,2190,493],[3,1737,3],[13,111,600],[13,112,601],[13,110,599],[13,137,615],[3,1769,4],[5,791,58],[14,76,51],[14,121,54],[15,2165,981],[15,535,956],[15,6151,1018],[16,680,78],[17,1248,209],[5,138,84],[18,91,28],[17,631,204],[13,97,586],[13,98,587],[13,99,588],[13,100,589],[13,101,590],[13,102,591],[13,103,592],[13,104,593],[13,105,594],[13,106,595],[13,107,596],[13,108,597],[13,109,598],[13,580,748],[13,592,196],[13,624,197],[13,579,195],[16,899,75],[6,639,79],[6,218,25],[6,629,76],[6,249,32],[17,1291,133],[6,273,38],[19,896,87],[20,28,7],[10,22,0],[21,492,52],[5,553,45],[20,188,33],[6,276,39],[12,644,46],[10,373,43],[15,631,109],[22,363,51],[6,192,19],[12,748,79],[19,229,102],[6,705,92],[6,404,53],[10,66,7],[6,134,9],[12,766,80],[23,54,8],[19,228,34],[24,764,11],[6,446,58],[20,128,25],[7,103,12],[24,702,7],[25,566,41],[23,101,13],[20,22,4],[6,177,14],[12,670,57],[8,1478,223],[8,1438,218],[26,1478,40],[7,249,31],[6,762,100],[24,569,5],[6,688,89],[1,2159,492],[12,732,73],[8,1324,199],[8,222,35],[26,161,15],[6,407,54],[15,526,955],[15,422,1039],[10,145,23],[19,340,49],[6,366,47],[27,501,17],[5,539,41],[15,2167,336],[15,625,108],[12,738,76],[15,56,10],[8,1175,180],[17,2327,165],[12,675,59],[19,785,82],[10,333,39],[6,582,73],[28,512,51],[6,474,64],[6,538,67],[7,429,74],[28,950,93],[15,311,52],[1,87,568],[2,397,242],[2,1694,266],[6,698,91],[6,693,90],[24,756,10],[28,232,21],[24,709,8],[22,165,18],[21,114,75],[15,218,30],[15,8260,913],[29,907,105],[3,1904,5],[13,95,584],[13,96,585],[19,642,72],[3,2043,6],[19,896,86],[2,1726,223],[2,1726,224],[30,152,21],[10,139,22],[5,509,33],[1,1362,385],[1,95,569],[15,216,951],[1,31,592],[1,335,56],[1,670,331],[1,2200,495],[1,51,7],[1,74,9],[1,77,10],[1,107,18],[1,132,22],[1,89,14],[1,124,20],[25,557,40],[31,536,31],[31,690,33],[1,173,577],[2,1779,260],[6,458,60],[23,17,0],[6,259,34],[28,244,22],[22,405,56],[25,445,34],[25,456,35],[3,2134,7],[1,1492,408],[3,2138,8],[1,517,238],[1,856,355],[1,701,332],[1,2327,496],[3,2142,9],[32,22,37],[33,22170,2753],[32,350,43],[9,23,27],[34,39,1467],[9,74,30],[6,183,16],[6,518,65],[6,620,75],[9,22,3],[9,76,11],[32,370,32],[35,59,8],[20,26,6],[27,447,15],[21,410,41],[32,114,13],[33,22358,1652],[9,45,8],[32,7,0],[33,22277,1645],[33,22260,1644],[33,22207,1635],[1,842,352],[1,512,233],[1,1828,452],[3,2175,10],[27,575,19],[11,150,27],[3,2176,13],[36,163,37],[36,59,33],[3,2181,11],[20,464,85],[37,66,159],[13,593,749],[36,16,25],[11,350,33],[6,472,62],[38,62,38],[37,132,26],[37,65,11],[11,73,16],[36,15,1],[10,214,31],[26,219,23],[28,1198,108],[19,859,85],[28,1342,121],[16,26,76],[39,972,91],[36,162,21],[36,159,20],[36,58,9],[20,95,20],[40,327,40],[6,319,43],[6,671,85],[6,167,11],[15,4670,608],[15,648,113],[1,513,234],[15,4749,627],[7,316,39],[19,311,46],[10,215,32],[28,194,18],[1,487,208],[1,492,213],[1,1413,394],[32,21,2],[41,33,3],[12,662,53],[22,193,23],[42,110,20],[6,432,57],[12,640,44],[20,20,3],[8,433,74],[1,2126,487],[1,1397,392],[10,344,40],[1,1883,459],[1,533,254],[12,648,48],[1,1464,403],[1,1471,404],[20,93,19],[27,165,10],[35,95,15],[32,349,31],[6,396,51],[6,392,50],[3,2336,12],[15,2262,982],[13,125,614],[5,1017,68]];window.HOLDOC_SETS=[[11,12],[14,15,16],[17,18],[21,22],[23,24,25],[101,102],[142,143],[171,172],[180,181,182],[183,184],[190,191],[197,198],[227,228]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

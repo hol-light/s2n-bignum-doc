@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/utils/aes_decrypt_spec.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/utils/aes_decrypt_spec.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/utils/aes_decrypt_spec.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (10)</summary><ul class="outline"><li class="k-definition"><a href="#L34" title="aes256_decrypt_round">aes256_decrypt_round</a></li>
+<li class="k-constant"><a href="#L35" title="aes256_decrypt_round">aes256_decrypt_round</a></li>
+<li class="k-definition"><a href="#L42" title="aes256_decrypt">aes256_decrypt</a></li>
+<li class="k-constant"><a href="#L43" title="aes256_decrypt">aes256_decrypt</a></li>
+<li class="k-value"><a href="#L63" title="AESDEC_ROUND_HELPER_CONV">AESDEC_ROUND_HELPER_CONV</a></li>
+<li class="k-value"><a href="#L70" title="AESDEC_ROUND_REDUCE_CONV">AESDEC_ROUND_REDUCE_CONV</a></li>
+<li class="k-constant"><a href="#L106" title="DEC_ROUND_KEYS">DEC_ROUND_KEYS</a></li>
+<li class="k-definition"><a href="#L106" title="DEC_ROUND_KEYS">DEC_ROUND_KEYS</a></li>
+<li class="k-value"><a href="#L124" title="EL_15_128_CLAUSES">EL_15_128_CLAUSES</a></li>
+<li class="k-value"><a href="#L128" title="AESDEC_HELPER_CONV">AESDEC_HELPER_CONV</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../../../common/aes.ml.html">common/aes.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="aes_xts_decrypt_spec.ml.html">arm/proofs/utils/aes_xts_decrypt_spec.ml</a></li><li><a href="../../tutorial/aes_encrypt_decrypt.ml.html">arm/tutorial/aes_encrypt_decrypt.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="144"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+<c>(* ====================================================================================== *)</c>
+<c>(* AES-256 decryption spec https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf. *)</c>
+<c>(* ====================================================================================== *)</c>
+
+<a s=0>needs</a> <a href="../../../common/aes.ml.html"><g>"common/aes.ml"</g></a>;;
+
+<c>(* let pp_print_num fmt tm =
+  let n = dest_numeral tm in
+  pp_print_string fmt (string_of_num_hex n) in
+install_user_printer("pp_print_num",pp_print_num);;
+*)</c>
+
+<c>(*
+procedure EQINVCIPHER(in, Nr, dw)
+2: state &lt;- in
+3: state &lt;- ADDROUNDKEY(state,dw[4*Nr..4*Nr +3])
+4: for round from Nr-1 downto 1 do
+5: state &lt;- INVSUBBYTES(state)
+6: state &lt;- INVSHIFTROWS(state)
+7: state &lt;- INVMIXCOLUMNS(state)
+8: state &lt;- ADDROUNDKEY(state,dw[4 * round..4 * round +3])
+9: end for
+10: state &lt;- INVSUBBYTES(state)
+11: state &lt;- INVSHIFTROWS(state)
+12: state &lt;- ADDROUNDKEY(state,dw[0..3])
+13: return state
+14: end procedure
+*)</c>
+
+<k>let</k> <d s=1>aes256_decrypt_round</d> = <m c=0>new_definition</m>
+  <t>`<d s=4>aes256_decrypt_round</d> (block:<a s=5>int128</a>) (round_key:<a s=5>int128</a>) =
+     let res2 = <a s=6>aes_inv_shift_rows</a> block in
+     let res3 = <a s=7>aes_sub_bytes</a> <a s=8>joined_GF2_inv</a> res2 in
+     let res1 = <a s=9>aes_inv_mix_columns</a> res3 in
+     <a s=10>word_xor</a> res1 round_key
+    `</t>;;
+
+<k>let</k> <d s=11>aes256_decrypt</d> = <m c=0>new_definition</m>
+  <t>`<d s=12>aes256_decrypt</d> (block:<a s=5>int128</a>) (key_schedule:<a s=5>int128</a> <a s=13>list</a>) =
+     let res0 = <a s=10>word_xor</a> block (<a s=14>EL</a> 0 key_schedule) in
+     let res1 = <a s=4>aes256_decrypt_round</a> res0 (<a s=14>EL</a> 1 key_schedule) in
+     let res2 = <a s=4>aes256_decrypt_round</a> res1 (<a s=14>EL</a> 2 key_schedule) in
+     let res3 = <a s=4>aes256_decrypt_round</a> res2 (<a s=14>EL</a> 3 key_schedule) in
+     let res4 = <a s=4>aes256_decrypt_round</a> res3 (<a s=14>EL</a> 4 key_schedule) in
+     let res5 = <a s=4>aes256_decrypt_round</a> res4 (<a s=14>EL</a> 5 key_schedule) in
+     let res6 = <a s=4>aes256_decrypt_round</a> res5 (<a s=14>EL</a> 6 key_schedule) in
+     let res7 = <a s=4>aes256_decrypt_round</a> res6 (<a s=14>EL</a> 7 key_schedule) in
+     let res8 = <a s=4>aes256_decrypt_round</a> res7 (<a s=14>EL</a> 8 key_schedule) in
+     let res9 = <a s=4>aes256_decrypt_round</a> res8 (<a s=14>EL</a> 9 key_schedule) in
+     let res10 = <a s=4>aes256_decrypt_round</a> res9 (<a s=14>EL</a> 10 key_schedule) in
+     let res11 = <a s=4>aes256_decrypt_round</a> res10 (<a s=14>EL</a> 11 key_schedule) in
+     let res12 = <a s=4>aes256_decrypt_round</a> res11 (<a s=14>EL</a> 12 key_schedule) in
+     let res13 = <a s=4>aes256_decrypt_round</a> res12 (<a s=14>EL</a> 13 key_schedule) in
+     let res14 = <a s=6>aes_inv_shift_rows</a> res13 in
+     let res15 = <a s=7>aes_sub_bytes</a> <a s=8>joined_GF2_inv</a> res14 in
+     <a s=10>word_xor</a> res15 (<a s=14>EL</a> 14 key_schedule)
+  `</t>;;
+
+<k>let</k> <d s=15>AESDEC_ROUND_HELPER_CONV</d> =
+  <a s=16>REWRITE_CONV</a> [<a s=1>aes256_decrypt_round</a>] <a s=17>THENC</a>
+  <a s=18>AES_INV_SHIFT_ROWS_CONV</a> <a s=17>THENC</a>
+  <a s=19>AES_SUB_BYTES_CONV</a> <a s=17>THENC</a>
+  <a s=20>AES_INV_MIX_COLUMNS_CONV</a> <a s=17>THENC</a>
+  <a s=21>DEPTH_CONV</a> (<a s=22>WORD_RED_CONV</a> <a s=23>ORELSEC</a> <a s=24>NUM_RED_CONV</a>);;
+
+<k>let</k> <d s=25>AESDEC_ROUND_REDUCE_CONV</d> tm =
+  <k>match</k> <a href="#L70">tm</a> <k>with</k>
+    Comb(Comb(Const(<g>"aes256_decrypt_round"</g>,_),
+         Comb(Const(<g>"word"</g>,_),state)),
+         Comb(Const(<g>"word"</g>,_),roundkey))
+    <k>when</k> <a s=26>is_numeral</a> state &amp;&amp; <a s=26>is_numeral</a> roundkey -&gt; <a s=15>AESDEC_ROUND_HELPER_CONV</a> <a href="#L70">tm</a>
+    | _ -&gt; failwith <g>"AESDEC_ROUND_REDUCE_CONV: inapplicable"</g>;;
+
+<c>(*
+Test case from AWS-LC
+
+Round keys:
+0x36DE686D3CC21A37E97909BFCC79FC24
+0x6E0158255FE2E9FC2FAACEBFFFD1F134
+0x84E680DC46B771750A354C38EB48165E
+0x31E3B1D970482743D07B3F8B8005A3C8
+0xC251F1A94C823D4DE17D5A66138E70B5
+0x41AB969AA03318C8507E9C43A37BDA74
+0x8ED3CCE4ADFF672BF2F32AD31597A63C
+0xE1988E52F04D848BF3054637F3C45FF8
+0x232CABCF5F0C4DF8E7648CEF9A4069DE
+0x11D50AD90348C2BC00C119CF1658D5AE
+0x7C20E637B868C1177D24E531BD68C615
+0x129DC8650389DB731699CC610F85D77F
+0xC4482720C54C2426C04C2324C940282A
+0x1114131615101712191C1B1E1D181F1A
+0x0F0E0D0C0B0A09080706050403020100
+
+ciphertext:
+0x8960494b9049fceabf456751cab7a28e
+
+plaintext:
+0xffeeddccbbaa99887766554433221100
+*)</c>
+
+<c>(* These are the round keys with the bytes reversed to become little endian *)</c>
+<k>let</k> <d s=27>DEC_ROUND_KEYS</d> = <m c=0>new_definition</m> <t>`<d s=28>DEC_ROUND_KEYS</d>:<a s=5>int128</a> <a s=13>list</a> =
+  [ <a s=29>word</a> 0x36DE686D3CC21A37E97909BFCC79FC24
+  ; <a s=29>word</a> 0x6E0158255FE2E9FC2FAACEBFFFD1F134
+  ; <a s=29>word</a> 0x84E680DC46B771750A354C38EB48165E
+  ; <a s=29>word</a> 0x31E3B1D970482743D07B3F8B8005A3C8
+  ; <a s=29>word</a> 0xC251F1A94C823D4DE17D5A66138E70B5
+  ; <a s=29>word</a> 0x41AB969AA03318C8507E9C43A37BDA74
+  ; <a s=29>word</a> 0x8ED3CCE4ADFF672BF2F32AD31597A63C
+  ; <a s=29>word</a> 0xE1988E52F04D848BF3054637F3C45FF8
+  ; <a s=29>word</a> 0x232CABCF5F0C4DF8E7648CEF9A4069DE
+  ; <a s=29>word</a> 0x11D50AD90348C2BC00C119CF1658D5AE
+  ; <a s=29>word</a> 0x7C20E637B868C1177D24E531BD68C615
+  ; <a s=29>word</a> 0x129DC8650389DB731699CC610F85D77F
+  ; <a s=29>word</a> 0xC4482720C54C2426C04C2324C940282A
+  ; <a s=29>word</a> 0x1114131615101712191C1B1E1D181F1A
+  ; <a s=29>word</a> 0x0F0E0D0C0B0A09080706050403020100
+  ]`</t>;;
+
+<k>let</k> <d s=30>EL_15_128_CLAUSES</d> =
+  <k>let</k> pat = <t>`<a s=14>EL</a> n [x0;x1;x2;x3;x4;x5;x6;x7;x8;x9;x10;x11;x12;x13;x14]:128 <a s=31>word</a>`</t> <k>in</k>
+  <a s=32>map</a> (<k>fun</k> n -&gt; <a s=33>EL_CONV</a>(<a s=34>subst</a> [<a s=35>mk_small_numeral</a> <a href="#L126">n</a>,<t>`n:<a s=36>num</a>`</t>] <a href="#L125">pat</a>)) (0<a s=37>--</a>14);;
+
+<k>let</k> <d s=38>AESDEC_HELPER_CONV</d> =
+  <a s=39>REWR_CONV</a> <a s=11>aes256_decrypt</a> <a s=17>THENC</a>
+  <a s=16>REWRITE_CONV</a> <m c=1>EL_15_128_CLAUSES</m> <a s=17>THENC</a>
+  <a s=41>REPEATC</a> <a s=42>let_CONV</a> <a s=17>THENC</a>
+  <a s=21>DEPTH_CONV</a> (<a s=22>WORD_RED_CONV</a> <a s=23>ORELSEC</a> <a s=24>NUM_RED_CONV</a>) <a s=17>THENC</a>
+  <a s=21>DEPTH_CONV</a> <a s=25>AESDEC_ROUND_REDUCE_CONV</a> <a s=17>THENC</a>
+  <a s=18>AES_INV_SHIFT_ROWS_CONV</a> <a s=17>THENC</a>
+  <a s=19>AES_SUB_BYTES_CONV</a> <a s=17>THENC</a>
+  <a s=21>DEPTH_CONV</a> (<a s=22>WORD_RED_CONV</a> <a s=23>ORELSEC</a> <a s=24>NUM_RED_CONV</a>)
+  ;;
+
+<c>(*
+time prove (`aes256_decrypt
+    (word 0x8960494b9049fceabf456751cab7a28e)
+    DEC_ROUND_KEYS = word 0xffeeddccbbaa99887766554433221100`,
+    CONV_TAC(LAND_CONV (REWRITE_CONV [DEC_ROUND_KEYS] THENC AESDEC_HELPER_CONV)) THEN REFL_TAC);;
+*)</c></pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[490,""],[69,"../../../../hol-light/drule.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[532,"../../../common/aes.ml.html"],[83,"../../../../hol-light/ind_types.ml.html"],[89,"../../../../hol-light/lists.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[97,"../../../../hol-light/nums.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[491,"aes_encrypt_spec.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,34,0],[2,575,19],[3,150,27],[1,35,7],[4,423,1040],[5,283,91],[5,245,89],[5,98,74],[5,346,102],[4,2125,980],[1,42,1],[1,43,8],[6,976,92],[7,104,165],[1,63,2],[8,627,41],[9,101,14],[5,453,55],[5,440,52],[5,495,66],[9,215,32],[4,8256,912],[9,107,15],[10,1473,39],[1,70,3],[11,242,29],[1,106,4],[1,106,9],[4,535,956],[1,124,5],[4,397,1034],[12,48,12],[7,781,138],[13,160,19],[11,238,27],[11,62,38],[12,188,33],[1,128,6],[8,22,0],[14,162,5],[9,116,18],[3,486,57]];window.HOLDOC_SETS=[[2,3],[30,40]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

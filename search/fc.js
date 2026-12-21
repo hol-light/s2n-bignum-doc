@@ -1,0 +1,1 @@
+HOLDOC.shard("fc",[["FCONS","FCONS","definition","hol-light/ind_types.ml.html#L285","HOL Light: ind_types.ml"],["FCONS","FCONS","constant","hol-light/ind_types.ml.html#L286","HOL Light: ind_types.ml"],["FCONS_UNDO","FCONS_UNDO","theorem","hol-light/ind_types.ml.html#L289","HOL Light: ind_types.ml"]]);

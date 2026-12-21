@@ -1,0 +1,1 @@
+HOLDOC.shard("w0",[["W0","W0","definition","src/arm/proofs/instruction.ml.html#L153","arm/proofs/instruction.ml"],["W0","W0","constant","src/arm/proofs/instruction.ml.html#L153","arm/proofs/instruction.ml"]]);

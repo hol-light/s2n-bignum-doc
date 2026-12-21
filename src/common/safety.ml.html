@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/safety.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/safety.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/safety.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (23)</summary><ul class="outline"><li class="k-value"><a href="#L47" title="address_uarch_event_INDUCT">address_uarch_event_INDUCT</a></li>
+<li class="k-value"><a href="#L47" title="address_uarch_event_RECURSION">address_uarch_event_RECURSION</a></li>
+<li class="k-type"><a href="#L48" title="address_uarch_event">address_uarch_event</a></li>
+<li class="k-value"><a href="#L137" title="uarch_event_INDUCT">uarch_event_INDUCT</a></li>
+<li class="k-value"><a href="#L139" title="uarch_event_RECURSION">uarch_event_RECURSION</a></li>
+<li class="k-type"><a href="#L149" title="uarch_event">uarch_event</a></li>
+<li class="k-theorem"><a href="#L153" title="SAFETY_EX_SUBSET_LIST">SAFETY_EX_SUBSET_LIST</a></li>
+<li class="k-theorem"><a href="#L159" title="SAFETY_EX_CONTAINED_WORD_RANGES">SAFETY_EX_CONTAINED_WORD_RANGES</a></li>
+<li class="k-theorem"><a href="#L170" title="SAFETY_APPEND_EXISTS">SAFETY_APPEND_EXISTS</a></li>
+<li class="k-definition"><a href="#L178" title="memaccess_inbounds_def">memaccess_inbounds_def</a></li>
+<li class="k-constant"><a href="#L179" title="memaccess_inbounds">memaccess_inbounds</a></li>
+<li class="k-theorem"><a href="#L198" title="MEMACCESS_INBOUNDS_64">MEMACCESS_INBOUNDS_64</a></li>
+<li class="k-value"><a href="#L216" title="memaccess_inbounds">memaccess_inbounds</a></li>
+<li class="k-theorem"><a href="#L219" title="MEMACCESS_INBOUNDS_APPEND">MEMACCESS_INBOUNDS_APPEND</a></li>
+<li class="k-theorem"><a href="#L224" title="MEMACCESS_INBOUNDS_CONS">MEMACCESS_INBOUNDS_CONS</a></li>
+<li class="k-theorem"><a href="#L229" title="MEMACCESS_INBOUNDS_ALL">MEMACCESS_INBOUNDS_ALL</a></li>
+<li class="k-theorem"><a href="#L235" title="MEMACCESS_INBOUNDS_EVENT_MEM">MEMACCESS_INBOUNDS_EVENT_MEM</a></li>
+<li class="k-theorem"><a href="#L256" title="MEMACCESS_INBOUNDS_MEM">MEMACCESS_INBOUNDS_MEM</a></li>
+<li class="k-theorem"><a href="#L288" title="MEMACCESS_INBOUNDS_EVENT_CONTAINED">MEMACCESS_INBOUNDS_EVENT_CONTAINED</a></li>
+<li class="k-theorem"><a href="#L312" title="MEMACCESS_INBOUNDS_CONTAINED">MEMACCESS_INBOUNDS_CONTAINED</a></li>
+<li class="k-value"><a href="#L349" title="safety_print_log">safety_print_log</a></li>
+<li class="k-value"><a href="#L353" title="ASSUME_CALLEE_SAFETY_TAC">ASSUME_CALLEE_SAFETY_TAC</a></li>
+<li class="k-value"><a href="#L368" title="ASSUME_CALLEE_SAFETY_TAILED_TAC">ASSUME_CALLEE_SAFETY_TAILED_TAC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="overlap.ml.html">common/overlap.ml</a></li></ul></details>
+<details><summary>Loaded by (4)</summary><ul><li><a href="../arm/proofs/base.ml.html">arm/proofs/base.ml</a></li><li><a href="consttime.ml.html">common/consttime.ml</a></li><li><a href="../riscv/proofs/base.ml.html">riscv/proofs/base.ml</a></li><li><a href="../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="383"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Definitions for the constant-time property and memory-safety property.    *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="overlap.ml.html"><g>"common/overlap.ml"</g></a>;;
+
+<c>(*** We define that an instruction raises an observable microarchitectural
+ *** event if its cycles/power consumption/anything that can be observed by
+ *** a side-channel attacker can vary depending on the inputs of
+ *** the instruction. For example, instructions taking a constant number of
+ *** cycles like ADD do not raise an observable event, whereas cond branch does.
+ ***
+ *** Its kinds (EventLoad/Store/...) describe the events distinguishable from
+ *** each other by the attacker, and their parameters describe the values
+ *** that are inputs and/or outputs of the instructions that will affect the
+ *** observed cycles/etc.
+ ***
+ *** An opcode of instruction is not a parameter of the event, even if the
+ *** number of taken cycles may depend on opcode. This relies on an assumption
+ *** that a program is public information.
+ ***
+ *** One instruction can raise multiple events (e.g., one that reads PC from
+ *** the memory and jumps to the address, even though this case will not exist
+ *** in Arm).
+ ***
+ *** The formal semantics of instruction must emit a fixed list of events.
+ *** It is not allowed for an instruction to raise one event when its input
+ *** data is X and and two events when its input data is Y.
+ ***
+ *** Note: for x86, even if PUSH and POP instructions do memory access at RSP
+ *** which is public information (stack address is public), these instructions
+ *** must still explicitly raise EventLoad and EventStore because otherwise
+ *** memory safety check will miss out-of-bounds stack access.
+ ***
+ *** Note: 32-bit RISC-V microcontrollers can have more timing variation than
+ *** the microarchitectural events defined here capture. This may include
+ *** multiplications, but also shift instructions, neither of which raises an
+ *** event. Users wishing to study the constant-time behavior of code on
+ *** specific low-end 32-bit RISC-V CPUs should consider extending the event
+ *** trace accordingly.
+ ***)</c>
+<k>let</k> <d s=1>address_uarch_event_INDUCT</d>, <d s=2>address_uarch_event_RECURSION</d> = <a s=3>define_type</a>
+  <g>"<d s=4>address_uarch_event</d> =
+    // (address, byte length)
+    EventLoad (A word#num)
+    // (address, byte length)
+    | EventStore (A word#num)
+    // (src pc, destination pc, branch taken). The condition is observable
+    // even when the target is the next instruction. Unconditional jumps use T.
+    | EventJump (A word#A word#bool)
+    // (dividend, divisor) of an integer division or remainder, whose
+    // latency may depend on its operands. Narrower operands are
+    // zero-extended to 64 bits. Currently raised only by RISC-V DIV, DIVU,
+    // REM and REMU, since the Arm and x86 models do not yet include
+    // division.
+    | EventDIV (int64#int64)
+
+    // Instructions in X86 that are not in the DOIT list
+    // (Data Operand Independent Timing Instructions)
+
+    // PEXT (src1, src2, bitwidth)
+    | EventX86PEXT (int64#int64#num)
+    // POPCNT (src, bitwidth)
+    | EventX86POPCNT (int64#num)
+    // Opmask (the 64-bit value of the write mask) of an EVEX instruction
+    // with a write mask and a memory operand
+    | EventX86Opmask (int64)
+  "</g>;;
+
+<c>(* Before this type was parameterized, every event constructor produced a
+   uarch_event with 64-bit addresses. Preserve that source behavior for
+   unconstrained quotations. An address-typed operand or explicit result type
+   still selects the generic constructor at another width.
+
+   For example, the annotation on
+     `[EventLoad(word 0,4)]:((32)address_uarch_event)list`
+   selects the 32-bit constructor. The unannotated quotation
+     `[EventLoad(word 0,4)]`
+   retains the historical 64-bit constructor.
+
+   TODO: Remove this 64-bit preference once existing proof code gives quoted
+   event lists an explicit address type. *)</c>
+<a s=5>make_overloadable</a> <g>"EventLoad"</g>
+ <t>`:A <a s=6>word</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>;;
+<a s=8>overload_interface</a>
+ (<g>"EventLoad"</g>,<t>`EventLoad:A <a s=6>word</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>);;
+<a s=8>overload_interface</a>
+ (<g>"EventLoad"</g>,<t>`EventLoad:<a s=9>int64</a>#<a s=7>num</a>-&gt;(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<a s=5>make_overloadable</a> <g>"EventStore"</g>
+ <t>`:A <a s=6>word</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>;;
+<a s=8>overload_interface</a>
+ (<g>"EventStore"</g>,<t>`EventStore:A <a s=6>word</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>);;
+<a s=8>overload_interface</a>
+ (<g>"EventStore"</g>,<t>`EventStore:<a s=9>int64</a>#<a s=7>num</a>-&gt;(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<a s=5>make_overloadable</a> <g>"EventJump"</g>
+ <t>`:A <a s=6>word</a>#A <a s=6>word</a>#<a s=10>bool</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>;;
+<a s=8>overload_interface</a>
+ (<g>"EventJump"</g>,<t>`EventJump:A <a s=6>word</a>#A <a s=6>word</a>#<a s=10>bool</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>);;
+<a s=8>overload_interface</a>
+ (<g>"EventJump"</g>,<t>`EventJump:<a s=9>int64</a>#<a s=9>int64</a>#<a s=10>bool</a>-&gt;(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<a s=5>make_overloadable</a> <g>"EventDIV"</g>
+ <t>`:<a s=9>int64</a>#<a s=9>int64</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>;;
+<a s=8>overload_interface</a>
+ (<g>"EventDIV"</g>,<t>`EventDIV:<a s=9>int64</a>#<a s=9>int64</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>);;
+<a s=8>overload_interface</a>
+ (<g>"EventDIV"</g>,<t>`EventDIV:<a s=9>int64</a>#<a s=9>int64</a>-&gt;(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<a s=5>make_overloadable</a> <g>"EventX86PEXT"</g>
+ <t>`:<a s=9>int64</a>#<a s=9>int64</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>;;
+<a s=8>overload_interface</a>
+ (<g>"EventX86PEXT"</g>,<t>`EventX86PEXT:<a s=9>int64</a>#<a s=9>int64</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>);;
+<a s=8>overload_interface</a>
+ (<g>"EventX86PEXT"</g>,<t>`EventX86PEXT:<a s=9>int64</a>#<a s=9>int64</a>#<a s=7>num</a>-&gt;(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<a s=5>make_overloadable</a> <g>"EventX86POPCNT"</g>
+ <t>`:<a s=9>int64</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>;;
+<a s=8>overload_interface</a>
+ (<g>"EventX86POPCNT"</g>,<t>`EventX86POPCNT:<a s=9>int64</a>#<a s=7>num</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>);;
+<a s=8>overload_interface</a>
+ (<g>"EventX86POPCNT"</g>,<t>`EventX86POPCNT:<a s=9>int64</a>#<a s=7>num</a>-&gt;(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<a s=5>make_overloadable</a> <g>"EventX86Opmask"</g>
+ <t>`:<a s=9>int64</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>;;
+<a s=8>overload_interface</a>
+ (<g>"EventX86Opmask"</g>,<t>`EventX86Opmask:<a s=9>int64</a>-&gt;(A)<a s=4>address_uarch_event</a>`</t>);;
+<a s=8>overload_interface</a>
+ (<g>"EventX86Opmask"</g>,<t>`EventX86Opmask:<a s=9>int64</a>-&gt;(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<k>let</k> <d s=11>uarch_event_INDUCT</d> =
+  <a s=1>address_uarch_event_INDUCT</a>
+<k>and</k> <d s=12>uarch_event_RECURSION</d> =
+  <a s=2>address_uarch_event_RECURSION</a>;;
+
+<c>(* Preserve the existing public event type for AArch64 and x86-64 while
+   allowing another backend to instantiate events at its native address
+   width.
+
+   TODO: Give the 64-bit compatibility type a width-suffixed public name,
+   such as uarch_event64, and migrate the existing 64-bit backends. Keep the
+   unsuffixed name for now only to avoid source churn in ARM and x86 proofs. *)</c>
+<a s=13>new_type_abbrev</a>(<g>"<d s=14>uarch_event</d>"</g>,<t>`:(64)<a s=4>address_uarch_event</a>`</t>);;
+
+<c>(* Keep this layer independent of common/misc.ml; a backend may load safety
+   before the wider tactic library. *)</c>
+<k>let</k> <d s=15>SAFETY_EX_SUBSET_LIST</d> = <a s=16>prove</a>
+ (<t>`<a s=17>!</a><v>l</v>:A <a s=18>list</a> P l2.
+      <a s=19>EX</a> P <v>l</v> <a s=20>/\</a> <a s=21>ALL</a> (\<v>x</v>. <a s=22>MEM</a> <v>x</v> l2) <v>l</v> <a s=23>==&gt;</a> <a s=19>EX</a> P l2`</t>,
+  <a s=24>LIST_INDUCT_TAC</a> <a s=25>THEN</a>
+  <a s=26>REWRITE_TAC</a>[<a s=27>EX</a>;<a s=28>ALL</a>] <a s=25>THEN</a> <a s=29>ASM_MESON_TAC</a>[<a s=30>EX_MEM</a>]);;
+
+<k>let</k> <d s=31>SAFETY_EX_CONTAINED_WORD_RANGES</d> = <a s=16>prove</a>
+ (<t>`<a s=17>!</a>base sz (l:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>) l2.
+      <a s=19>EX</a> (\<v>r</v>. <a s=32>contained_modulo</a> (2 <a s=33>EXP</a> <a s=34>dimindex</a>(:A))
+              (base,sz) (<a s=35>val</a> (<a s=36>FST</a> <v>r</v>),<a s=37>SND</a> <v>r</v>)) l <a s=20>/\</a>
+      <a s=21>ALL</a> (\<v>r</v>. <a s=19>EX</a> (\<v>r'</v>. <a s=38>contained</a> <v>r</v> <v>r'</v>) l2) l
+      <a s=23>==&gt;</a> <a s=19>EX</a> (\<v>r</v>. <a s=32>contained_modulo</a> (2 <a s=33>EXP</a> <a s=34>dimindex</a>(:A))
+              (base,sz) (<a s=35>val</a> (<a s=36>FST</a> <v>r</v>),<a s=37>SND</a> <v>r</v>)) l2`</t>,
+  <a s=26>REWRITE_TAC</a>
+   [<a s=39>GSYM</a> <a s=30>EX_MEM</a>;<a s=39>GSYM</a> <a s=40>ALL_MEM</a>;<a s=41>EXISTS_PAIR_THM</a>;<a s=42>FORALL_PAIR_THM</a>;<a s=43>contained</a>] <a s=25>THEN</a>
+  <a s=44>MESON_TAC</a>[<a s=45>CONTAINED_MODULO_TRANS</a>]);;
+
+<k>let</k> <d s=46>SAFETY_APPEND_EXISTS</d> = <a s=16>prove</a>
+ (<t>`<a s=17>!</a><v>x</v>:A <a s=18>list</a>. <a s=47>?</a><v>x1</v> <v>x2</v>. <v>x</v> = <a s=48>APPEND</a> <v>x1</v> <v>x2</v>`</t>,
+  <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=50>EXISTS_TAC</a> <t>`[]:A <a s=18>list</a>`</t> <a s=25>THEN</a> <a s=44>MESON_TAC</a>[<a s=51>APPEND</a>]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* In-bound-ness of memory access                                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=52>memaccess_inbounds_def</d> = <m c=0>new_definition</m> <t>`
+  <d s=80>memaccess_inbounds</d> (e2:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>)
+                  (readable_ranges:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>)
+                  (writable_ranges:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>) &lt;=&gt;
+    <a s=21>ALL</a> (\(<v>e</v>:(A)<a s=4>address_uarch_event</a>). match <v>e</v> with
+      | EventLoad (adr,sz) -&gt;
+        <a s=19>EX</a> (\<v>range</v>. <a s=32>contained_modulo</a>
+            (2 <a s=33>EXP</a> <a s=34>dimindex</a>(:A))
+            (<a s=35>val</a> adr, sz) (<a s=35>val</a> (<a s=36>FST</a> <v>range</v>), <a s=37>SND</a> <v>range</v>))
+           readable_ranges
+      | EventStore (adr,sz) -&gt;
+        <a s=19>EX</a> (\<v>range</v>. <a s=32>contained_modulo</a>
+            (2 <a s=33>EXP</a> <a s=34>dimindex</a>(:A))
+            (<a s=35>val</a> adr, sz) (<a s=35>val</a> (<a s=36>FST</a> <v>range</v>), <a s=37>SND</a> <v>range</v>))
+           writable_ranges
+      | _ -&gt; true) e2`</t>;;
+
+<c>(* Preserve the literal 64-bit modulus produced by the historical unfolding.
+   Existing ARM and x86 arithmetic tactics depend on this syntactic form.
+   The second conjunct remains the generic rewrite for native-width users. *)</c>
+<k>let</k> <d s=81>MEMACCESS_INBOUNDS_64</d> = <a s=16>prove</a>
+ (<t>`<a s=80>memaccess_inbounds</a> (e2:<a s=14>uarch_event</a> <a s=18>list</a>)
+                     (readable_ranges:(<a s=9>int64</a>#<a s=7>num</a>)<a s=18>list</a>)
+                     (writable_ranges:(<a s=9>int64</a>#<a s=7>num</a>)<a s=18>list</a>) &lt;=&gt;
+    <a s=21>ALL</a> (\(<v>e</v>:<a s=14>uarch_event</a>). match <v>e</v> with
+      | EventLoad (adr,sz) -&gt;
+        <a s=19>EX</a> (\<v>range</v>. <a s=32>contained_modulo</a>
+            (2 <a s=33>EXP</a> 64)
+            (<a s=35>val</a> adr, sz) (<a s=35>val</a> (<a s=36>FST</a> <v>range</v>), <a s=37>SND</a> <v>range</v>))
+           readable_ranges
+      | EventStore (adr,sz) -&gt;
+        <a s=19>EX</a> (\<v>range</v>. <a s=32>contained_modulo</a>
+            (2 <a s=33>EXP</a> 64)
+            (<a s=35>val</a> adr, sz) (<a s=35>val</a> (<a s=36>FST</a> <v>range</v>), <a s=37>SND</a> <v>range</v>))
+           writable_ranges
+      | _ -&gt; true) e2`</t>,
+  <a s=26>REWRITE_TAC</a>[<a s=52>memaccess_inbounds_def</a>; <a s=82>DIMINDEX_64</a>]);;
+
+<k>let</k> <d s=83>memaccess_inbounds</d> =
+  <a s=81>MEMACCESS_INBOUNDS_64</a>;;
+
+<k>let</k> <d s=84>MEMACCESS_INBOUNDS_APPEND</d> = <a s=16>prove</a>(
+  <t>`forall <v>e1</v> <v>e2</v> <v>rr</v> <v>wr</v>. <a s=80>memaccess_inbounds</a> (<a s=48>APPEND</a> <v>e1</v> <v>e2</v>) <v>rr</v> <v>wr</v>
+    &lt;=&gt; <a s=80>memaccess_inbounds</a> <v>e1</v> <v>rr</v> <v>wr</v> <a s=20>/\</a> <a s=80>memaccess_inbounds</a> <v>e2</v> <v>rr</v> <v>wr</v>`</t>,
+  <a s=26>REWRITE_TAC</a>[<a s=52>memaccess_inbounds_def</a>;<a s=85>ALL_APPEND</a>]);;
+
+<k>let</k> <d s=86>MEMACCESS_INBOUNDS_CONS</d> = <a s=16>prove</a>(
+  <t>`forall <v>h</v> <v>t</v> <v>rr</v> <v>wr</v>. <a s=80>memaccess_inbounds</a> (CONS <v>h</v> <v>t</v>) <v>rr</v> <v>wr</v>
+    &lt;=&gt; <a s=80>memaccess_inbounds</a> [<v>h</v>] <v>rr</v> <v>wr</v> <a s=20>/\</a> <a s=80>memaccess_inbounds</a> <v>t</v> <v>rr</v> <v>wr</v>`</t>,
+  <a s=26>REWRITE_TAC</a>[<a s=52>memaccess_inbounds_def</a>;<a s=28>ALL</a>]);;
+
+<k>let</k> <d s=87>MEMACCESS_INBOUNDS_ALL</d> = <a s=16>prove</a>(
+  <t>`forall <v>e</v> <v>rr</v> <v>wr</v>.
+    <a s=80>memaccess_inbounds</a> <v>e</v> <v>rr</v> <v>wr</v> &lt;=&gt;
+    <a s=21>ALL</a> (\<v>h</v>. <a s=80>memaccess_inbounds</a> [<v>h</v>] <v>rr</v> <v>wr</v>) <v>e</v>`</t>,
+  <a s=26>REWRITE_TAC</a>[<a s=52>memaccess_inbounds_def</a>;<a s=28>ALL</a>]);;
+
+<k>let</k> <d s=88>MEMACCESS_INBOUNDS_EVENT_MEM</d> = <a s=16>prove</a>(
+  <t>`forall <v>rr</v> <v>rr'</v> <v>wr</v> <v>wr'</v> (<v>e</v>:(A)<a s=4>address_uarch_event</a>).
+    <a s=21>ALL</a> (\<v>r</v>. <a s=22>MEM</a> <v>r</v> <v>rr'</v>) <v>rr</v> <a s=20>/\</a> <a s=21>ALL</a> (\<v>w</v>. <a s=22>MEM</a> <v>w</v> <v>wr'</v>) <v>wr</v>
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> [<v>e</v>] <v>rr</v> <v>wr</v>
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> [<v>e</v>] <v>rr'</v> <v>wr'</v>`</t>,
+  <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+  <a s=91>SPEC_TAC</a>
+   (<t>`(e:(A)<a s=4>address_uarch_event</a>)`</t>,<t>`(e:(A)<a s=4>address_uarch_event</a>)`</t>) <a s=25>THEN</a>
+  <a s=92>MATCH_MP_TAC</a> <a s=1>address_uarch_event_INDUCT</a> <a s=25>THEN</a>
+  <a s=26>REWRITE_TAC</a>[<a s=52>memaccess_inbounds_def</a>;<a s=28>ALL</a>] <a s=25>THEN</a> <a s=93>CONJ_TAC</a> <a s=94>THENL</a> [
+    <a s=26>REWRITE_TAC</a>[<a s=42>FORALL_PAIR_THM</a>] <a s=25>THEN</a>
+    <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+    <a s=92>MATCH_MP_TAC</a> <a s=15>SAFETY_EX_SUBSET_LIST</a> <a s=25>THEN</a>
+    <a s=50>EXISTS_TAC</a> <t>`rr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t> <a s=25>THEN</a> <a s=95>ASM_REWRITE_TAC</a>[];
+
+    <a s=26>REWRITE_TAC</a>[<a s=42>FORALL_PAIR_THM</a>] <a s=25>THEN</a>
+    <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+    <a s=92>MATCH_MP_TAC</a> <a s=15>SAFETY_EX_SUBSET_LIST</a> <a s=25>THEN</a>
+    <a s=50>EXISTS_TAC</a> <t>`wr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t> <a s=25>THEN</a> <a s=95>ASM_REWRITE_TAC</a>[];
+  ]);;
+
+<k>let</k> <d s=96>MEMACCESS_INBOUNDS_MEM</d> = <a s=16>prove</a>(
+  <t>`forall (e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>)
+          (rr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>) rr' wr wr'.
+    <a s=21>ALL</a> (\<v>r</v>. <a s=22>MEM</a> <v>r</v> rr') rr <a s=20>/\</a> <a s=21>ALL</a> (\<v>w</v>. <a s=22>MEM</a> <v>w</v> wr') wr
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> e rr wr
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> e rr' wr'`</t>,
+  <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=97>STRIP_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+  <a s=92>MATCH_MP_TAC</a>(snd(<a s=98>EQ_IMP_RULE</a>(<a s=99>ISPECL</a>
+    [<t>`e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>`</t>;
+     <t>`rr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`wr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>]
+    <a s=87>MEMACCESS_INBOUNDS_ALL</a>))) <a s=25>THEN</a>
+  <a s=92>MATCH_MP_TAC</a>(<a s=99>ISPECL</a>
+    [<t>`\(<v>h</v>:(A)<a s=4>address_uarch_event</a>). <a s=80>memaccess_inbounds</a> [<v>h</v>] rr wr`</t>;
+     <t>`\(<v>h</v>:(A)<a s=4>address_uarch_event</a>). <a s=80>memaccess_inbounds</a> [<v>h</v>] rr' wr'`</t>;
+     <t>`e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>`</t>]
+    <a s=100>ALL_IMP</a>) <a s=25>THEN</a>
+  <a s=101>BETA_TAC</a> <a s=25>THEN</a> <a s=93>CONJ_TAC</a> <a s=94>THENL</a> [
+    <a s=102>X_GEN_TAC</a> <t>`h:(A)<a s=4>address_uarch_event</a>`</t> <a s=25>THEN</a> <a s=97>STRIP_TAC</a> <a s=25>THEN</a>
+    <a s=103>MP_TAC</a>(<a s=99>ISPECL</a>
+      [<t>`rr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`rr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>;
+       <t>`wr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`wr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>;
+       <t>`h:(A)<a s=4>address_uarch_event</a>`</t>]
+      <a s=88>MEMACCESS_INBOUNDS_EVENT_MEM</a>) <a s=25>THEN</a>
+    <a s=95>ASM_REWRITE_TAC</a>[];
+
+    <a s=92>MATCH_MP_TAC</a>(fst(<a s=98>EQ_IMP_RULE</a>(<a s=99>ISPECL</a>
+      [<t>`e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>`</t>;
+       <t>`rr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`wr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>]
+      <a s=87>MEMACCESS_INBOUNDS_ALL</a>))) <a s=25>THEN</a>
+    <a s=95>ASM_REWRITE_TAC</a>[];
+  ]);;
+
+<k>let</k> <d s=104>MEMACCESS_INBOUNDS_EVENT_CONTAINED</d> = <a s=16>prove</a>(
+  <t>`forall <v>rr</v> <v>rr'</v> <v>wr</v> <v>wr'</v> (<v>e</v>:(A)<a s=4>address_uarch_event</a>).
+    <a s=21>ALL</a> (\<v>r</v>. <a s=19>EX</a> (\<v>r'</v>. <a s=38>contained</a> <v>r</v> <v>r'</v>) <v>rr'</v>) <v>rr</v> <a s=20>/\</a>
+    <a s=21>ALL</a> (\<v>w</v>. <a s=19>EX</a> (\<v>w'</v>. <a s=38>contained</a> <v>w</v> <v>w'</v>) <v>wr'</v>) <v>wr</v>
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> [<v>e</v>] <v>rr</v> <v>wr</v>
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> [<v>e</v>] <v>rr'</v> <v>wr'</v>`</t>,
+  <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+  <a s=91>SPEC_TAC</a>
+   (<t>`(e:(A)<a s=4>address_uarch_event</a>)`</t>,<t>`(e:(A)<a s=4>address_uarch_event</a>)`</t>) <a s=25>THEN</a>
+  <a s=92>MATCH_MP_TAC</a> <a s=1>address_uarch_event_INDUCT</a> <a s=25>THEN</a>
+  <a s=26>REWRITE_TAC</a>[<a s=52>memaccess_inbounds_def</a>;<a s=28>ALL</a>] <a s=25>THEN</a> <a s=93>CONJ_TAC</a> <a s=94>THENL</a> [
+    <a s=26>REWRITE_TAC</a>[<a s=42>FORALL_PAIR_THM</a>] <a s=25>THEN</a>
+    <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+    <a s=92>MATCH_MP_TAC</a> <a s=31>SAFETY_EX_CONTAINED_WORD_RANGES</a> <a s=25>THEN</a>
+    <a s=105>FIRST_ASSUM</a>(<k>fun</k> th -&gt; <a s=50>EXISTS_TAC</a>(<a s=106>rand</a>(<a s=107>concl</a> <a href="#L302">th</a>))) <a s=25>THEN</a>
+    <a s=95>ASM_REWRITE_TAC</a>[];
+
+    <a s=26>REWRITE_TAC</a>[<a s=42>FORALL_PAIR_THM</a>] <a s=25>THEN</a>
+    <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+    <a s=92>MATCH_MP_TAC</a> <a s=31>SAFETY_EX_CONTAINED_WORD_RANGES</a> <a s=25>THEN</a>
+    <a s=105>FIRST_ASSUM</a>(<k>fun</k> th -&gt; <a s=50>EXISTS_TAC</a>(<a s=106>rand</a>(<a s=107>concl</a> <a href="#L308">th</a>))) <a s=25>THEN</a>
+    <a s=95>ASM_REWRITE_TAC</a>[];
+  ]);;
+
+<k>let</k> <d s=108>MEMACCESS_INBOUNDS_CONTAINED</d> = <a s=16>prove</a>(
+  <t>`forall (e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>)
+          (rr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>) rr' wr wr'.
+    <a s=21>ALL</a> (\<v>r</v>. <a s=19>EX</a> (\<v>r'</v>. <a s=38>contained</a> <v>r</v> <v>r'</v>) rr') rr <a s=20>/\</a>
+    <a s=21>ALL</a> (\<v>w</v>. <a s=19>EX</a> (\<v>w'</v>. <a s=38>contained</a> <v>w</v> <v>w'</v>) wr') wr
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> e rr wr
+    <a s=23>==&gt;</a> <a s=80>memaccess_inbounds</a> e rr' wr'`</t>,
+  <a s=89>REPEAT</a> <a s=49>GEN_TAC</a> <a s=25>THEN</a> <a s=97>STRIP_TAC</a> <a s=25>THEN</a> <a s=90>DISCH_TAC</a> <a s=25>THEN</a>
+  <a s=92>MATCH_MP_TAC</a>(snd(<a s=98>EQ_IMP_RULE</a>(<a s=99>ISPECL</a>
+    [<t>`e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>`</t>;
+     <t>`rr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`wr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>]
+    <a s=87>MEMACCESS_INBOUNDS_ALL</a>))) <a s=25>THEN</a>
+  <a s=92>MATCH_MP_TAC</a>(<a s=99>ISPECL</a>
+    [<t>`\(<v>h</v>:(A)<a s=4>address_uarch_event</a>). <a s=80>memaccess_inbounds</a> [<v>h</v>] rr wr`</t>;
+     <t>`\(<v>h</v>:(A)<a s=4>address_uarch_event</a>). <a s=80>memaccess_inbounds</a> [<v>h</v>] rr' wr'`</t>;
+     <t>`e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>`</t>]
+    <a s=100>ALL_IMP</a>) <a s=25>THEN</a>
+  <a s=101>BETA_TAC</a> <a s=25>THEN</a> <a s=93>CONJ_TAC</a> <a s=94>THENL</a> [
+    <a s=102>X_GEN_TAC</a> <t>`h:(A)<a s=4>address_uarch_event</a>`</t> <a s=25>THEN</a> <a s=97>STRIP_TAC</a> <a s=25>THEN</a>
+    <a s=103>MP_TAC</a>(<a s=99>ISPECL</a>
+      [<t>`rr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`rr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>;
+       <t>`wr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`wr':(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>;
+       <t>`h:(A)<a s=4>address_uarch_event</a>`</t>]
+      <a s=104>MEMACCESS_INBOUNDS_EVENT_CONTAINED</a>) <a s=25>THEN</a>
+    <a s=95>ASM_REWRITE_TAC</a>[];
+
+    <a s=92>MATCH_MP_TAC</a>(fst(<a s=98>EQ_IMP_RULE</a>(<a s=99>ISPECL</a>
+      [<t>`e:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>`</t>;
+       <t>`rr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>; <t>`wr:(A <a s=6>word</a>#<a s=7>num</a>)<a s=18>list</a>`</t>]
+      <a s=87>MEMACCESS_INBOUNDS_ALL</a>))) <a s=25>THEN</a>
+    <a s=95>ASM_REWRITE_TAC</a>[];
+  ]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Helper tactics for subroutines                                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=109>safety_print_log</d> = ref <k>false</k>;;
+
+<c>(* Do ASSUME_TAC for safety proof which is `exists f_events. ...` after
+  stripping the exists f_events part. *)</c>
+<k>let</k> <d s=110>ASSUME_CALLEE_SAFETY_TAC</d> =
+  <k>let</k> fresh_f_events_var_counter = ref 0 <k>in</k>
+  <k>fun</k> (callee_safety_proof:thm) (asmname:string) -&gt;
+    <k>let</k> f_events_var_type = <a s=111>type_of</a> (fst (<a s=112>dest_exists</a> (<a s=107>concl</a> <a href="#L355">callee_safety_proof</a>))) <k>in</k>
+    <k>let</k> f_events_callee =
+      <k>let</k> _ = <a href="#L354">fresh_f_events_var_counter</a> := 1 + !<a href="#L354">fresh_f_events_var_counter</a> <k>in</k>
+      <a s=113>mk_var</a>(<g>"f_events_callee"</g> ^ (string_of_int !<a href="#L354">fresh_f_events_var_counter</a>),
+              <a href="#L356">f_events_var_type</a>) <k>in</k>
+    (<a s=114>X_CHOOSE_THEN</a> <a href="#L357">f_events_callee</a> (<a s=115>LABEL_TAC</a> <a href="#L355">asmname</a>)) <a href="#L355">callee_safety_proof</a>;;
+
+<c>(* Extension of ASSUME_CALLEE_SAFETY_TAC: given safety_th which is
+  |- exists f_events. forall e x y ... . P e,
+  split e into e_tail and e, and push e_tail into the innermost place.
+  |- exists f_events. forall e x y ... e_tail. P (APPEND e_tail e)
+*)</c>
+<k>let</k> <d s=116>ASSUME_CALLEE_SAFETY_TAILED_TAC</d> =
+  <k>let</k> append_lemma = <a s=117>MESON</a>[<a s=46>SAFETY_APPEND_EXISTS</a>]
+    <t>`(forall (<v>e</v>:((A)<a s=4>address_uarch_event</a>)<a s=18>list</a>). P <v>e</v>) &lt;=&gt;
+      (forall <v>e_tail</v> <v>e</v>. P (<a s=48>APPEND</a> <v>e_tail</v> <v>e</v>))`</t> <k>in</k>
+  <k>fun</k> (safety_th:thm) (name:string) -&gt;
+    <k>let</k> safety_th' = <a s=118>ONCE_REWRITE_RULE</a>[<a href="#L369">append_lemma</a>] <a href="#L372">safety_th</a> <k>in</k>
+    <c>(* push e_tail to the innermost location *)</c>
+    <k>let</k> exarg,body = <a s=112>dest_exists</a> (<a s=107>concl</a> <a href="#L373">safety_th'</a>) <k>in</k>
+    <k>let</k> args,body = <a s=119>strip_forall</a> <a href="#L376">body</a> <k>in</k>
+    <k>let</k> args_rotated = (<a s=120>tl</a> <a href="#L376">args</a>) @ [<a s=121>hd</a> <a href="#L376">args</a>] <k>in</k>
+    <k>let</k> eqth = <a s=117>MESON</a>[](<a s=122>mk_eq</a>(
+        <a s=107>concl</a> <a href="#L373">safety_th'</a>,
+        <a s=123>mk_exists</a>(<a href="#L375">exarg</a>,<a s=124>list_mk_forall</a>(<a href="#L377">args_rotated</a>,<a s=125>body</a>))))
+      <k>in</k>
+    <k>let</k> safety_th'' = <a s=118>ONCE_REWRITE_RULE</a>[<a href="#L378">eqth</a>] <a href="#L373">safety_th'</a> <k>in</k>
+    <a s=110>ASSUME_CALLEE_SAFETY_TAC</a> <a href="#L382">safety_th''</a> <a href="#L372">name</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[567,""],[83,"../../hol-light/ind_types.ml.html"],[100,"../../hol-light/preterm.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[97,"../../hol-light/nums.ml.html"],[72,"../../hol-light/fusion.ml.html"],[112,"../../hol-light/tactics.ml.html"],[60,"../../hol-light/bool.ml.html"],[89,"../../hol-light/lists.ml.html"],[109,"../../hol-light/simp.ml.html"],[93,"../../hol-light/meson.ml.html"],[559,"overlap.ml.html"],[57,"../../hol-light/arith.ml.html"],[65,"../../hol-light/cart.ml.html"],[98,"../../hol-light/pair.ml.html"],[70,"../../hol-light/equal.ml.html"],[69,"../../hol-light/drule.ml.html"],[703,"../tools/sail/proofs/arm-memory-model-loader.ml.html"],[771,"../tools/sail/proofs/x86-aes.ml.html"],[775,"../tools/sail/proofs/x86-avx2.ml.html"],[780,"../tools/sail/proofs/x86-avx512.ml.html"],[781,"../tools/sail/proofs/x86-bit.ml.html"],[783,"../tools/sail/proofs/x86-count.ml.html"],[786,"../tools/sail/proofs/x86-memory.ml.html"],[787,"../tools/sail/proofs/x86-move.ml.html"],[790,"../tools/sail/proofs/x86-pext.ml.html"],[797,"../tools/sail/proofs/x86-select.ml.html"],[800,"../tools/sail/proofs/x86-sse.ml.html"],[801,"../tools/sail/proofs/x86-stack.ml.html"],[803,"../tools/sail/proofs/x86-vector.ml.html"],[58,"../../hol-light/basics.ml.html"],[88,"../../hol-light/lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,47,0],[1,47,1],[2,1910,68],[1,48,21],[3,39,4],[4,397,1034],[5,62,38],[3,58,8],[4,422,1039],[6,114,75],[1,137,2],[1,139,3],[3,81,10],[1,149,22],[1,153,4],[7,907,115],[8,244,70],[2,976,92],[9,70,160],[8,98,68],[9,66,159],[9,78,162],[8,159,69],[9,17,0],[7,134,8],[10,666,55],[9,69,12],[9,65,11],[11,979,70],[9,376,74],[1,159,5],[12,32,77],[13,219,272],[14,15,106],[4,526,955],[15,68,70],[15,71,71],[12,685,79],[16,373,43],[9,314,62],[15,354,34],[15,350,33],[12,684,57],[11,981,71],[12,149,12],[1,170,6],[8,326,71],[9,35,151],[7,518,65],[7,474,64],[9,34,3],[1,178,7],[17,575,19],[15,150,27],[18,26,4],[19,24,3],[19,28,4],[20,17,2],[20,21,3],[21,17,2],[21,21,3],[22,26,3],[22,30,4],[23,43,3],[23,47,4],[24,92,2],[24,96,3],[25,26,3],[25,30,4],[26,23,3],[26,27,4],[27,33,3],[27,37,4],[28,22,2],[28,26,3],[29,56,2],[29,60,3],[30,16,2],[30,20,3],[1,179,20],[1,198,8],[4,56,10],[1,216,9],[1,219,10],[9,405,79],[1,224,11],[1,229,12],[1,235,13],[7,183,16],[7,432,57],[7,466,61],[7,582,73],[7,538,67],[7,134,9],[10,675,59],[1,256,14],[7,688,89],[8,219,26],[8,294,36],[9,235,47],[7,410,55],[7,472,62],[7,446,58],[1,288,15],[7,273,38],[6,410,41],[6,492,52],[1,312,16],[1,349,17],[1,353,18],[6,234,19],[31,335,46],[6,257,24],[7,642,80],[7,244,31],[1,368,19],[11,987,72],[10,648,48],[31,332,44],[32,43,11],[32,38,10],[6,657,72],[8,328,41],[8,247,30],[31,98,9]];window.HOLDOC_SETS=[[53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

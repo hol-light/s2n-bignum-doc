@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: nets.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../static/style.css">
+</head>
+<body data-root="..">
+<header>
+<a class="home" href="../index.html">s2n-bignum</a>
+<span class="path">HOL Light: nets.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/nets.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (8)</summary><ul class="outline"><li class="k-module"><a href="#L33" title="Sikey">Sikey</a></li>
+<li class="k-value"><a href="#L35" title="Sikey.compare">compare</a></li>
+<li class="k-module"><a href="#L40" title="Intkey">Intkey</a></li>
+<li class="k-value"><a href="#L42" title="Intkey.compare">compare</a></li>
+<li class="k-value"><a href="#L61" title="empty_net">empty_net</a></li>
+<li class="k-value"><a href="#L72" title="enter">enter</a></li>
+<li class="k-value"><a href="#L125" title="lookup">lookup</a></li>
+<li class="k-value"><a href="#L161" title="merge_nets">merge_nets</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="192"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* Term nets: reasonably fast lookup based on term matchability.             *)</c>
+<c>(*                                                                           *)</c>
+<c>(*       John Harrison, University of Cambridge Computer Laboratory          *)</c>
+<c>(*                                                                           *)</c>
+<c>(*            (c) Copyright, University of Cambridge 1998                    *)</c>
+<c>(*              (c) Copyright, John Harrison 1998-2007                       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <g>"basics.ml"</g>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Term nets are a finitely branching tree structure; at each level we       *)</c>
+<c>(* have a set of branches and a set of "values". Linearization is            *)</c>
+<c>(* performed from the left of a combination; even in iterated                *)</c>
+<c>(* combinations we look at the head first. This is probably fastest, and     *)</c>
+<c>(* anyway it's useful to allow our restricted second order matches: if       *)</c>
+<c>(* the head is a variable then then whole term is treated as a variable.     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>type</k> term_label = Vnet                          <c>(* variable (instantiable)   *)</c>
+                 | Lcnet <k>of</k> (string * int)      <c>(* local constant            *)</c>
+                 | Cnet <k>of</k> (string * int)       <c>(* constant                  *)</c>
+                 | Lnet <k>of</k> int;;                <c>(* lambda term (abstraction) *)</c>
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Edges out of a net node are split by label kind. The Vnet edge is unique  *)</c>
+<c>(* (so it's a direct field, looked up in O(1)); the others are persistent    *)</c>
+<c>(* balanced trees keyed by (string * int) or int with monomorphic            *)</c>
+<c>(* comparators. This gives O(log n) per-edge lookup.                         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>module</k> <d s=1>Sikey</d> = <k>struct</k>
+  <k>type</k> t = string * int
+  <k>let</k> <d s=2>compare</d> (s1,i1) (s2,i2) =
+    <k>let</k> c = String.compare <a href="#L35">s1</a> <a href="#L35">s2</a> <k>in</k>
+    <k>if</k> <a href="#L36">c</a> &lt;&gt; 0 <k>then</k> <a href="#L36">c</a> <k>else</k> <a s=2>compare</a> (<a href="#L35">i1</a>:int) <a href="#L35">i2</a>
+<k>end</k>;;
+
+<k>module</k> <d s=3>Intkey</d> = <k>struct</k>
+  <k>type</k> t = int
+  <k>let</k> <d s=4>compare</d> (i1:int) i2 = <a s=4>compare</a> <a href="#L42">i1</a> <a href="#L42">i2</a>
+<k>end</k>;;
+
+<k>module</k> Si_map = Map.Make(<a s=1>Sikey</a>);;
+<k>module</k> I_map = Map.Make(<a s=3>Intkey</a>);;
+
+<k>type</k> '<a s=5>a</a> netnode_data = {
+  vnet: '<a s=5>a</a> net option;
+  cnets: '<a s=5>a</a> net Si_map.t;
+  lcnets: '<a s=5>a</a> net Si_map.t;
+  lnets: '<a s=5>a</a> net I_map.t;
+  tips: '<a s=5>a</a> list;
+}
+<k>and</k> '<a s=5>a</a> net = Netnode <k>of</k> '<a s=5>a</a> netnode_data;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The empty net.                                                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=6>empty_net</d> =
+  Netnode { vnet = None;
+            cnets = Si_map.empty;
+            lcnets = Si_map.empty;
+            lnets = I_map.empty;
+            tips = [] };;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Insert a new element into a net.                                          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=7>enter</d> =
+  <k>let</k> label_to_store (lconsts:term list) (tm:term) : term_label * term list =
+    <k>let</k> op,args = <a s=8>strip_comb</a> <a href="#L73">tm</a> <k>in</k>
+    <k>if</k> <a s=9>is_const</a> <a href="#L74">op</a> <k>then</k> Cnet(fst(<a s=10>dest_const</a> <a href="#L74">op</a>),<a s=11>length</a> args),args
+    <k>else</k> <k>if</k> <a s=12>is_abs</a> <a href="#L74">op</a> <k>then</k>
+      <k>let</k> bv,bod = <a s=13>dest_abs</a> <a href="#L74">op</a> <k>in</k>
+      <k>let</k> bod' = <k>if</k> <a s=14>mem</a> <a href="#L77">bv</a> <a href="#L73">lconsts</a> <k>then</k> <a s=15>vsubst</a> [<a s=16>variant</a> <a href="#L73">lconsts</a> <a href="#L77">bv</a>,<a href="#L77">bv</a>] bod
+                 <k>else</k> bod <k>in</k>
+      Lnet(<a s=11>length</a> args),<a href="#L78">bod'</a>::args
+    <k>else</k> <k>if</k> <a s=14>mem</a> <a href="#L74">op</a> <a href="#L73">lconsts</a> <k>then</k> Lcnet(fst(<a s=17>dest_var</a> <a href="#L74">op</a>),<a s=11>length</a> args),args
+    <k>else</k> Vnet,[] <k>in</k>
+  <k>let</k> canon_eq x y =
+    <k>try</k> compare <a href="#L83">x</a> <a href="#L83">y</a> = 0 <k>with</k> Invalid_argument _ -&gt; <k>false</k>
+  <k>and</k> canon_lt x y =
+    <k>try</k> compare <a href="#L85">x</a> <a href="#L85">y</a> &lt; 0 <k>with</k> Invalid_argument _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> <k>rec</k> sinsert x l =
+    <k>if</k> <a href="#L87">l</a> = [] <k>then</k> [<a href="#L87">x</a>] <k>else</k>
+    <k>let</k> h = <a s=18>hd</a> <a href="#L87">l</a> <k>in</k>
+    <k>if</k> <a href="#L83">canon_eq</a> <a href="#L89">h</a> <a href="#L87">x</a> <k>then</k> failwith <g>"sinsert"</g> <k>else</k>
+    <k>if</k> <a href="#L85">canon_lt</a> <a href="#L87">x</a> <a href="#L89">h</a> <k>then</k> <a href="#L87">x</a>::<a href="#L87">l</a> <k>else</k>
+    <a href="#L89">h</a>::(<a href="#L87">sinsert</a> <a href="#L87">x</a> (<a s=19>tl</a> <a href="#L87">l</a>)) <k>in</k>
+  <k>let</k> set_insert x l = <k>try</k> <a href="#L87">sinsert</a> <a href="#L93">x</a> <a href="#L93">l</a> <k>with</k> Failure <g>"sinsert"</g> -&gt; <a href="#L93">l</a> <k>in</k>
+  <k>let</k> update_si k upd m =
+    <k>let</k> child0 = <k>try</k> Si_map.find <a href="#L94">k</a> <a href="#L94">m</a> <k>with</k> Not_found -&gt; <a s=6>empty_net</a> <k>in</k>
+    Si_map.add <a href="#L94">k</a> (<a href="#L94">upd</a> <a href="#L95">child0</a>) <a href="#L94">m</a> <k>in</k>
+  <k>let</k> update_int k upd m =
+    <k>let</k> child0 = <k>try</k> I_map.find <a href="#L97">k</a> <a href="#L97">m</a> <k>with</k> Not_found -&gt; <a s=6>empty_net</a> <k>in</k>
+    I_map.add <a href="#L97">k</a> (<a href="#L97">upd</a> <a href="#L98">child0</a>) <a href="#L97">m</a> <k>in</k>
+  <k>let</k> <k>rec</k> net_update (lconsts:term list) (elem:'<a s=5>a</a>)
+                     (tms:term list) (net:'<a s=5>a</a> net) : '<a s=5>a</a> net =
+    <k>let</k> Netnode r = <a href="#L101">net</a> <k>in</k>
+    <k>match</k> <a href="#L101">tms</a> <k>with</k>
+      [] -&gt; <a href="#L102">Netnode</a> { <a s=20>r</a> <k>with</k> tips = set_insert elem r.tips }
+    | (tm::rtms) -&gt;
+        <k>let</k> label,ntms = <a href="#L73">label_to_store</a> <a href="#L100">lconsts</a> <a href="#L105">tm</a> <k>in</k>
+        <k>let</k> upd child = <a href="#L100">net_update</a> <a href="#L100">lconsts</a> <a href="#L100">elem</a> (ntms@rtms) <a href="#L107">child</a> <k>in</k>
+        <k>match</k> (<a href="#L106">label</a>:term_label) <k>with</k>
+          Vnet -&gt;
+            <k>let</k> child0 =
+              <k>match</k> r.vnet <k>with</k> Some c -&gt; <a href="#L111">c</a> | None -&gt; <a s=6>empty_net</a> <k>in</k>
+            <a href="#L102">Netnode</a> { <a s=20>r</a> <k>with</k> vnet = Some (upd child0) }
+        | Cnet k -&gt;
+            <a href="#L102">Netnode</a> { <a s=20>r</a> <k>with</k> cnets = update_si k upd r.cnets }
+        | Lcnet k -&gt;
+            <a href="#L102">Netnode</a> { <a s=20>r</a> <k>with</k> lcnets = update_si k upd r.lcnets }
+        | Lnet k -&gt;
+            <a href="#L102">Netnode</a> { <a s=20>r</a> <k>with</k> lnets = update_int k upd r.lnets } <k>in</k>
+  <k>fun</k> lconsts (tm,elem) net -&gt; <a href="#L100">net_update</a> <a href="#L119">lconsts</a> <a href="#L119">elem</a> [<a href="#L119">tm</a>] <a href="#L119">net</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Look up a term in a net and return possible matches.                      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=21>lookup</d> =
+  <k>let</k> <k>rec</k> head (tm:term) n =
+    <k>match</k> <a href="#L126">tm</a> <k>with</k>
+      Comb(l,_) -&gt; <a href="#L126">head</a> <a href="#L128">l</a> (<a href="#L126">n</a> + 1)
+    | _ -&gt; <a href="#L126">tm</a>,<a href="#L126">n</a> <k>in</k>
+  <k>let</k> <k>rec</k> operands (tm:term) n acc =
+    <k>match</k> <a href="#L130">tm</a> <k>with</k>
+      Comb(l,r) <k>when</k> <a href="#L130">n</a> &gt; 0 -&gt; <a href="#L130">operands</a> <a href="#L132">l</a> (<a href="#L130">n</a> - 1) (<a href="#L132">r</a>::<a href="#L130">acc</a>)
+    | _ -&gt; <a href="#L130">acc</a> <k>in</k>
+  <c>(* The operator and the number of operands give the edge to follow, and  *)</c>
+  <c>(* the list of operands is made only if there is such an edge.           *)</c>
+  <k>let</k> <k>rec</k> follow (tms:term list) (net:'<a s=5>a</a> net) : '<a s=5>a</a> list =
+    <k>let</k> Netnode r = <a href="#L136">net</a> <k>in</k>
+    <k>match</k> <a href="#L136">tms</a> <k>with</k>
+      [] -&gt; r.tips
+    | (tm::rtms) -&gt;
+        <k>let</k> op,n = <a href="#L126">head</a> <a href="#L140">tm</a> 0 <k>in</k>
+        <k>let</k> collection =
+          <k>match</k> (<k>match</k> <a href="#L141">op</a> <k>with</k>
+                   Const(s,_) -&gt; Si_map.find_opt (<a href="#L144">s</a>,n) r.cnets
+                 | Var(s,_) -&gt; Si_map.find_opt (<a href="#L145">s</a>,n) r.lcnets
+                 | _ -&gt; I_map.find_opt n r.lnets) <k>with</k>
+            None -&gt; []
+          | Some child -&gt;
+              <k>let</k> ntms = <a href="#L130">operands</a> tm n rtms <k>in</k>
+              <a href="#L136">follow</a> (<k>match</k> <a href="#L141">op</a> <k>with</k> Abs(_,bod) -&gt; <a href="#L150">bod</a>::<a href="#L149">ntms</a> | _ -&gt; <a href="#L149">ntms</a>)
+                     <a href="#L148">child</a> <k>in</k>
+        <k>match</k> r.vnet <k>with</k>
+          None -&gt; <a href="#L142">collection</a>
+        | Some vchild -&gt; <a href="#L142">collection</a> @ <a href="#L136">follow</a> rtms <a href="#L154">vchild</a> <k>in</k>
+  <k>fun</k> tm net -&gt; <a href="#L136">follow</a> [<a href="#L155">tm</a>] <a href="#L155">net</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Function to merge two nets (code from Don Syme's hol-lite).               *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=22>merge_nets</d> =
+  <k>let</k> canon_eq x y =
+    <k>try</k> compare <a href="#L162">x</a> <a href="#L162">y</a> = 0 <k>with</k> Invalid_argument _ -&gt; <k>false</k>
+  <k>and</k> canon_lt x y =
+    <k>try</k> compare <a href="#L164">x</a> <a href="#L164">y</a> &lt; 0 <k>with</k> Invalid_argument _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> <k>rec</k> set_merge l1 l2 =
+    <k>if</k> <a href="#L166">l1</a> = [] <k>then</k> <a href="#L166">l2</a>
+    <k>else</k> <k>if</k> <a href="#L166">l2</a> = [] <k>then</k> <a href="#L166">l1</a> <k>else</k>
+    <k>let</k> h1 = <a s=18>hd</a> <a href="#L166">l1</a> <k>and</k> t1 = <a s=19>tl</a> <a href="#L166">l1</a>
+    <k>and</k> h2 = <a s=18>hd</a> <a href="#L166">l2</a> <k>and</k> t2 = <a s=19>tl</a> <a href="#L166">l2</a> <k>in</k>
+    <k>if</k> <a href="#L162">canon_eq</a> <a href="#L169">h1</a> <a href="#L170">h2</a> <k>then</k> <a href="#L169">h1</a>::(<a href="#L166">set_merge</a> <a href="#L169">t1</a> <a href="#L170">t2</a>)
+    <k>else</k> <k>if</k> <a href="#L164">canon_lt</a> <a href="#L169">h1</a> <a href="#L170">h2</a> <k>then</k> <a href="#L169">h1</a>::(<a href="#L166">set_merge</a> <a href="#L169">t1</a> <a href="#L166">l2</a>)
+    <k>else</k> <a href="#L170">h2</a>::(<a href="#L166">set_merge</a> <a href="#L166">l1</a> <a href="#L170">t2</a>) <k>in</k>
+  <k>let</k> <k>rec</k> merge_nets (n1,n2) =
+    <k>let</k> Netnode r1 = <a href="#L174">n1</a> <k>and</k> Netnode r2 = <a href="#L174">n2</a> <k>in</k>
+    <k>let</k> merge_opt a b =
+      <k>match</k> <a href="#L176">a</a>,<a href="#L176">b</a> <k>with</k>
+        Some x, Some y -&gt; <a href="#L178">Some</a> (<a href="#L174">merge_nets</a> (<a href="#L178">x</a>,<a href="#L178">y</a>))
+      | Some _, None -&gt; <a href="#L176">a</a>
+      | None, _ -&gt; <a href="#L176">b</a> <k>in</k>
+    <k>let</k> merge_si =
+      Si_map.union (<k>fun</k> _ a b -&gt; Some (<a href="#L174">merge_nets</a> (<a href="#L182">a</a>,<a href="#L182">b</a>))) <k>in</k>
+    <k>let</k> merge_int =
+      I_map.union (<k>fun</k> _ a b -&gt; Some (<a href="#L174">merge_nets</a> (<a href="#L184">a</a>,<a href="#L184">b</a>))) <k>in</k>
+    <a href="#L175">Netnode</a> {
+      vnet = <a href="#L176">merge_opt</a> r1.vnet r2.vnet;
+      cnets = <a href="#L181">merge_si</a> r1.cnets r2.cnets;
+      lcnets = <a href="#L181">merge_si</a> r1.lcnets r2.lcnets;
+      lnets = <a href="#L183">merge_int</a> r1.lnets r2.lnets;
+      tips = <a href="#L166">set_merge</a> r1.tips r2.tips;
+    } <k>in</k>
+  <a href="#L174">merge_nets</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"hol_loader.ml.html"],[95,""],[99,"parser.ml.html"],[58,"basics.ml.html"],[72,"fusion.ml.html"],[88,"lib.ml.html"],[112,"tactics.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,33,0],[1,35,2],[1,40,1],[1,42,3],[2,76,12],[1,61,4],[1,72,5],[3,106,12],[4,247,21],[4,282,29],[5,210,37],[4,249,22],[4,288,31],[5,274,48],[4,350,38],[4,340,37],[4,279,28],[5,38,10],[5,43,11],[6,936,120],[1,125,6],[1,161,7]];window.HOLDOC_SETS=[];</script>
+<script src="../static/app.js"></script>
+</body>
+</html>

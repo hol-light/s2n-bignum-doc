@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/ghash_nist_bridge.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/ghash_nist_bridge.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/ghash_nist_bridge.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (27)</summary><ul class="outline"><li class="k-theorem"><a href="#L33" title="PMUL_REFLECT128">PMUL_REFLECT128</a></li>
+<li class="k-theorem"><a href="#L111" title="BIT_LT_127">BIT_LT_127</a></li>
+<li class="k-theorem"><a href="#L118" title="BIT_WORD_ZX_LT127">BIT_WORD_ZX_LT127</a></li>
+<li class="k-theorem"><a href="#L130" title="BIT_WORD_ZX_REFLECT">BIT_WORD_ZX_REFLECT</a></li>
+<li class="k-value"><a href="#L141" title="GHASH_WORD_FULL_XOR">GHASH_WORD_FULL_XOR</a></li>
+<li class="k-value"><a href="#L147" title="POLYVAL_WORD_FULL_XOR">POLYVAL_WORD_FULL_XOR</a></li>
+<li class="k-theorem"><a href="#L154" title="BIT_WORD_SHL_1_256">BIT_WORD_SHL_1_256</a></li>
+<li class="k-theorem"><a href="#L174" title="BIT_GHASH_WORD">BIT_GHASH_WORD</a></li>
+<li class="k-theorem"><a href="#L193" title="BIT_POLYVAL_WORD">BIT_POLYVAL_WORD</a></li>
+<li class="k-theorem"><a href="#L220" title="PMUL_GHASH_POLYVAL_REFLECT">PMUL_GHASH_POLYVAL_REFLECT</a></li>
+<li class="k-theorem"><a href="#L342" title="RING_POLYNOMIAL_OF_CARRIER">RING_POLYNOMIAL_OF_CARRIER</a></li>
+<li class="k-theorem"><a href="#L350" title="GHASH_POLY_NONZERO">GHASH_POLY_NONZERO</a></li>
+<li class="k-theorem"><a href="#L355" title="POLY_ADD_COEFF">POLY_ADD_COEFF</a></li>
+<li class="k-theorem"><a href="#L361" title="POLY_OF_WORD_COEFF">POLY_OF_WORD_COEFF</a></li>
+<li class="k-theorem"><a href="#L365" title="POLY_MUL_VARPOW_SHIFT">POLY_MUL_VARPOW_SHIFT</a></li>
+<li class="k-theorem"><a href="#L386" title="AXB_EQ_XAB">AXB_EQ_XAB</a></li>
+<li class="k-theorem"><a href="#L412" title="QP_EQ_QPMULP">QP_EQ_QPMULP</a></li>
+<li class="k-theorem"><a href="#L427" title="BIT_PMUL_128_BOUND">BIT_PMUL_128_BOUND</a></li>
+<li class="k-theorem"><a href="#L449" title="GHASH_IDEAL_MEMBERSHIP">GHASH_IDEAL_MEMBERSHIP</a></li>
+<li class="k-theorem"><a href="#L458" title="GHASH_QUOTIENT_EXISTS">GHASH_QUOTIENT_EXISTS</a></li>
+<li class="k-theorem"><a href="#L470" title="QUOTIENT_DEGREE_BOUND">QUOTIENT_DEGREE_BOUND</a></li>
+<li class="k-theorem"><a href="#L503" title="PMUL_128_DEG_BOUND">PMUL_128_DEG_BOUND</a></li>
+<li class="k-theorem"><a href="#L526" title="RHS_PMUL_BOUND_DIRECT">RHS_PMUL_BOUND_DIRECT</a></li>
+<li class="k-theorem"><a href="#L555" title="GUERON_PROP1">GUERON_PROP1</a></li>
+<li class="k-theorem"><a href="#L827" title="NIST_DOT_IS_POLYVAL_DOT">NIST_DOT_IS_POLYVAL_DOT</a></li>
+<li class="k-theorem"><a href="#L834" title="NIST_GHASH_IS_POLYVAL">NIST_GHASH_IS_POLYVAL</a></li>
+<li class="k-theorem"><a href="#L840" title="NIST_GHASH_APPEND">NIST_GHASH_APPEND</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="ghash_nist_defs.ml.html">common/ghash_nist_defs.ml</a></li><li><a href="polyval_ghash.ml.html">common/polyval_ghash.ml</a></li></ul></details>
+<details><summary>Loaded by (1)</summary><ul><li><a href="../arm/proofs/utils/aes_gcm_common.ml.html">arm/proofs/utils/aes_gcm_common.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="843"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* NIST GHASH &lt;-&gt; POLYVAL bridge (Gueron Proposition 1)                      *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Connects:                                                                 *)</c>
+<c>(*   - NIST SP 800-38D GHASH (bit-reflected, mod P(x)=x^128+x^7+x^2+x+1):    *)</c>
+<c>(*     nist_dot and nist_ghash of common/ghash_nist_defs.ml;                 *)</c>
+<c>(*   - POLYVAL (natural bit order, mod Q(x)=x^128+x^127+x^126+x^121+1):      *)</c>
+<c>(*     polyval_dot and ghash_polyval_acc of common/polyval_ghash.ml.         *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Main theorems:                                                            *)</c>
+<c>(*   GUERON_PROP1: bit_reflect128(ghash_reduce(word_pmul (REF a) (REF b)))   *)</c>
+<c>(*                 = polyval_dot a (ghash_twist b)   (REF = bit_reflect128)  *)</c>
+<c>(*   NIST_GHASH_IS_POLYVAL: nist_ghash h = ghash_polyval_acc (ghash_twist h) *)</c>
+<c>(*   NIST_GHASH_APPEND: nist_ghash over APPEND xs ys folds xs, then ys       *)</c>
+<c>(* ========================================================================= *)</c>
+
+
+<a s=0>needs</a> <a href="ghash_nist_defs.ml.html"><g>"common/ghash_nist_defs.ml"</g></a>;;
+<a s=0>needs</a> <a href="polyval_ghash.ml.html"><g>"common/polyval_ghash.ml"</g></a>;;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Step 2: Product reversal identity and helper lemmas                       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(* Product reversal: reflecting inputs reverses the product bits.
+   bit k (pmul(REF a, REF b)) = bit (254-k) (pmul(a, b)) for k &lt;= 254.
+   This is the bit-level form of REV_127(A)*REV_127(B) = REV_254(A*B). *)</c>
+<k>let</k> <d s=1>PMUL_REFLECT128</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>a</v> <v>b</v>:<a s=4>int128</a>. <a s=3>!</a><v>k</v>. <v>k</v> <m c=0>&lt;=</m> 254 <a s=7>==&gt;</a>
+    (<a s=8>bit</a> <v>k</v> (<a s=9>word_pmul</a> (<a s=10>bit_reflect128</a> <v>a</v>) (<a s=10>bit_reflect128</a> <v>b</v>) : (256)<a s=11>word</a>) &lt;=&gt;
+     <a s=8>bit</a> (254 <m c=1>-</m> <v>k</v>) (<a s=9>word_pmul</a> <v>a</v> <v>b</v> : (256)<a s=11>word</a>))`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=20>BIT_WORD_PMUL_ALT</a>] <a s=17>THEN</a>
+  <a s=21>CONV_TAC</a>(<a s=22>ONCE_DEPTH_CONV</a> <a s=23>DIMINDEX_CONV</a>) <a s=17>THEN</a>
+  <a s=24>ASM_SIMP_TAC</a>[<a s=25>ARITH_RULE</a> <t>`k <m c=0>&lt;=</m> 254 <a s=7>==&gt;</a> k <m c=2>&lt;</m> 256`</t>;
+               <a s=25>ARITH_RULE</a> <t>`k <m c=0>&lt;=</m> 254 <a s=7>==&gt;</a> 254 <m c=1>-</m> k <m c=2>&lt;</m> 256`</t>] <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a>
+    <t>`<a s=30>CARD</a> {i | i <m c=0>&lt;=</m> k <a s=31>/\</a> <a s=8>bit</a> i (<a s=10>bit_reflect128</a> (a:<a s=4>int128</a>)) <a s=31>/\</a>
+           <a s=8>bit</a> (k <m c=1>-</m> i) (<a s=10>bit_reflect128</a> (b:<a s=4>int128</a>))} =
+     <a s=30>CARD</a> {i | i <m c=0>&lt;=</m> 254 <m c=1>-</m> k <a s=31>/\</a> <a s=8>bit</a> i a <a s=31>/\</a> <a s=8>bit</a> (254 <m c=1>-</m> k <m c=1>-</m> i) b}`</t>
+    (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L46">th</a>]) <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a>
+    <t>`{i | i <m c=0>&lt;=</m> k <a s=31>/\</a> <a s=8>bit</a> i (<a s=10>bit_reflect128</a> (a:<a s=4>int128</a>)) <a s=31>/\</a>
+      <a s=8>bit</a> (k <m c=1>-</m> i) (<a s=10>bit_reflect128</a> (b:<a s=4>int128</a>))} =
+     <a s=32>IMAGE</a> (\<v>j</v>. 127 <m c=1>-</m> <v>j</v>) {j | j <m c=0>&lt;=</m> 254 <m c=1>-</m> k <a s=31>/\</a> <a s=8>bit</a> j a <a s=31>/\</a> <a s=8>bit</a> (254 <m c=1>-</m> k <m c=1>-</m> j) b}`</t>
+    <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+   [<a s=19>REWRITE_TAC</a>[<a s=35>EXTENSION</a>; <a s=36>IN_IMAGE</a>; <a s=37>IN_ELIM_THM</a>] <a s=17>THEN</a>
+    <a s=38>X_GEN_TAC</a> <t>`i:<a s=39>num</a>`</t> <a s=17>THEN</a> <a s=40>EQ_TAC</a> <a s=34>THENL</a>
+     [<a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`i <m c=2>&lt;</m> 128`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+       [<a s=43>MATCH_MP_TAC</a> <a s=44>BIT_LT_128</a> <a s=17>THEN</a> <a s=45>ASM_MESON_TAC</a>[]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`k <m c=1>-</m> i <m c=2>&lt;</m> 128`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+       [<a s=43>MATCH_MP_TAC</a> <a s=44>BIT_LT_128</a> <a s=17>THEN</a> <a s=45>ASM_MESON_TAC</a>[]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=47>EXISTS_TAC</a> <t>`127 <m c=1>-</m> i:<a s=39>num</a>`</t> <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a> [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a> [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`a:<a s=4>int128</a>`</t>; <t>`i:<a s=39>num</a>`</t>] <a s=52>BIT_REFLECT128</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[];
+        <a s=29>SUBGOAL_THEN</a> <t>`254 <m c=1>-</m> k <m c=1>-</m> (127 <m c=1>-</m> i) = 127 <m c=1>-</m> (k <m c=1>-</m> i)`</t> <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+         [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+        <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`b:<a s=4>int128</a>`</t>; <t>`k <m c=1>-</m> i:<a s=39>num</a>`</t>] <a s=52>BIT_REFLECT128</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[]];
+      <a s=54>DISCH_THEN</a>(<a s=55>X_CHOOSE_THEN</a> <t>`j:<a s=39>num</a>`</t> <a s=56>STRIP_ASSUME_TAC</a>) <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`j <m c=2>&lt;</m> 128`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+       [<a s=43>MATCH_MP_TAC</a> <a s=44>BIT_LT_128</a> <a s=17>THEN</a> <a s=45>ASM_MESON_TAC</a>[]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`254 <m c=1>-</m> k <m c=1>-</m> j <m c=2>&lt;</m> 128`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+       [<a s=43>MATCH_MP_TAC</a> <a s=44>BIT_LT_128</a> <a s=17>THEN</a> <a s=45>ASM_MESON_TAC</a>[]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`127 <m c=1>-</m> j <m c=2>&lt;</m> 128`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+      [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`k <m c=1>-</m> (127 <m c=1>-</m> j) <m c=2>&lt;</m> 128`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+      [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a> [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`a:<a s=4>int128</a>`</t>; <t>`127 <m c=1>-</m> j:<a s=39>num</a>`</t>] <a s=52>BIT_REFLECT128</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`127 <m c=1>-</m> (127 <m c=1>-</m> j) = j`</t> <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+         [<a s=49>ASM_ARITH_TAC</a>; <a s=53>ASM_REWRITE_TAC</a>[]];
+        <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`b:<a s=4>int128</a>`</t>; <t>`k <m c=1>-</m> (127 <m c=1>-</m> j):<a s=39>num</a>`</t>] <a s=52>BIT_REFLECT128</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`127 <m c=1>-</m> (k <m c=1>-</m> (127 <m c=1>-</m> j)) = 254 <m c=1>-</m> k <m c=1>-</m> j`</t> <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+         [<a s=49>ASM_ARITH_TAC</a>; <a s=53>ASM_REWRITE_TAC</a>[]]]];
+    <a s=50>MP_TAC</a>(<a s=57>ISPECL</a> [<t>`\<v>j</v>:<a s=39>num</a>. 127 <m c=1>-</m> <v>j</v>`</t>;
+      <t>`{j:<a s=39>num</a> | j <m c=0>&lt;=</m> 254 <m c=1>-</m> k <a s=31>/\</a> <a s=8>bit</a> j (a:<a s=4>int128</a>) <a s=31>/\</a>
+        <a s=8>bit</a> (254 <m c=1>-</m> k <m c=1>-</m> j) (b:<a s=4>int128</a>)}`</t>]
+      <a s=58>CARD_IMAGE_INJ</a>) <a s=17>THEN</a>
+    <a s=19>REWRITE_TAC</a>[<a s=37>IN_ELIM_THM</a>] <a s=17>THEN</a>
+    <a s=59>ANTS_TAC</a> <a s=34>THENL</a>
+     [<a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=60>MAP_EVERY</a> <a s=38>X_GEN_TAC</a> [<t>`x:<a s=39>num</a>`</t>; <t>`y:<a s=39>num</a>`</t>] <a s=17>THEN</a> <a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`x <m c=2>&lt;</m> 128 <a s=31>/\</a> y <m c=2>&lt;</m> 128`</t> <a s=56>STRIP_ASSUME_TAC</a> <a s=34>THENL</a>
+         [<a s=48>CONJ_TAC</a> <a s=17>THEN</a> <a s=43>MATCH_MP_TAC</a> <a s=44>BIT_LT_128</a> <a s=34>THENL</a>
+           [<a s=47>EXISTS_TAC</a> <t>`a:<a s=4>int128</a>`</t>; <a s=47>EXISTS_TAC</a> <t>`a:<a s=4>int128</a>`</t>] <a s=17>THEN</a>
+          <a s=53>ASM_REWRITE_TAC</a>[];
+          <a s=49>ASM_ARITH_TAC</a>];
+        <a s=43>MATCH_MP_TAC</a> <a s=61>FINITE_SUBSET</a> <a s=17>THEN</a> <a s=47>EXISTS_TAC</a> <t>`{j:<a s=39>num</a> | j <m c=0>&lt;=</m> 254 <m c=1>-</m> k}`</t> <a s=17>THEN</a>
+        <a s=62>SIMP_TAC</a>[<a s=63>FINITE_NUMSEG_LE</a>; <a s=64>SUBSET</a>; <a s=37>IN_ELIM_THM</a>]];
+      <a s=62>SIMP_TAC</a>[]]]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Step 3: Helper lemmas for the product reversal identity                   *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(* Bit helpers for the product reversal proof                                *)</c>
+<k>let</k> <d s=65>BIT_LT_127</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a>(<v>m</v>:<a s=4>int128</a>) <v>i</v>. <a s=66>~</a><a s=8>bit</a> 127 <v>m</v> <a s=31>/\</a> <a s=8>bit</a> <v>i</v> <v>m</v> <a s=7>==&gt;</a> <v>i</v> <m c=2>&lt;</m> 127`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a> <t>`i <m c=2>&lt;</m> 128`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+   [<a s=43>MATCH_MP_TAC</a> <a s=44>BIT_LT_128</a> <a s=17>THEN</a> <a s=45>ASM_MESON_TAC</a>[]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 127`</t> <a s=34>THENL</a> [<a s=45>ASM_MESON_TAC</a>[]; <a s=49>ASM_ARITH_TAC</a>]);;
+
+<k>let</k> <d s=68>BIT_WORD_ZX_LT127</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a>(<v>m</v>:<a s=4>int128</a>) <v>i</v>. <a s=66>~</a><a s=8>bit</a> 127 <v>m</v> <a s=7>==&gt;</a>
+    (<a s=8>bit</a> <v>i</v> (<a s=69>word_zx</a> <v>m</v> : (256)<a s=11>word</a>) &lt;=&gt; <v>i</v> <m c=0>&lt;=</m> 126 <a s=31>/\</a> <a s=8>bit</a> <v>i</v> <v>m</v>)`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+  <a s=62>SIMP_TAC</a>[<a s=70>BIT_WORD_ZX</a>; <a s=71>DIMINDEX_128</a>; <a s=72>DIMINDEX_256</a>;
+           <a s=25>ARITH_RULE</a> <t>`128 <m c=0>&lt;=</m> 256`</t>] <a s=17>THEN</a>
+  <a s=40>EQ_TAC</a> <a s=34>THENL</a>
+   [<a s=41>STRIP_TAC</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+    <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`i:<a s=39>num</a>`</t>] <a s=65>BIT_LT_127</a>) <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+    <a s=73>ARITH_TAC</a>;
+    <a s=41>STRIP_TAC</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>]);;
+
+<k>let</k> <d s=74>BIT_WORD_ZX_REFLECT</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a>(<v>m</v>:<a s=4>int128</a>) <v>i</v>. <a s=8>bit</a> <v>i</v> (<a s=69>word_zx</a>(<a s=10>bit_reflect128</a> <v>m</v>) : (256)<a s=11>word</a>) &lt;=&gt;
+                  <v>i</v> <m c=2>&lt;</m> 128 <a s=31>/\</a> <a s=8>bit</a> (127 <m c=1>-</m> <v>i</v>) <v>m</v>`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=75>bit_reflect128</a>; <a s=70>BIT_WORD_ZX</a>; <a s=71>DIMINDEX_128</a>; <a s=72>DIMINDEX_256</a>;
+              <a s=76>BIT_REVERSEFIELDS_1</a>; <a s=25>ARITH_RULE</a> <t>`128 <m c=1>-</m> 1 <m c=1>-</m> i = 127 <m c=1>-</m> i`</t>] <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i <m c=2>&lt;</m> 128`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=24>ASM_SIMP_TAC</a>[<a s=25>ARITH_RULE</a> <t>`i <m c=2>&lt;</m> 128 <a s=7>==&gt;</a> i <m c=2>&lt;</m> 256`</t>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=77>BIT_TRIVIAL</a>; <a s=71>DIMINDEX_128</a>] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>);;
+
+<c>(* XOR decompositions of the ghash/polyval word constants (via BITBLAST)     *)</c>
+<k>let</k> <d s=78>GHASH_WORD_FULL_XOR</d> = <a s=79>BITBLAST_RULE</a>
+ <t>`<a s=80>word</a> 340282366920938463463374607431768211591 : (256)<a s=11>word</a> =
+  <a s=81>word_xor</a> (<a s=82>word_shl</a> (<a s=80>word</a> 1) 128)
+   (<a s=81>word_xor</a> (<a s=81>word_xor</a> (<a s=82>word_shl</a> (<a s=80>word</a> 1) 7) (<a s=82>word_shl</a> (<a s=80>word</a> 1) 2))
+             (<a s=81>word_xor</a> (<a s=82>word_shl</a> (<a s=80>word</a> 1) 1) (<a s=80>word</a> 1)))`</t>;;
+
+<k>let</k> <d s=83>POLYVAL_WORD_FULL_XOR</d> = <a s=79>BITBLAST_RULE</a>
+ <t>`<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a> =
+  <a s=81>word_xor</a> (<a s=82>word_shl</a> (<a s=80>word</a> 1) 128)
+   (<a s=81>word_xor</a> (<a s=81>word_xor</a> (<a s=82>word_shl</a> (<a s=80>word</a> 1) 127) (<a s=82>word_shl</a> (<a s=80>word</a> 1) 126))
+             (<a s=81>word_xor</a> (<a s=82>word_shl</a> (<a s=80>word</a> 1) 121) (<a s=80>word</a> 1)))`</t>;;
+
+<c>(* Bit characterization of single-bit shifted words                          *)</c>
+<k>let</k> <d s=84>BIT_WORD_SHL_1_256</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a><v>n</v> <v>i</v>. <a s=8>bit</a> <v>i</v> (<a s=82>word_shl</a> (<a s=80>word</a> 1 : (256)<a s=11>word</a>) <v>n</v>) &lt;=&gt; <v>i</v> = <v>n</v> <a s=31>/\</a> <v>n</v> <m c=2>&lt;</m> 256`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=85>BIT_WORD_SHL</a>; <a s=72>DIMINDEX_256</a>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=86>BIT_WORD</a>; <a s=72>DIMINDEX_256</a>] <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`n <m c=2>&lt;</m> 256`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=34>THENL</a>
+   [<a s=67>ASM_CASES_TAC</a> <t>`i:<a s=39>num</a> = n`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=34>THENL</a>
+     [<a s=19>REWRITE_TAC</a>[<a s=87>LE_REFL</a>; <a s=88>SUB_REFL</a>] <a s=17>THEN</a> <a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>;
+      <a s=67>ASM_CASES_TAC</a> <t>`n:<a s=39>num</a> <m c=0>&lt;=</m> i`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=67>ASM_CASES_TAC</a> <t>`i <m c=2>&lt;</m> 256`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`0 <m c=2>&lt;</m> i <m c=1>-</m> n`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a> [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=90>ODD</a>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`1 DIV (2 <a s=91>EXP</a> (i <m c=1>-</m> n)) = 0`</t> <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+       [<a s=43>MATCH_MP_TAC</a> <a s=92>DIV_LT</a> <a s=17>THEN</a>
+        <a s=93>TRANS_TAC</a> <a s=94>LTE_TRANS</a> <t>`2 <a s=91>EXP</a> 1`</t> <a s=17>THEN</a> <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+         [<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>;
+          <a s=19>REWRITE_TAC</a>[<a s=95>LE_EXP</a>] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>];
+        <a s=19>REWRITE_TAC</a>[<a s=90>ODD</a>]]];
+    <a s=67>ASM_CASES_TAC</a> <t>`i:<a s=39>num</a> = n`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>]);;
+
+<c>(* Full bit characterizations of the ghash/polyval word constants            *)</c>
+<k>let</k> <d s=96>BIT_GHASH_WORD</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a><v>i</v>. <a s=8>bit</a> <v>i</v> (<a s=80>word</a> 340282366920938463463374607431768211591 : (256)<a s=11>word</a>) &lt;=&gt;
+       <v>i</v> <a s=97>IN</a> {128,7,2,1,0}`</t>,
+  <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=78>GHASH_WORD_FULL_XOR</a>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=98>BIT_WORD_XOR</a>; <a s=84>BIT_WORD_SHL_1_256</a>; <a s=99>BIT_WORD_1</a>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=100>IN_INSERT</a>; <a s=101>NOT_IN_EMPTY</a>; <a s=72>DIMINDEX_256</a>] <a s=17>THEN</a>
+  <a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a> <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i <m c=2>&lt;</m> 256`</t> <a s=34>THENL</a>
+   [<a s=53>ASM_REWRITE_TAC</a>[]; <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>] <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 128`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 7`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 2`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 1`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 0`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[]);;
+
+<k>let</k> <d s=103>BIT_POLYVAL_WORD</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a><v>i</v>. <a s=8>bit</a> <v>i</v> (<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>) &lt;=&gt;
+       <v>i</v> <a s=97>IN</a> {128,127,126,121,0}`</t>,
+  <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=83>POLYVAL_WORD_FULL_XOR</a>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=98>BIT_WORD_XOR</a>; <a s=84>BIT_WORD_SHL_1_256</a>; <a s=99>BIT_WORD_1</a>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=100>IN_INSERT</a>; <a s=101>NOT_IN_EMPTY</a>; <a s=72>DIMINDEX_256</a>] <a s=17>THEN</a>
+  <a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a> <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i <m c=2>&lt;</m> 256`</t> <a s=34>THENL</a>
+   [<a s=53>ASM_REWRITE_TAC</a>[]; <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>] <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 128`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 127`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 126`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 121`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+  <a s=102>TRY</a>(<a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>) <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`i = 0`</t> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Step 4: Product reversal, ghash_poly * m &lt;-&gt; polyval_poly * m'            *)</c>
+<c>(*                                                                           *)</c>
+<c>(* For m:int128 with ~bit 127 m, the 254-reversal of word_pmul(zx m)(P)      *)</c>
+<c>(* equals word_pmul(zx(REF m))(Q), bit by bit.                               *)</c>
+<c>(* This is the word-level form of REV_254(m*P) = REV_126(m)*Q.               *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=104>PMUL_GHASH_POLYVAL_REFLECT</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a><v>m</v>:<a s=4>int128</a>. <a s=66>~</a><a s=8>bit</a> 127 <v>m</v> <a s=7>==&gt;</a> <a s=3>!</a><v>k</v>. 1 <m c=0>&lt;=</m> <v>k</v> <a s=31>/\</a> <v>k</v> <m c=0>&lt;=</m> 255 <a s=7>==&gt;</a>
+   (<a s=8>bit</a> (255 <m c=1>-</m> <v>k</v>)
+     (<a s=9>word_pmul</a> (<a s=69>word_zx</a> <v>m</v> : (256)<a s=11>word</a>)
+                (<a s=80>word</a> 340282366920938463463374607431768211591 : (256)<a s=11>word</a>) :
+                  (512)<a s=11>word</a>) &lt;=&gt;
+    <a s=8>bit</a> <v>k</v>
+     (<a s=9>word_pmul</a> (<a s=69>word_zx</a>(<a s=10>bit_reflect128</a> <v>m</v>) : (256)<a s=11>word</a>)
+                (<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>) :
+                  (512)<a s=11>word</a>))`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=20>BIT_WORD_PMUL_ALT</a>] <a s=17>THEN</a>
+  <a s=21>CONV_TAC</a>(<a s=22>ONCE_DEPTH_CONV</a> <a s=23>DIMINDEX_CONV</a>) <a s=17>THEN</a>
+  <a s=24>ASM_SIMP_TAC</a>[<a s=25>ARITH_RULE</a> <t>`k <m c=0>&lt;=</m> 255 <a s=7>==&gt;</a> k <m c=2>&lt;</m> 512`</t>;
+               <a s=25>ARITH_RULE</a> <t>`1 <m c=0>&lt;=</m> k <a s=31>/\</a> k <m c=0>&lt;=</m> 255 <a s=7>==&gt;</a> 255 <m c=1>-</m> k <m c=2>&lt;</m> 512`</t>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=96>BIT_GHASH_WORD</a>; <a s=103>BIT_POLYVAL_WORD</a>] <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a>
+    <t>`<a s=30>CARD</a> {i | i <m c=0>&lt;=</m> 255 <m c=1>-</m> k <a s=31>/\</a> <a s=8>bit</a> i (<a s=69>word_zx</a> m : (256)<a s=11>word</a>) <a s=31>/\</a>
+               255 <m c=1>-</m> k <m c=1>-</m> i <a s=97>IN</a> {128, 7, 2, 1, 0}} =
+     <a s=30>CARD</a> {i | i <m c=0>&lt;=</m> k <a s=31>/\</a>
+               <a s=8>bit</a> i (<a s=69>word_zx</a> (<a s=10>bit_reflect128</a> m) : (256)<a s=11>word</a>) <a s=31>/\</a>
+               k <m c=1>-</m> i <a s=97>IN</a> {128, 127, 126, 121, 0}}`</t>
+    (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L242">th</a>]) <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a>
+    <t>`{i | i <m c=0>&lt;=</m> k <a s=31>/\</a>
+          <a s=8>bit</a> i (<a s=69>word_zx</a> (<a s=10>bit_reflect128</a> m) : (256)<a s=11>word</a>) <a s=31>/\</a>
+          k <m c=1>-</m> i <a s=97>IN</a> {128, 127, 126, 121, 0}} =
+     <a s=32>IMAGE</a> (\<v>j</v>. 127 <m c=1>-</m> <v>j</v>)
+       {j | j <m c=0>&lt;=</m> 255 <m c=1>-</m> k <a s=31>/\</a> <a s=8>bit</a> j (<a s=69>word_zx</a> m : (256)<a s=11>word</a>) <a s=31>/\</a>
+            255 <m c=1>-</m> k <m c=1>-</m> j <a s=97>IN</a> {128, 7, 2, 1, 0}}`</t>
+    <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+   [<a s=19>REWRITE_TAC</a>[<a s=35>EXTENSION</a>; <a s=36>IN_IMAGE</a>; <a s=37>IN_ELIM_THM</a>] <a s=17>THEN</a>
+    <a s=38>X_GEN_TAC</a> <t>`i:<a s=39>num</a>`</t> <a s=17>THEN</a> <a s=40>EQ_TAC</a> <a s=34>THENL</a>
+     [<a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+      <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`i:<a s=39>num</a>`</t>] <a s=74>BIT_WORD_ZX_REFLECT</a>) <a s=17>THEN</a>
+      <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`1 <m c=0>&lt;=</m> i`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+       [<a s=67>ASM_CASES_TAC</a> <t>`i = 0`</t> <a s=34>THENL</a>
+         [<a s=105>UNDISCH_TAC</a> <t>`<a s=8>bit</a> (127 <m c=1>-</m> i) (m:<a s=4>int128</a>)`</t> <a s=17>THEN</a>
+          <a s=53>ASM_REWRITE_TAC</a>[<a s=106>SUB_0</a>] <a s=17>THEN</a>
+          <a s=45>ASM_MESON_TAC</a>[];
+          <a s=49>ASM_ARITH_TAC</a>];
+        <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=47>EXISTS_TAC</a> <t>`127 <m c=1>-</m> i:<a s=39>num</a>`</t> <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a> [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=105>UNDISCH_TAC</a> <t>`k <m c=1>-</m> i <a s=97>IN</a> {128, 127, 126, 121, 0}`</t> <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=100>IN_INSERT</a>; <a s=101>NOT_IN_EMPTY</a>] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>;
+        <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`127 <m c=1>-</m> i:<a s=39>num</a>`</t>] <a s=68>BIT_WORD_ZX_LT127</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`127 <m c=1>-</m> i <m c=0>&lt;=</m> 126`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+        [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>;
+        <a s=105>UNDISCH_TAC</a> <t>`k <m c=1>-</m> i <a s=97>IN</a> {128, 127, 126, 121, 0}`</t> <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=100>IN_INSERT</a>; <a s=101>NOT_IN_EMPTY</a>] <a s=17>THEN</a>
+        <a s=41>STRIP_TAC</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>];
+      <a s=54>DISCH_THEN</a>(<a s=55>X_CHOOSE_THEN</a> <t>`j:<a s=39>num</a>`</t> <a s=56>STRIP_ASSUME_TAC</a>) <a s=17>THEN</a>
+      <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`j:<a s=39>num</a>`</t>] <a s=68>BIT_WORD_ZX_LT127</a>) <a s=17>THEN</a>
+      <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`j <m c=0>&lt;=</m> 126 <a s=31>/\</a> <a s=8>bit</a> j (m:<a s=4>int128</a>)`</t> <a s=56>STRIP_ASSUME_TAC</a> <a s=34>THENL</a>
+       [<a s=45>ASM_MESON_TAC</a>[]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=105>UNDISCH_TAC</a> <t>`255 <m c=1>-</m> k <m c=1>-</m> j <a s=97>IN</a> {128, 7, 2, 1, 0}`</t> <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=100>IN_INSERT</a>; <a s=101>NOT_IN_EMPTY</a>] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>;
+        <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`127 <m c=1>-</m> j:<a s=39>num</a>`</t>] <a s=74>BIT_WORD_ZX_REFLECT</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`127 <m c=1>-</m> (127 <m c=1>-</m> j) = j`</t> <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+         [<a s=49>ASM_ARITH_TAC</a>; <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>];
+        <a s=105>UNDISCH_TAC</a> <t>`255 <m c=1>-</m> k <m c=1>-</m> j <a s=97>IN</a> {128, 7, 2, 1, 0}`</t> <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=100>IN_INSERT</a>; <a s=101>NOT_IN_EMPTY</a>] <a s=17>THEN</a>
+        <a s=41>STRIP_TAC</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>]];
+    <a s=21>CONV_TAC</a> <a s=107>SYM_CONV</a> <a s=17>THEN</a>
+    <a s=43>MATCH_MP_TAC</a> <a s=58>CARD_IMAGE_INJ</a> <a s=17>THEN</a>
+    <a s=19>REWRITE_TAC</a>[<a s=37>IN_ELIM_THM</a>] <a s=17>THEN</a>
+    <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+     [<a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`x <m c=0>&lt;=</m> 126 <a s=31>/\</a> y <m c=0>&lt;=</m> 126`</t> <a s=56>STRIP_ASSUME_TAC</a> <a s=34>THENL</a>
+       [<a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+         [<a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`x:<a s=39>num</a>`</t>] <a s=68>BIT_WORD_ZX_LT127</a>) <a s=17>THEN</a>
+          <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=45>ASM_MESON_TAC</a>[];
+          <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`y:<a s=39>num</a>`</t>] <a s=68>BIT_WORD_ZX_LT127</a>) <a s=17>THEN</a>
+          <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=45>ASM_MESON_TAC</a>[]];
+        <a s=49>ASM_ARITH_TAC</a>];
+      <a s=43>MATCH_MP_TAC</a> <a s=61>FINITE_SUBSET</a> <a s=17>THEN</a> <a s=47>EXISTS_TAC</a> <t>`{j:<a s=39>num</a> | j <m c=0>&lt;=</m> 255 <m c=1>-</m> k}`</t> <a s=17>THEN</a>
+      <a s=62>SIMP_TAC</a>[<a s=63>FINITE_NUMSEG_LE</a>; <a s=64>SUBSET</a>; <a s=37>IN_ELIM_THM</a>]]]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Step 5: Define nist_ghash and prove bridge to ghash_polyval_acc           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The NIST GHASH Horner iteration Y_j = (Y_{j-1} XOR X_j) . H               *)</c>
+<c>(* where a . b = a * b * x^-127 (Gueron eq 3.10)                             *)</c>
+<c>(* equals polyval_dot(_, x*H) by eq 4.6.                                     *)</c>
+<c>(* So nist_ghash = ghash_polyval_acc with ghash_twist(H) = x*H mod Q(x).     *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Step 6: GUERON_PROP1 -- the main theorem                                  *)</c>
+<c>(*                                                                           *)</c>
+<c>(* bit_reflect128(ghash_reduce(word_pmul(REF a)(REF b)))                     *)</c>
+<c>(*   = polyval_dot a (ghash_twist b)                                         *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Proof structure:                                                          *)</c>
+<c>(*   1. MOD_POLYVAL_WORD_EQ reduces to mod_polyval congruence                *)</c>
+<c>(*   2. MOD_POLYVAL_CANCEL_VARPOW_GEN cancels x^128 from both sides          *)</c>
+<c>(*   3. MOD_POLYVAL_TRANS splits into KEY CONGRUENCE + RHS                   *)</c>
+<c>(*   4. RHS: a*x*b == polyval_dot(a,ghash_twist b)*x^128 mod Q               *)</c>
+<c>(*      solved by GHASH_TWIST_CORRECT + POLYVAL_DOT_CORRECT                  *)</c>
+<c>(*   5. KEY CONGRUENCE: REF(S)*x^128 == a*x*b mod Q                          *)</c>
+<c>(*      From POLY_EQUIV_GHASH_REDUCE: P | G where                            *)</c>
+<c>(*        G = poly_of_word S + poly_of_word(word_pmul(REF a)(REF b))         *)</c>
+<c>(*      Extract quotient M with deg(M) &lt;= 126.                               *)</c>
+<c>(*      The 254-reversal of G = polyval_poly * REV_126(M) by                 *)</c>
+<c>(*      PMUL_GHASH_POLYVAL_REFLECT, and equals REF(S)*x^128 + a*x*b          *)</c>
+<c>(*      by PMUL_REFLECT128 + BIT_REFLECT128.                                 *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(* Helper lemmas for the degree bound in GUERON_PROP1                        *)</c>
+<k>let</k> <d s=108>RING_POLYNOMIAL_OF_CARRIER</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a><v>x</v>:(<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>. <v>x</v> <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a>
+   <a s=7>==&gt;</a> <a s=113>ring_polynomial</a> <a s=114>bool_ring</a> <v>x</v>`</t>,
+  <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=115>bool_poly</a>] <a s=17>THEN</a>
+  <a s=50>MP_TAC</a>(<a s=57>ISPECL</a> [<t>`<a s=114>bool_ring</a>`</t>; <t>`(:<a s=109>1</a>)`</t>; <t>`x:(<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>`</t>]
+         <a s=116>RING_POLYNOMIAL_CARRIER_GEN</a>) <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=117>SUBSET_UNIV</a>] <a s=17>THEN</a> <a s=118>MESON_TAC</a>[]);;
+
+<k>let</k> <d s=119>GHASH_POLY_NONZERO</d> = <a s=2>prove</a>(
+  <t>`<a s=66>~</a>(<a s=120>ghash_poly</a> = <a s=121>poly_0</a> <a s=114>bool_ring</a>)`</t>,
+  <a s=18>DISCH_TAC</a> <a s=17>THEN</a> <a s=50>MP_TAC</a> <a s=122>POLY_DEG_GHASH_POLY</a> <a s=17>THEN</a>
+  <a s=53>ASM_REWRITE_TAC</a>[<a s=123>POLY_DEG_0</a>] <a s=17>THEN</a> <a s=73>ARITH_TAC</a>);;
+
+<k>let</k> <d s=124>POLY_ADD_COEFF</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a><v>p</v> <v>q</v>. <v>p</v> <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a> <a s=31>/\</a> <v>q</v> <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a> <a s=7>==&gt;</a>
+   <a s=3>!</a><v>k</v>. <a s=125>ring_add</a> <a s=112>bool_poly</a> <v>p</v> <v>q</v> (\<v>v</v>:<a s=109>1</a>. <v>k</v>) &lt;=&gt; <a s=66>~</a>(<v>p</v>(\<v>v</v>. <v>k</v>) &lt;=&gt; <v>q</v>(\<v>v</v>. <v>k</v>))`</t>,
+ <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<a s=115>bool_poly</a>; <a s=126>POLY_RING</a>; <a s=127>poly_add</a>; <a s=128>BOOL_RING</a>]);;
+
+<k>let</k> <d s=129>POLY_OF_WORD_COEFF</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a><v>w</v>:N <a s=11>word</a>. <a s=3>!</a><v>k</v>. <a s=130>poly_of_word</a> <v>w</v> (\<v>v</v>:<a s=109>1</a>. <v>k</v>) &lt;=&gt; <a s=8>bit</a> <v>k</v> <v>w</v>`</t>,
+ <a s=19>REWRITE_TAC</a>[<a s=131>poly_of_word</a>]);;
+
+<k>let</k> <d s=132>POLY_MUL_VARPOW_SHIFT</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a><v>n</v> <v>p</v>. <v>p</v> <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a> <a s=7>==&gt;</a>
+   <a s=3>!</a><v>k</v>. <a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) <v>n</v>) <v>p</v>
+     (\<v>v</v>:<a s=109>1</a>. <v>k</v>) &lt;=&gt;
+       <v>n</v> <m c=0>&lt;=</m> <v>k</v> <a s=31>/\</a> <v>p</v>(\<v>v</v>. <v>k</v> <m c=1>-</m> <v>n</v>)`</t>,
+ <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=138>BOOL_POLY_MUL</a>] <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<m c=3>POLY_MUL_UNIVARIATE</m>; <m c=4>coeff</m>] <a s=17>THEN</a>
+ <a s=62>SIMP_TAC</a>[<a s=115>bool_poly</a>; <a s=143>POLY_RING_VAR_POW_1</a>; <a s=128>BOOL_RING</a>; <a s=144>FUN_EQ_THM</a>;
+          <a s=145>FORALL_ONE_THM</a>] <a s=17>THEN</a>
+ <a s=146>GEN_REWRITE_TAC</a> (<a s=147>LAND_CONV</a> <a s=148>o</a> <a s=22>ONCE_DEPTH_CONV</a>) [<a s=149>COND_RAND</a>] <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<a s=150>COND_RATOR</a>] <a s=17>THEN</a>
+ <a s=29>SUBGOAL_THEN</a> <t>`(\<v>a</v>. if <v>a</v> = n then (p:((<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>))(\<v>v</v>:<a s=109>1</a>. k <m c=1>-</m> <v>a</v>) else <a s=151>F</a>) =
+               (\<v>a</v>. if <v>a</v> = n then p(\<v>v</v>. k <m c=1>-</m> n) else <a s=151>F</a>)`</t> <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+  [<a s=19>REWRITE_TAC</a>[<a s=144>FUN_EQ_THM</a>] <a s=17>THEN</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=152>COND_CASES_TAC</a> <a s=17>THEN</a>
+   <a s=53>ASM_REWRITE_TAC</a>[];
+   <a s=29>SUBGOAL_THEN</a> <t>`<a s=151>F</a> = <a s=153>ring_0</a> <a s=114>bool_ring</a>`</t> (<k>fun</k> th -&gt; <a s=154>ONCE_REWRITE_TAC</a>[<a href="#L381">th</a>]) <a s=34>THENL</a>
+    [<a s=19>REWRITE_TAC</a>[<a s=128>BOOL_RING</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+   <a s=19>REWRITE_TAC</a>[<a s=155>RING_SUM_DELTA</a>; <a s=156>IN_NUMSEG</a>; <a s=157>LE_0</a>; <a s=128>BOOL_RING</a>; <a s=158>IN_UNIV</a>] <a s=17>THEN</a>
+   <a s=118>MESON_TAC</a>[]]);;
+
+<k>let</k> <d s=159>AXB_EQ_XAB</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a>(<v>a</v>:<a s=4>int128</a>) (<v>b</v>:<a s=4>int128</a>).
+   <a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> <v>a</v>)
+     (<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) (<a s=130>poly_of_word</a> <v>b</v>)) =
+   <a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) 1)
+     (<a s=130>poly_of_word</a>(<a s=9>word_pmul</a> <v>a</v> <v>b</v> : (256)<a s=11>word</a>))`</t>,
+ <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+ <a s=29>SUBGOAL_THEN</a>
+   <t>`<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) 1 = <a s=135>poly_var</a> <a s=114>bool_ring</a> (<a s=136>one</a>:<a s=109>1</a>)`</t>
+   <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+  [<a s=43>MATCH_MP_TAC</a> <a s=160>RING_POW_1</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=161>POLY_VAR_BOOL_POLY</a>];
+   <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+ <a s=29>SUBGOAL_THEN</a>
+   <t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> (a:<a s=4>int128</a>)) (<a s=130>poly_of_word</a> (b:<a s=4>int128</a>)) =
+               <a s=130>poly_of_word</a>(<a s=9>word_pmul</a> a b : (256)<a s=11>word</a>)`</t> (<k>fun</k> th -&gt;
+   <a s=29>SUBGOAL_THEN</a> <t>`<a s=130>poly_of_word</a>(a:<a s=4>int128</a>) <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a> <a s=31>/\</a>
+                 <a s=130>poly_of_word</a>(b:<a s=4>int128</a>) <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a> <a s=31>/\</a>
+                 (<a s=135>poly_var</a> <a s=114>bool_ring</a> (<a s=136>one</a>:<a s=109>1</a>)) <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a>`</t>
+                   <a s=50>MP_TAC</a> <a s=34>THENL</a>
+    [<a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>; <a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=161>POLY_VAR_BOOL_POLY</a>];
+     <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+   <a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+   <a s=45>ASM_MESON_TAC</a>[<a href="#L400">th</a>; <a s=163>RING_MUL_ASSOC</a>; <a s=164>RING_MUL_SYM</a>; <a s=165>RING_MUL</a>;
+                 <a s=137>GSYM</a> <a s=115>bool_poly</a>]) <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=166>POLY_OF_WORD_PMUL_2N</a>]);;
+
+<k>let</k> <d s=167>QP_EQ_QPMULP</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a>(<v>p</v>:<a s=4>int128</a>).
+   <a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=168>polyval_poly</a> (<a s=130>poly_of_word</a>(<a s=69>word_zx</a> <v>p</v> : (256)<a s=11>word</a>)) =
+   <a s=130>poly_of_word</a>(<a s=9>word_pmul</a>
+                (<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>)
+                           (<a s=69>word_zx</a> <v>p</v> : (256)<a s=11>word</a>) : (512)<a s=11>word</a>)`</t>,
+ <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+ <a s=29>SUBGOAL_THEN</a>
+   <t>`<a s=168>polyval_poly</a> =
+    <a s=130>poly_of_word</a>(<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>)`</t>
+   <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+  [<a s=43>MATCH_MP_TAC</a> <a s=169>POLYVAL_POLY_OF_WORD</a> <a s=17>THEN</a>
+   <a s=21>CONV_TAC</a>(<a s=22>ONCE_DEPTH_CONV</a> <a s=23>DIMINDEX_CONV</a>) <a s=17>THEN</a> <a s=73>ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=166>POLY_OF_WORD_PMUL_2N</a>]);;
+
+<k>let</k> <d s=170>BIT_PMUL_128_BOUND</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a>(<v>a</v>:<a s=4>int128</a>) (<v>b</v>:<a s=4>int128</a>) <v>j</v>. 255 <m c=0>&lt;=</m> <v>j</v> <a s=7>==&gt;</a> <a s=66>~</a><a s=8>bit</a> <v>j</v> (<a s=9>word_pmul</a> <v>a</v> <v>b</v> : (256)<a s=11>word</a>)`</t>,
+ <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<a s=20>BIT_WORD_PMUL_ALT</a>; <a s=171>DIMINDEX_TYBIT0</a>; <a s=71>DIMINDEX_128</a>;
+             <a s=172>DE_MORGAN_THM</a>] <a s=17>THEN</a>
+ <a s=67>ASM_CASES_TAC</a> <t>`j <m c=2>&lt;</m> 2 <m c=5>*</m> 128`</t> <a s=34>THENL</a>
+  [<a s=175>DISJ2_TAC</a> <a s=17>THEN</a>
+   <a s=29>SUBGOAL_THEN</a>
+     <t>`{i | i <m c=0>&lt;=</m> j <a s=31>/\</a> <a s=8>bit</a> i (a:<a s=4>int128</a>) <a s=31>/\</a> <a s=8>bit</a> (j <m c=1>-</m> i) (b:<a s=4>int128</a>)} = {}`</t>
+     <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+    [<a s=19>REWRITE_TAC</a>[<a s=35>EXTENSION</a>; <a s=37>IN_ELIM_THM</a>; <a s=101>NOT_IN_EMPTY</a>] <a s=17>THEN</a>
+     <a s=38>X_GEN_TAC</a> <t>`i:<a s=39>num</a>`</t> <a s=17>THEN</a>
+     <a s=67>ASM_CASES_TAC</a> <t>`128 <m c=0>&lt;=</m> i`</t> <a s=34>THENL</a>
+      [<a s=45>ASM_MESON_TAC</a>[<a s=176>BIT_TRIVIAL_128</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+     <a s=67>ASM_CASES_TAC</a> <t>`128 <m c=0>&lt;=</m> j <m c=1>-</m> i`</t> <a s=34>THENL</a>
+      [<a s=45>ASM_MESON_TAC</a>[<a s=176>BIT_TRIVIAL_128</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+     <a s=49>ASM_ARITH_TAC</a>;
+     <a s=19>REWRITE_TAC</a>[<a s=177>CARD_CLAUSES</a>; <a s=90>ODD</a>]];
+   <a s=178>DISJ1_TAC</a> <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>]);;
+
+<c>(* Infrastructure for GUERON_PROP1 proof                                     *)</c>
+
+<k>let</k> <d s=179>GHASH_IDEAL_MEMBERSHIP</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a><v>w</v>:(256)<a s=11>word</a>. <a s=125>ring_add</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a>(<a s=180>ghash_reduce</a> <v>w</v>))
+   (<a s=130>poly_of_word</a> <v>w</v>)
+                 <a s=97>IN</a> <a s=181>ideal_generated</a> <a s=112>bool_poly</a> {<a s=120>ghash_poly</a>}`</t>,
+  <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+  <a s=50>MP_TAC</a>(<a s=182>SPEC</a> <t>`w:(256)<a s=11>word</a>`</t> <a s=183>POLY_EQUIV_GHASH_REDUCE</a>) <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=184>mod_ghash</a>; <a s=185>cong</a>; <a s=186>BOOL_POLY_SUB</a>] <a s=17>THEN</a>
+  <a s=41>STRIP_TAC</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[]);;
+
+<k>let</k> <d s=187>GHASH_QUOTIENT_EXISTS</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a><v>w</v>:(256)<a s=11>word</a>. <a s=188>?</a><v>q</v>. <v>q</v> <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a> <a s=31>/\</a>
+    <a s=125>ring_add</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a>(<a s=180>ghash_reduce</a> <v>w</v>)) (<a s=130>poly_of_word</a> <v>w</v>) =
+    <a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=120>ghash_poly</a> <v>q</v>`</t>,
+  <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+  <a s=50>MP_TAC</a>(<a s=182>SPEC</a> <t>`w:(256)<a s=11>word</a>`</t> <a s=179>GHASH_IDEAL_MEMBERSHIP</a>) <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a> <t>`<a s=181>ideal_generated</a> <a s=112>bool_poly</a> {<a s=120>ghash_poly</a>} =
+    {<a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=120>ghash_poly</a> x | x | x <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a>}`</t>
+    <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+   [<a s=43>MATCH_MP_TAC</a> <a s=189>IDEAL_GENERATED_SING_ALT</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=190>GHASH_BOOL_POLY</a>];
+    <a s=19>REWRITE_TAC</a>[<a s=37>IN_ELIM_THM</a>] <a s=17>THEN</a> <a s=118>MESON_TAC</a>[]]);;
+
+<k>let</k> <d s=191>QUOTIENT_DEGREE_BOUND</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a><v>q</v>. <v>q</v> <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a> <a s=31>/\</a>
+       <a s=192>poly_deg</a> <a s=114>bool_ring</a> (<a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=120>ghash_poly</a> <v>q</v>) <m c=0>&lt;=</m> 254
+       <a s=7>==&gt;</a> <a s=192>poly_deg</a> <a s=114>bool_ring</a> <v>q</v> <m c=0>&lt;=</m> 126`</t>,
+  <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=41>STRIP_TAC</a> <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`q = <a s=153>ring_0</a> <a s=112>bool_poly</a>`</t> <a s=34>THENL</a>
+   [<a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+    <a s=19>REWRITE_TAC</a>[<a s=115>bool_poly</a>; <a s=126>POLY_RING</a>; <a s=123>POLY_DEG_0</a>] <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+    <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a> <t>`<a s=192>poly_deg</a> <a s=114>bool_ring</a> (<a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=120>ghash_poly</a> q) =
+                128 <m c=6>+</m> <a s=192>poly_deg</a> <a s=114>bool_ring</a> q`</t> <a s=50>MP_TAC</a> <a s=34>THENL</a>
+   [<a s=29>SUBGOAL_THEN</a> <t>`<a s=192>poly_deg</a> <a s=114>bool_ring</a> <a s=120>ghash_poly</a> = 128`</t> (<k>fun</k> th -&gt;
+      <a s=146>GEN_REWRITE_TAC</a> (<a s=195>RAND_CONV</a> <a s=148>o</a> <a s=147>LAND_CONV</a>) [<a s=137>GSYM</a> <a href="#L481">th</a>]) <a s=34>THENL</a>
+     [<a s=19>REWRITE_TAC</a>[<a s=122>POLY_DEG_GHASH_POLY</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=29>SUBGOAL_THEN</a>
+      <t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=120>ghash_poly</a> q = <a s=196>poly_mul</a> <a s=114>bool_ring</a> <a s=120>ghash_poly</a> q`</t>
+      <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+     [<a s=19>REWRITE_TAC</a>[<a s=115>bool_poly</a>; <a s=126>POLY_RING</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=43>MATCH_MP_TAC</a> <a s=197>POLY_DEG_MUL</a> <a s=17>THEN</a>
+    <a s=19>REWRITE_TAC</a>[<a s=198>INTEGRAL_DOMAIN_BOOL_RING</a>] <a s=17>THEN</a>
+    <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+     [<a s=50>MP_TAC</a>(<a s=182>SPEC</a> <t>`<a s=120>ghash_poly</a>`</t> <a s=108>RING_POLYNOMIAL_OF_CARRIER</a>) <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=190>GHASH_BOOL_POLY</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+     [<a s=50>MP_TAC</a>(<a s=182>SPEC</a> <t>`q:(<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>`</t> <a s=108>RING_POLYNOMIAL_OF_CARRIER</a>) <a s=17>THEN</a>
+      <a s=53>ASM_REWRITE_TAC</a>[]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=40>EQ_TAC</a> <a s=34>THENL</a>
+     [<a s=18>DISCH_TAC</a> <a s=17>THEN</a> <a s=50>MP_TAC</a> <a s=119>GHASH_POLY_NONZERO</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[<a s=199>poly_0</a>];
+      <a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+      <a s=105>UNDISCH_TAC</a> <t>`<a s=66>~</a>(q = <a s=153>ring_0</a> <a s=112>bool_poly</a>)`</t> <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=115>bool_poly</a>; <a s=126>POLY_RING</a>] <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[<a s=199>poly_0</a>]];
+    <a s=49>ASM_ARITH_TAC</a>]);;
+
+<k>let</k> <d s=200>PMUL_128_DEG_BOUND</d> = <a s=2>prove</a>(
+  <t>`<a s=3>!</a>(<v>a</v>:<a s=4>int128</a>) (<v>b</v>:<a s=4>int128</a>).
+    <a s=192>poly_deg</a> <a s=114>bool_ring</a> (<a s=130>poly_of_word</a>(<a s=9>word_pmul</a> <v>a</v> <v>b</v> : (256)<a s=11>word</a>)) <m c=0>&lt;=</m> 254`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+  <a s=67>ASM_CASES_TAC</a> <t>`<a s=9>word_pmul</a> (a:<a s=4>int128</a>) (b:<a s=4>int128</a>) : (256)<a s=11>word</a> = <a s=80>word</a> 0`</t> <a s=34>THENL</a>
+   [<a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+    <a s=29>SUBGOAL_THEN</a> <t>`<a s=130>poly_of_word</a>(<a s=80>word</a> 0 : (256)<a s=11>word</a>) = <a s=121>poly_0</a> <a s=114>bool_ring</a>`</t>
+      (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L510">th</a>; <a s=123>POLY_DEG_0</a>]) <a s=34>THENL</a>
+     [<a s=19>REWRITE_TAC</a>[<a s=144>FUN_EQ_THM</a>; <a s=131>poly_of_word</a>; <a s=199>poly_0</a>; <a s=201>poly_const</a>; <a s=128>BOOL_RING</a>;
+                  <a s=202>BIT_WORD_0</a>];
+      <a s=73>ARITH_TAC</a>];
+    <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=203>POLY_DEG_POLY_OF_WORD</a>; <a s=72>DIMINDEX_256</a>] <a s=17>THEN</a>
+  <a s=29>SUBGOAL_THEN</a> <t>`1 <m c=0>&lt;=</m> <a s=204>word_clz</a>(<a s=9>word_pmul</a> (a:<a s=4>int128</a>) (b:<a s=4>int128</a>) : (256)<a s=11>word</a>)`</t>
+    (<k>fun</k> th -&gt; <a s=50>MP_TAC</a> <a href="#L517">th</a> <a s=17>THEN</a> <a s=73>ARITH_TAC</a>) <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=25>ARITH_RULE</a> <t>`1 <m c=0>&lt;=</m> n &lt;=&gt; <a s=66>~</a>(n = 0)`</t>] <a s=17>THEN</a>
+  <a s=19>REWRITE_TAC</a>[<a s=205>WORD_CLZ_EQ_0</a>; <a s=72>DIMINDEX_256</a>] <a s=17>THEN</a>
+  <a s=21>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a> <a s=17>THEN</a>
+  <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`a:<a s=4>int128</a>`</t>; <t>`b:<a s=4>int128</a>`</t>; <t>`255`</t>] <a s=170>BIT_PMUL_128_BOUND</a>) <a s=17>THEN</a>
+  <a s=73>ARITH_TAC</a>);;
+
+<c>(* Helper: coefficient evaluation for multiplication by poly_var             *)</c>
+<c>(* Helper: degree bound for pmul(Q_word, zx(REF m))                          *)</c>
+<k>let</k> <d s=206>RHS_PMUL_BOUND_DIRECT</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a><v>m</v>:<a s=4>int128</a> j. 256 <m c=0>&lt;=</m> j <a s=7>==&gt;</a>
+   <a s=66>~</a><a s=8>bit</a> j (<a s=9>word_pmul</a> (<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>)
+                      (<a s=69>word_zx</a>(<a s=10>bit_reflect128</a> <v>m</v>) : (256)<a s=11>word</a>) : (512)<a s=11>word</a>)`</t>,
+ <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+ <a s=19>REWRITE_TAC</a>[<a s=20>BIT_WORD_PMUL_ALT</a>] <a s=17>THEN</a>
+ <a s=21>CONV_TAC</a>(<a s=22>ONCE_DEPTH_CONV</a> <a s=23>DIMINDEX_CONV</a>) <a s=17>THEN</a>
+ <a s=67>ASM_CASES_TAC</a> <t>`j <m c=2>&lt;</m> 512`</t> <a s=34>THENL</a>
+  [<a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+   <a s=29>SUBGOAL_THEN</a> <t>`{i | i <m c=0>&lt;=</m> j <a s=31>/\</a>
+     <a s=8>bit</a> i (<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>) <a s=31>/\</a>
+     <a s=8>bit</a> (j <m c=1>-</m> i) (<a s=69>word_zx</a>(<a s=10>bit_reflect128</a> (m:<a s=4>int128</a>)) : (256)<a s=11>word</a>)} = {}`</t>
+     <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+    [<a s=19>REWRITE_TAC</a>[<a s=35>EXTENSION</a>; <a s=37>IN_ELIM_THM</a>; <a s=101>NOT_IN_EMPTY</a>] <a s=17>THEN</a>
+     <a s=38>X_GEN_TAC</a> <t>`i:<a s=39>num</a>`</t> <a s=17>THEN</a>
+     <a s=19>REWRITE_TAC</a>[<a s=103>BIT_POLYVAL_WORD</a>; <a s=74>BIT_WORD_ZX_REFLECT</a>] <a s=17>THEN</a>
+     <a s=19>REWRITE_TAC</a>[<a s=100>IN_INSERT</a>; <a s=101>NOT_IN_EMPTY</a>] <a s=17>THEN</a>
+     <a s=49>ASM_ARITH_TAC</a>;
+     <a s=19>REWRITE_TAC</a>[<a s=177>CARD_CLAUSES</a>; <a s=90>ODD</a>]];
+   <a s=53>ASM_REWRITE_TAC</a>[]]);;
+
+<c>(* GUERON_PROP1 -- the main theorem.
+   Proof structure:
+   1. Reduce to mod_polyval congruence via MOD_POLYVAL_WORD_EQ
+   2. Cancel x^128 via MOD_POLYVAL_CANCEL_VARPOW_GEN
+   3. Split into KEY CONGRUENCE (LHS) and RHS branch
+   4. KEY CONGRUENCE: extract quotient, prove coefficient identity using
+      PMUL_GHASH_POLYVAL_REFLECT + PMUL_REFLECT128 + BIT_REFLECT128
+   5. RHS: use GHASH_TWIST_CORRECT + POLYVAL_DOT_CORRECT *)</c>
+<k>let</k> <d s=207>GUERON_PROP1</d> = <a s=2>prove</a>(
+ <t>`<a s=3>!</a><v>a</v> <v>b</v>:<a s=4>int128</a>.
+  <a s=10>bit_reflect128</a>(<a s=180>ghash_reduce</a>(<a s=9>word_pmul</a> (<a s=10>bit_reflect128</a> <v>a</v>) (<a s=10>bit_reflect128</a> <v>b</v>)))
+  = <a s=208>polyval_dot</a> <v>a</v> (<a s=209>ghash_twist</a> <v>b</v>)`</t>,
+  <a s=15>REPEAT</a> <a s=16>GEN_TAC</a> <a s=17>THEN</a>
+  <a s=43>MATCH_MP_TAC</a>(<a s=210>REWRITE_RULE</a>[<a s=211>IMP_IMP</a>] <a s=212>MOD_POLYVAL_WORD_EQ</a>) <a s=17>THEN</a>
+  <a s=213>ABBREV_TAC</a>
+    <t>`w = <a s=9>word_pmul</a> (<a s=10>bit_reflect128</a> a) (<a s=10>bit_reflect128</a> b) : (256)<a s=11>word</a>`</t> <a s=17>THEN</a>
+  <a s=213>ABBREV_TAC</a> <t>`S = <a s=180>ghash_reduce</a> w : <a s=4>int128</a>`</t> <a s=17>THEN</a>
+  <a s=43>MATCH_MP_TAC</a>(<a s=210>REWRITE_RULE</a>[<a s=211>IMP_IMP</a>] <a s=214>MOD_POLYVAL_CANCEL_VARPOW_GEN</a>) <a s=17>THEN</a>
+  <a s=47>EXISTS_TAC</a> <t>`128`</t> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>] <a s=17>THEN</a>
+  <a s=43>MATCH_MP_TAC</a> <a s=215>MOD_POLYVAL_TRANS</a> <a s=17>THEN</a>
+  <a s=47>EXISTS_TAC</a> <t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) 1)
+    (<a s=130>poly_of_word</a> (<a s=9>word_pmul</a> (a:<a s=4>int128</a>) (b:<a s=4>int128</a>) : (256)<a s=11>word</a>))`</t> <a s=17>THEN</a>
+  <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+   [<c>(* KEY CONGRUENCE: REF(S)*x^128 == x*pmul(a,b) mod Q *)</c>
+    <a s=19>REWRITE_TAC</a>[<a s=185>cong</a>; <a s=216>mod_polyval</a>; <a s=186>BOOL_POLY_SUB</a>] <a s=17>THEN</a>
+    <a s=15>REPEAT</a> <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+     [<a s=43>MATCH_MP_TAC</a> <a s=165>RING_MUL</a> <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=162>BOOL_POLY_OF_WORD</a>; <a s=217>POLY_VARPOW_BOOL_POLY</a>];
+      <a s=43>MATCH_MP_TAC</a> <a s=165>RING_MUL</a> <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=162>BOOL_POLY_OF_WORD</a>; <a s=217>POLY_VARPOW_BOOL_POLY</a>];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <c>(* Extract quotient from GHASH_IDEAL_MEMBERSHIP *)</c>
+    <a s=50>MP_TAC</a>(<a s=182>SPEC</a> <t>`w:(256)<a s=11>word</a>`</t> <a s=187>GHASH_QUOTIENT_EXISTS</a>) <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a>(<a s=55>X_CHOOSE_THEN</a> <t>`q:(<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>`</t> <a s=56>STRIP_ASSUME_TAC</a>) <a s=17>THEN</a>
+    <a s=29>SUBGOAL_THEN</a> <t>`<a s=192>poly_deg</a> <a s=114>bool_ring</a> (q:(<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>) <m c=0>&lt;=</m> 126`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+     [<a s=43>MATCH_MP_TAC</a> <a s=191>QUOTIENT_DEGREE_BOUND</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=218>FIRST_X_ASSUM</a>(<a s=33>SUBST1_TAC</a> <a s=148>o</a> <a s=219>SYM</a>) <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a>
+        <t>`<a s=192>poly_deg</a> <a s=114>bool_ring</a>
+         (<a s=125>ring_add</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> (S:<a s=4>int128</a>))
+          (<a s=130>poly_of_word</a> (w:(256)<a s=11>word</a>))) <m c=0>&lt;=</m> 254`</t>
+        <a s=50>MP_TAC</a> <a s=34>THENL</a>
+       [<a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`<a s=10>bit_reflect128</a> (a:<a s=4>int128</a>)`</t>; <t>`<a s=10>bit_reflect128</a> (b:<a s=4>int128</a>)`</t>]
+               <a s=200>PMUL_128_DEG_BOUND</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a> <a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+        <a s=146>GEN_REWRITE_TAC</a> (<a s=147>LAND_CONV</a> <a s=148>o</a> <a s=22>ONCE_DEPTH_CONV</a>) [<a s=115>bool_poly</a>] <a s=17>THEN</a>
+        <a s=43>MATCH_MP_TAC</a> <a s=220>POLY_DEG_RING_ADD_LE</a> <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=162>BOOL_POLY_OF_WORD</a>] <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+        <a s=50>MP_TAC</a>(<a s=221>ISPEC</a> <t>`S:<a s=4>int128</a>`</t> <a s=222>POLY_DEG_POLY_OF_WORD_BOUND</a>) <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=71>DIMINDEX_128</a>] <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+        <a s=53>ASM_REWRITE_TAC</a>[]];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=213>ABBREV_TAC</a> <t>`m = (<a s=223>word_of_poly</a> q : <a s=4>int128</a>)`</t> <a s=17>THEN</a>
+    <a s=29>SUBGOAL_THEN</a> <t>`q = <a s=130>poly_of_word</a> (m:<a s=4>int128</a>)`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+     [<a s=224>EXPAND_TAC</a> <g>"m"</g> <a s=17>THEN</a> <a s=21>CONV_TAC</a> <a s=107>SYM_CONV</a> <a s=17>THEN</a>
+      <a s=43>MATCH_MP_TAC</a> <a s=225>POLY_OF_WORD_OF_POLY</a> <a s=17>THEN</a> <a s=53>ASM_REWRITE_TAC</a>[<a s=71>DIMINDEX_128</a>] <a s=17>THEN</a>
+      <a s=105>UNDISCH_TAC</a> <t>`<a s=192>poly_deg</a> <a s=114>bool_ring</a> (q:(<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>) <m c=0>&lt;=</m> 126`</t> <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=29>SUBGOAL_THEN</a> <t>`<a s=66>~</a><a s=8>bit</a> 127 (m:<a s=4>int128</a>)`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+     [<a s=18>DISCH_TAC</a> <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`127 <m c=0>&lt;=</m> <a s=192>poly_deg</a> <a s=114>bool_ring</a> (<a s=130>poly_of_word</a> (m:<a s=4>int128</a>))`</t>
+        <a s=50>MP_TAC</a> <a s=34>THENL</a>
+       [<a s=19>REWRITE_TAC</a>[<a s=203>POLY_DEG_POLY_OF_WORD</a>; <a s=71>DIMINDEX_128</a>] <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`<a s=66>~</a>(m:<a s=4>int128</a> = <a s=80>word</a> 0)`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+         [<a s=18>DISCH_TAC</a> <a s=17>THEN</a> <a s=105>UNDISCH_TAC</a> <t>`<a s=8>bit</a> 127 (m:<a s=4>int128</a>)`</t> <a s=17>THEN</a>
+          <a s=53>ASM_REWRITE_TAC</a>[<a s=202>BIT_WORD_0</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+        <a s=50>MP_TAC</a>(<a s=57>ISPECL</a> [<t>`m:<a s=4>int128</a>`</t>; <t>`127`</t>] <a s=226>WORD_CLZ_LBOUND</a>) <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[<a s=71>DIMINDEX_128</a>] <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+        <a s=105>UNDISCH_TAC</a> <t>`q = <a s=130>poly_of_word</a> (m:<a s=4>int128</a>)`</t> <a s=17>THEN</a>
+        <a s=54>DISCH_THEN</a>(<a s=33>SUBST1_TAC</a> <a s=148>o</a> <a s=219>SYM</a>) <a s=17>THEN</a>
+        <a s=49>ASM_ARITH_TAC</a>];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <c>(* Convert ideal membership to existential *)</c>
+    <a s=29>SUBGOAL_THEN</a>
+      <t>`<a s=181>ideal_generated</a> <a s=112>bool_poly</a> {<a s=168>polyval_poly</a>} =
+       {<a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=168>polyval_poly</a> x | x | x <a s=97>IN</a> <a s=111>ring_carrier</a> <a s=112>bool_poly</a>}`</t>
+      <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+     [<a s=43>MATCH_MP_TAC</a> <a s=189>IDEAL_GENERATED_SING_ALT</a> <a s=17>THEN</a>
+      <a s=50>MP_TAC</a>(<a s=227>INST_TYPE</a> [<t>`:256`</t>,<t>`:N`</t>] <a s=169>POLYVAL_POLY_OF_WORD</a>) <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=72>DIMINDEX_256</a>; <a s=25>ARITH_RULE</a> <t>`128 <m c=2>&lt;</m> 256`</t>] <a s=17>THEN</a>
+      <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>];
+      <a s=19>REWRITE_TAC</a>[<a s=37>IN_ELIM_THM</a>]] <a s=17>THEN</a>
+    <a s=47>EXISTS_TAC</a>
+      <t>`<a s=130>poly_of_word</a>(<a s=69>word_zx</a>(<a s=10>bit_reflect128</a> (m:<a s=4>int128</a>)) : (256)<a s=11>word</a>)`</t> <a s=17>THEN</a>
+    <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+     [<a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <c>(* Rewrite RHS: Q*poly(zx(REF m)) = poly(pmul(Q_word,zx(REF m))) *)</c>
+    <a s=146>GEN_REWRITE_TAC</a> <a s=195>RAND_CONV</a>
+     [<a s=182>SPEC</a> <t>`<a s=10>bit_reflect128</a> (m:<a s=4>int128</a>)`</t> <a s=167>QP_EQ_QPMULP</a>] <a s=17>THEN</a>
+    <c>(* Commute first term and convert to coefficient form *)</c>
+    <a s=29>SUBGOAL_THEN</a>
+      <t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> (<a s=10>bit_reflect128</a> (S:<a s=4>int128</a>)))
+        (<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) 128) =
+       <a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) 128)
+        (<a s=130>poly_of_word</a> (<a s=10>bit_reflect128</a> S))`</t>
+      <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+     [<a s=43>MATCH_MP_TAC</a> <a s=164>RING_MUL_SYM</a> <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=162>BOOL_POLY_OF_WORD</a>; <a s=217>POLY_VARPOW_BOOL_POLY</a>];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=146>GEN_REWRITE_TAC</a> <a s=228>I</a> [<a s=144>FUN_EQ_THM</a>] <a s=17>THEN</a>
+    <a s=146>GEN_REWRITE_TAC</a> <a s=228>I</a> [<a s=229>FORALL_FUN_FROM_1</a>] <a s=17>THEN</a>
+    <a s=38>X_GEN_TAC</a> <t>`k:<a s=39>num</a>`</t> <a s=17>THEN</a>
+    <c>(* Evaluate LHS coefficients *)</c>
+    <a s=50>MP_TAC</a>(<a s=51>SPECL</a>
+      [<t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) 128)
+         (<a s=130>poly_of_word</a> (<a s=10>bit_reflect128</a> (S:<a s=4>int128</a>)))`</t>;
+       <t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=134>ring_pow</a> <a s=112>bool_poly</a> (<a s=135>poly_var</a> <a s=114>bool_ring</a> <a s=136>one</a>) 1)
+         (<a s=130>poly_of_word</a> (<a s=9>word_pmul</a> (a:<a s=4>int128</a>) (b:<a s=4>int128</a>) : (256)<a s=11>word</a>))`</t>]
+      <a s=124>POLY_ADD_COEFF</a>) <a s=17>THEN</a>
+    <a s=59>ANTS_TAC</a> <a s=34>THENL</a>
+     [<a s=48>CONJ_TAC</a> <a s=17>THEN</a> <a s=43>MATCH_MP_TAC</a> <a s=165>RING_MUL</a> <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=162>BOOL_POLY_OF_WORD</a>; <a s=217>POLY_VARPOW_BOOL_POLY</a>];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a>(<a s=50>MP_TAC</a> <a s=148>o</a> <a s=182>SPEC</a> <t>`k:<a s=39>num</a>`</t>) <a s=17>THEN</a> <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a>
+    <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`128`</t>; <t>`<a s=130>poly_of_word</a>(<a s=10>bit_reflect128</a> (S:<a s=4>int128</a>))`</t>]
+           <a s=132>POLY_MUL_VARPOW_SHIFT</a>) <a s=17>THEN</a>
+    <a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>] <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a>(<a s=50>MP_TAC</a> <a s=148>o</a> <a s=182>SPEC</a> <t>`k:<a s=39>num</a>`</t>) <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=129>POLY_OF_WORD_COEFF</a>] <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a>
+    <a s=50>MP_TAC</a>(<a s=51>SPECL</a>
+           [<t>`1`</t>; <t>`<a s=130>poly_of_word</a>(<a s=9>word_pmul</a> (a:<a s=4>int128</a>) (b:<a s=4>int128</a>) : (256)<a s=11>word</a>)`</t>]
+             <a s=132>POLY_MUL_VARPOW_SHIFT</a>) <a s=17>THEN</a>
+    <a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>] <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a>(<a s=50>MP_TAC</a> <a s=148>o</a> <a s=182>SPEC</a> <t>`k:<a s=39>num</a>`</t>) <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=129>POLY_OF_WORD_COEFF</a>] <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a>
+    <c>(* Evaluate RHS coefficient *)</c>
+    <a s=19>REWRITE_TAC</a>[<a s=129>POLY_OF_WORD_COEFF</a>] <a s=17>THEN</a>
+    <c>(* Case k = 0 *)</c>
+    <a s=67>ASM_CASES_TAC</a> <t>`k = 0`</t> <a s=34>THENL</a>
+     [<a s=53>ASM_REWRITE_TAC</a>[<a s=25>ARITH_RULE</a> <t>`<a s=66>~</a>(128 <m c=0>&lt;=</m> 0)`</t>; <a s=25>ARITH_RULE</a> <t>`<a s=66>~</a>(1 <m c=0>&lt;=</m> 0)`</t>] <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=20>BIT_WORD_PMUL_ALT</a>] <a s=17>THEN</a>
+      <a s=21>CONV_TAC</a>(<a s=22>ONCE_DEPTH_CONV</a> <a s=23>DIMINDEX_CONV</a>) <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=25>ARITH_RULE</a> <t>`0 <m c=2>&lt;</m> 512`</t>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`{i | i <m c=0>&lt;=</m> 0 <a s=31>/\</a>
+        <a s=8>bit</a> i (<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>) <a s=31>/\</a>
+        <a s=8>bit</a> (0 <m c=1>-</m> i) (<a s=69>word_zx</a>(<a s=10>bit_reflect128</a> (m:<a s=4>int128</a>)) : (256)<a s=11>word</a>)} = {}`</t>
+        (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L686">th</a>; <a s=177>CARD_CLAUSES</a>; <a s=90>ODD</a>]) <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=35>EXTENSION</a>; <a s=37>IN_ELIM_THM</a>; <a s=101>NOT_IN_EMPTY</a>; <a s=230>LE</a>; <a s=106>SUB_0</a>] <a s=17>THEN</a>
+      <a s=19>REWRITE_TAC</a>[<a s=74>BIT_WORD_ZX_REFLECT</a>; <a s=25>ARITH_RULE</a> <t>`127 <m c=1>-</m> 0 = 127`</t>] <a s=17>THEN</a>
+      <a s=45>ASM_MESON_TAC</a>[];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=29>SUBGOAL_THEN</a> <t>`1 <m c=0>&lt;=</m> k`</t> <a s=42>ASSUME_TAC</a> <a s=34>THENL</a>
+    [<a s=49>ASM_ARITH_TAC</a>; <a s=53>ASM_REWRITE_TAC</a>[]] <a s=17>THEN</a>
+    <c>(* Case k &gt; 255: degree bounds *)</c>
+    <a s=67>ASM_CASES_TAC</a> <t>`k <m c=0>&lt;=</m> 255`</t> <a s=34>THENL</a>
+     [<a s=46>ALL_TAC</a>;
+      <a s=29>SUBGOAL_THEN</a>
+        <t>`<a s=66>~</a><a s=8>bit</a> k (<a s=9>word_pmul</a>
+                 (<a s=80>word</a> 598152598103212142806713177126155059201 : (256)<a s=11>word</a>)
+        (<a s=69>word_zx</a>(<a s=10>bit_reflect128</a> (m:<a s=4>int128</a>)) : (256)<a s=11>word</a>) : (512)<a s=11>word</a>)`</t>
+          (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L700">th</a>]) <a s=34>THENL</a>
+       [<a s=43>MATCH_MP_TAC</a> <a s=206>RHS_PMUL_BOUND_DIRECT</a> <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`<a s=66>~</a><a s=8>bit</a> (k<m c=1>-</m>1) (<a s=9>word_pmul</a> (a:<a s=4>int128</a>) (b:<a s=4>int128</a>) : (256)<a s=11>word</a>)`</t>
+        (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L703">th</a>]) <a s=34>THENL</a>
+       [<a s=43>MATCH_MP_TAC</a> <a s=170>BIT_PMUL_128_BOUND</a> <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=67>ASM_CASES_TAC</a> <t>`128 <m c=0>&lt;=</m> k`</t> <a s=34>THENL</a>
+       [<a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`<a s=66>~</a><a s=8>bit</a> (k<m c=1>-</m>128) (<a s=10>bit_reflect128</a> (S:<a s=4>int128</a>))`</t>
+          (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L708">th</a>]) <a s=17>THEN</a>
+        <a s=43>MATCH_MP_TAC</a> <a s=176>BIT_TRIVIAL_128</a> <a s=17>THEN</a> <a s=49>ASM_ARITH_TAC</a>;
+        <a s=53>ASM_REWRITE_TAC</a>[]]] <a s=17>THEN</a>
+    <c>(* Main case: 1 &lt;= k &lt;= 255. Use PMUL_GHASH_POLYVAL_REFLECT *)</c>
+    <a s=154>ONCE_REWRITE_TAC</a>[<a s=231>WORD_PMUL_SYM</a>] <a s=17>THEN</a>
+    <a s=50>MP_TAC</a>(<a s=182>SPEC</a> <t>`m:<a s=4>int128</a>`</t> <a s=104>PMUL_GHASH_POLYVAL_REFLECT</a>) <a s=17>THEN</a>
+    <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a>(<a s=50>MP_TAC</a> <a s=148>o</a> <a s=182>SPEC</a> <t>`k:<a s=39>num</a>`</t>) <a s=17>THEN</a>
+    <a s=59>ANTS_TAC</a> <a s=34>THENL</a> [<a s=49>ASM_ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <a s=54>DISCH_THEN</a>(<a s=33>SUBST1_TAC</a> <a s=148>o</a> <a s=219>SYM</a>) <a s=17>THEN</a>
+    <c>(* Derive bit-level form of assumption: bit j (pmul(zx m, P_word)) &lt;=&gt; ~(bit
+       j S &lt;=&gt; bit j w) *)</c>
+    <a s=29>SUBGOAL_THEN</a> <t>`<a s=3>!</a><v>j</v>. <a s=8>bit</a> <v>j</v> (<a s=9>word_pmul</a> (<a s=69>word_zx</a> (m:<a s=4>int128</a>) : (256)<a s=11>word</a>)
+        (<a s=80>word</a> 340282366920938463463374607431768211591 : (256)<a s=11>word</a>) :
+          (512)<a s=11>word</a>) &lt;=&gt;
+      <a s=66>~</a>(<a s=8>bit</a> <v>j</v> (S:<a s=4>int128</a>) &lt;=&gt; <a s=8>bit</a> <v>j</v> (w:(256)<a s=11>word</a>))`</t>
+      (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L724">th</a>]) <a s=34>THENL</a>
+     [<a s=16>GEN_TAC</a> <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`<a s=130>poly_of_word</a> (<a s=9>word_pmul</a> (<a s=69>word_zx</a> (m:<a s=4>int128</a>) : (256)<a s=11>word</a>)
+        (<a s=80>word</a> 340282366920938463463374607431768211591 : (256)<a s=11>word</a>) :
+          (512)<a s=11>word</a>) =
+        <a s=125>ring_add</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> (S:<a s=4>int128</a>))
+          (<a s=130>poly_of_word</a> (w:(256)<a s=11>word</a>))`</t>
+        (<k>fun</k> th -&gt; <a s=50>MP_TAC</a>(<a s=232>AP_TERM</a> <t>`\<v>p</v>:(<a s=109>1</a>-&gt;<a s=39>num</a>)-&gt;<a s=110>bool</a>. <v>p</v> (\<v>v</v>:<a s=109>1</a>. j)`</t> <a href="#L731">th</a>)) <a s=34>THENL</a>
+       [<a s=19>REWRITE_TAC</a>[<a s=166>POLY_OF_WORD_PMUL_2N</a>] <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a>
+          <t>`<a s=130>poly_of_word</a> (<a s=69>word_zx</a> (m:<a s=4>int128</a>) : (256)<a s=11>word</a>) =
+           <a s=130>poly_of_word</a> (m:<a s=4>int128</a>)`</t>
+          <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+         [<a s=43>MATCH_MP_TAC</a> <a s=233>POLY_OF_WORD_ZX</a> <a s=17>THEN</a>
+          <a s=21>CONV_TAC</a>(<a s=22>ONCE_DEPTH_CONV</a> <a s=23>DIMINDEX_CONV</a>) <a s=17>THEN</a> <a s=73>ARITH_TAC</a>; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> (m:<a s=4>int128</a>))
+          (<a s=130>poly_of_word</a>
+           (<a s=80>word</a> 340282366920938463463374607431768211591 : (256)<a s=11>word</a>)) =
+          <a s=133>ring_mul</a> <a s=112>bool_poly</a>
+            (<a s=130>poly_of_word</a>
+             (<a s=80>word</a> 340282366920938463463374607431768211591 : (256)<a s=11>word</a>))
+            (<a s=130>poly_of_word</a> (m:<a s=4>int128</a>))`</t>
+          <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+         [<a s=43>MATCH_MP_TAC</a> <a s=164>RING_MUL_SYM</a> <a s=17>THEN</a>
+          <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=115>bool_poly</a>; <a s=162>BOOL_POLY_OF_WORD</a>]; <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+        <a s=21>CONV_TAC</a> <a s=107>SYM_CONV</a> <a s=17>THEN</a>
+        <a s=105>UNDISCH_TAC</a>
+          <t>`<a s=125>ring_add</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> (<a s=180>ghash_reduce</a> w)) (<a s=130>poly_of_word</a> w) =
+          <a s=133>ring_mul</a> <a s=112>bool_poly</a> <a s=120>ghash_poly</a> q`</t> <a s=17>THEN</a>
+        <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+        <a s=50>MP_TAC</a>(<a s=227>INST_TYPE</a> [<t>`:256`</t>,<t>`:N`</t>] <a s=234>GHASH_POLY_OF_WORD</a>) <a s=17>THEN</a>
+        <a s=21>CONV_TAC</a>(<a s=22>ONCE_DEPTH_CONV</a> <a s=23>DIMINDEX_CONV</a>) <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=25>ARITH_RULE</a> <t>`128 <m c=2>&lt;</m> 256`</t>] <a s=17>THEN</a>
+        <a s=62>SIMP_TAC</a>[];
+        <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`<a s=130>poly_of_word</a>(S:<a s=4>int128</a>)`</t>; <t>`<a s=130>poly_of_word</a>(w:(256)<a s=11>word</a>)`</t>]
+               <a s=124>POLY_ADD_COEFF</a>) <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>] <a s=17>THEN</a>
+        <a s=54>DISCH_THEN</a>(<a s=50>MP_TAC</a> <a s=148>o</a> <a s=182>SPEC</a> <t>`j:<a s=39>num</a>`</t>) <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=129>POLY_OF_WORD_COEFF</a>] <a s=17>THEN</a>
+        <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[<a s=129>POLY_OF_WORD_COEFF</a>] <a s=17>THEN</a> <a s=21>CONV_TAC</a> <m c=7>TAUT</m>];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <c>(* Rewrite bit (255-k) w using PMUL_REFLECT128 *)</c>
+    <a s=29>SUBGOAL_THEN</a>
+      <t>`<a s=8>bit</a> (255 <m c=1>-</m> k) (w:(256)<a s=11>word</a>) &lt;=&gt;
+       <a s=8>bit</a> (k <m c=1>-</m> 1) (<a s=9>word_pmul</a> (b:<a s=4>int128</a>) (a:<a s=4>int128</a>) : (256)<a s=11>word</a>)`</t>
+      <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+     [<a s=224>EXPAND_TAC</a> <g>"w"</g> <a s=17>THEN</a>
+      <a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`a:<a s=4>int128</a>`</t>; <t>`b:<a s=4>int128</a>`</t>; <t>`255 <m c=1>-</m> k`</t>] <a s=1>PMUL_REFLECT128</a>) <a s=17>THEN</a>
+      <a s=59>ANTS_TAC</a> <a s=34>THENL</a>
+      [<a s=105>UNDISCH_TAC</a> <t>`k <m c=0>&lt;=</m> 255`</t> <a s=17>THEN</a> <a s=105>UNDISCH_TAC</a> <t>`1 <m c=0>&lt;=</m> k`</t> <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+       <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`254 <m c=1>-</m> (255 <m c=1>-</m> k) = k <m c=1>-</m> 1`</t> (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L776">th</a>]) <a s=34>THENL</a>
+       [<a s=105>UNDISCH_TAC</a> <t>`k <m c=0>&lt;=</m> 255`</t> <a s=17>THEN</a> <a s=105>UNDISCH_TAC</a> <t>`1 <m c=0>&lt;=</m> k`</t> <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+        <a s=54>DISCH_THEN</a> <a s=33>SUBST1_TAC</a> <a s=17>THEN</a>
+        <a s=146>GEN_REWRITE_TAC</a> (<a s=195>RAND_CONV</a> <a s=148>o</a> <a s=195>RAND_CONV</a>) [<a s=231>WORD_PMUL_SYM</a>] <a s=17>THEN</a>
+        <a s=19>REWRITE_TAC</a>[]];
+      <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+    <c>(* Case split on 128 &lt;= k *)</c>
+    <a s=67>ASM_CASES_TAC</a> <t>`128 <m c=0>&lt;=</m> k`</t> <a s=34>THENL</a>
+     [<a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`<a s=8>bit</a> (255 <m c=1>-</m> k) (S:<a s=4>int128</a>) = <a s=8>bit</a> (k <m c=1>-</m> 128) (<a s=10>bit_reflect128</a> S)`</t>
+        <a s=33>SUBST1_TAC</a> <a s=34>THENL</a>
+       [<a s=50>MP_TAC</a>(<a s=51>SPECL</a> [<t>`S:<a s=4>int128</a>`</t>; <t>`k <m c=1>-</m> 128`</t>] <a s=52>BIT_REFLECT128</a>) <a s=17>THEN</a>
+        <a s=59>ANTS_TAC</a> <a s=34>THENL</a>
+         [<a s=105>UNDISCH_TAC</a> <t>`k <m c=0>&lt;=</m> 255`</t> <a s=17>THEN</a> <a s=105>UNDISCH_TAC</a> <t>`128 <m c=0>&lt;=</m> k`</t> <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+          <a s=46>ALL_TAC</a>] <a s=17>THEN</a>
+        <a s=29>SUBGOAL_THEN</a> <t>`127 <m c=1>-</m> (k <m c=1>-</m> 128) = 255 <m c=1>-</m> k`</t>
+          (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L792">th</a>]) <a s=34>THENL</a>
+         [<a s=105>UNDISCH_TAC</a> <t>`k <m c=0>&lt;=</m> 255`</t> <a s=17>THEN</a> <a s=105>UNDISCH_TAC</a> <t>`128 <m c=0>&lt;=</m> k`</t> <a s=17>THEN</a> <a s=73>ARITH_TAC</a>;
+          <a s=54>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L794">th</a>])];
+        <a s=19>REWRITE_TAC</a>[]];
+      <a s=53>ASM_REWRITE_TAC</a>[] <a s=17>THEN</a>
+      <a s=29>SUBGOAL_THEN</a> <t>`<a s=66>~</a><a s=8>bit</a> (255 <m c=1>-</m> k) (S:<a s=4>int128</a>)`</t> (<k>fun</k> th -&gt; <a s=19>REWRITE_TAC</a>[<a href="#L797">th</a>]) <a s=17>THEN</a>
+      <a s=43>MATCH_MP_TAC</a> <a s=176>BIT_TRIVIAL_128</a> <a s=17>THEN</a>
+      <a s=105>UNDISCH_TAC</a> <t>`<a s=66>~</a>(128 <m c=0>&lt;=</m> k)`</t> <a s=17>THEN</a> <a s=73>ARITH_TAC</a>];
+    <c>(* RHS branch: a*x*b == polyval_dot(a, ghash_twist b)*x^128 mod Q *)</c>
+    <a s=154>ONCE_REWRITE_TAC</a>[<a s=237>MOD_POLYVAL_SYM</a>] <a s=17>THEN</a>
+    <a s=43>MATCH_MP_TAC</a> <a s=215>MOD_POLYVAL_TRANS</a> <a s=17>THEN</a>
+    <a s=47>EXISTS_TAC</a>
+      <t>`<a s=133>ring_mul</a> <a s=112>bool_poly</a> (<a s=130>poly_of_word</a> (a:<a s=4>int128</a>))
+       (<a s=130>poly_of_word</a> (<a s=209>ghash_twist</a> (b:<a s=4>int128</a>)))`</t> <a s=17>THEN</a>
+    <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+     [<a s=19>REWRITE_TAC</a>[<a s=238>POLYVAL_DOT_CORRECT</a>];
+      <a s=19>REWRITE_TAC</a>[<a s=137>GSYM</a> <a s=159>AXB_EQ_XAB</a>] <a s=17>THEN</a>
+      <a s=43>MATCH_MP_TAC</a> <a s=239>MOD_POLYVAL_MUL</a> <a s=17>THEN</a> <a s=19>REWRITE_TAC</a>[<a s=162>BOOL_POLY_OF_WORD</a>] <a s=17>THEN</a>
+      <a s=48>CONJ_TAC</a> <a s=34>THENL</a>
+       [<a s=19>REWRITE_TAC</a>[<a s=240>MOD_POLYVAL_REFL</a>; <a s=162>BOOL_POLY_OF_WORD</a>];
+        <a s=19>REWRITE_TAC</a>[<a s=241>GHASH_TWIST_CORRECT</a>]]]]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* NIST GHASH "dot" operation and recursive GHASH definition.                *)</c>
+<c>(*                                                                           *)</c>
+<c>(* nist_dot is the native NIST GHASH multiply: bit-reflect inputs,           *)</c>
+<c>(* carry-less multiply, reduce mod P(x), bit-reflect the result.             *)</c>
+<c>(*                                                                           *)</c>
+<c>(* nist_ghash is defined recursively using nist_dot, matching the NIST       *)</c>
+<c>(* SP 800-38D specification directly.                                        *)</c>
+<c>(*                                                                           *)</c>
+<c>(* NIST_GHASH_IS_POLYVAL bridges to ghash_polyval_acc via GUERON_PROP1.      *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(* GUERON_PROP1 restated in terms of nist_dot                                *)</c>
+<k>let</k> <d s=242>NIST_DOT_IS_POLYVAL_DOT</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>a</v> <v>b</v>:<a s=4>int128</a>. <a s=243>nist_dot</a> <v>a</v> <v>b</v> = <a s=208>polyval_dot</a> <v>a</v> (<a s=209>ghash_twist</a> <v>b</v>)`</t>,
+  <a s=19>REWRITE_TAC</a>[<a s=244>nist_dot</a>; <a s=207>GUERON_PROP1</a>]);;
+
+<c>(* The core bridge: NIST GHASH = POLYVAL Horner with twisted key.            *)</c>
+<c>(* Proof by list induction; the step case uses GUERON_PROP1 via              *)</c>
+<c>(* NIST_DOT_IS_POLYVAL_DOT to rewrite nist_dot to polyval_dot.               *)</c>
+<k>let</k> <d s=245>NIST_GHASH_IS_POLYVAL</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>h</v> <v>acc</v> <v>xs</v>. <a s=246>nist_ghash</a> <v>h</v> <v>acc</v> <v>xs</v> = <a s=247>ghash_polyval_acc</a> (<a s=209>ghash_twist</a> <v>h</v>) <v>acc</v> <v>xs</v>`</t>,
+  <a s=16>GEN_TAC</a> <a s=17>THEN</a> <a s=154>ONCE_REWRITE_TAC</a>[<a s=248>SWAP_FORALL_THM</a>] <a s=17>THEN</a>
+  <a s=249>LIST_INDUCT_TAC</a> <a s=17>THEN</a>
+  <a s=53>ASM_REWRITE_TAC</a>[<a s=250>nist_ghash</a>; <a s=251>ghash_polyval_acc</a>; <a s=242>NIST_DOT_IS_POLYVAL_DOT</a>]);;
+
+<k>let</k> <d s=252>NIST_GHASH_APPEND</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>h</v> <v>xs</v> <v>ys</v> <v>acc</v>. <a s=246>nist_ghash</a> <v>h</v> <v>acc</v> (<a s=253>APPEND</a> <v>xs</v> <v>ys</v>) =
+                 <a s=246>nist_ghash</a> <v>h</v> (<a s=246>nist_ghash</a> <v>h</v> <v>acc</v> <v>xs</v>) <v>ys</v>`</t>,
+  <a s=19>REWRITE_TAC</a>[<a s=245>NIST_GHASH_IS_POLYVAL</a>; <a s=254>GHASH_ACC_APPEND</a>]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[551,""],[112,"../../hol-light/tactics.ml.html"],[60,"../../hol-light/bool.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[85,"../../hol-light/int.ml.html"],[57,"../../hol-light/arith.ml.html"],[552,"ghash_nist_defs.ml.html"],[105,"../../hol-light/realax.ml.html"],[109,"../../hol-light/simp.ml.html"],[70,"../../hol-light/equal.ml.html"],[65,"../../hol-light/cart.ml.html"],[108,"../../hol-light/sets.ml.html"],[97,"../../hol-light/nums.ml.html"],[93,"../../hol-light/meson.ml.html"],[66,"../../hol-light/class.ml.html"],[62,"../../hol-light/calc_num.ml.html"],[115,"../../hol-light/trivia.ml.html"],[72,"../../hol-light/fusion.ml.html"],[52,"../../hol-light/Library/ringtheory.ml.html"],[550,"ghash.ml.html"],[562,"polyval.ml.html"],[88,"../../hol-light/lib.ml.html"],[87,"../../hol-light/iterate.ml.html"],[563,"polyval_ghash.ml.html"],[114,"../../hol-light/theorems.ml.html"],[89,"../../hol-light/lists.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,33,0],[2,907,115],[3,244,70],[4,423,1040],[5,75,564],[6,274,273],[3,159,69],[4,430,952],[4,6033,1017],[7,21,11],[4,397,1034],[5,122,571],[8,1764,255],[6,842,281],[2,183,16],[2,518,65],[2,134,8],[2,432,57],[9,666,55],[4,6036,793],[2,350,46],[10,214,31],[11,388,66],[9,738,76],[5,2159,492],[5,78,565],[8,1767,256],[6,278,274],[2,705,92],[12,2017,706],[3,98,68],[12,145,698],[2,404,53],[2,134,9],[12,45,1],[12,225,39],[12,63,4],[2,472,62],[13,62,38],[2,451,59],[2,688,89],[2,249,32],[2,582,73],[7,65,5],[14,979,70],[2,177,14],[2,474,64],[2,538,67],[5,2192,494],[2,446,58],[3,263,32],[7,24,1],[9,675,59],[2,639,79],[2,642,80],[2,671,85],[3,294,36],[12,2406,343],[2,762,100],[2,192,19],[12,1418,249],[9,732,73],[12,3609,484],[12,116,15],[1,111,1],[3,429,74],[15,165,18],[1,118,2],[4,3551,1004],[4,3602,507],[4,57,11],[4,58,12],[5,2190,493],[1,130,3],[7,20,0],[4,5924,781],[4,444,73],[1,141,4],[4,8943,940],[4,535,956],[4,2125,980],[4,2624,991],[1,147,5],[1,154,6],[4,2646,414],[4,538,92],[6,334,57],[6,857,134],[16,1478,40],[6,720,113],[6,219,272],[6,1250,190],[2,603,74],[6,387,67],[6,1011,155],[1,174,7],[12,39,680],[4,2127,328],[4,872,154],[12,202,36],[12,174,29],[2,180,15],[1,193,8],[1,220,9],[2,458,60],[6,845,131],[10,333,39],[1,342,10],[17,55,20],[18,114,75],[19,45,2673],[20,82,48],[19,23300,2765],[19,21919,2751],[20,81,5],[19,24178,1854],[12,422,69],[14,981,71],[1,350,11],[20,263,51],[19,23315,2768],[20,302,31],[19,27723,2081],[1,355,12],[19,61,2677],[19,23985,1832],[19,23323,1767],[19,21921,1600],[1,361,13],[20,105,50],[20,104,11],[1,365,14],[19,65,2678],[19,718,2684],[19,23335,2774],[17,58,19],[10,373,43],[21,587,36],[19,27657,2073],[20,38,3],[19,27424,2045],[20,35,2],[20,23,1],[15,35,3],[17,86,14],[9,662,53],[10,145,23],[22,28,7],[15,351,48],[15,355,49],[3,426,73],[15,405,56],[19,49,2674],[9,670,57],[19,1150,149],[23,47,7],[6,322,55],[12,178,30],[1,386,15],[19,736,110],[20,93,8],[20,107,12],[19,138,19],[19,125,17],[19,114,15],[20,244,26],[1,412,16],[21,37,46],[21,49,3],[1,427,17],[11,354,59],[15,185,20],[5,130,572],[6,146,271],[2,550,69],[7,72,6],[12,2019,308],[2,544,68],[1,449,18],[20,494,54],[19,4567,2702],[3,249,31],[20,497,45],[20,315,32],[5,1164,373],[20,88,7],[1,458,19],[3,326,71],[19,4757,545],[20,267,28],[1,470,20],[19,27706,2783],[5,105,570],[6,49,270],[10,139,22],[19,23330,2773],[19,28125,2120],[19,21946,1604],[19,23314,1764],[1,503,21],[19,23310,1763],[4,549,94],[20,122,14],[4,5461,1014],[4,5626,750],[1,526,22],[1,555,23],[24,35,31],[24,474,38],[9,644,46],[25,95,15],[21,651,41],[9,748,79],[21,751,45],[21,112,9],[21,89,5],[20,97,9],[2,698,91],[10,66,7],[19,28379,2133],[3,286,35],[20,138,15],[20,102,49],[9,766,80],[20,161,18],[4,5612,747],[18,559,60],[22,20,3],[19,27371,2039],[6,273,45],[4,6119,800],[10,57,5],[20,175,19],[20,275,30],[15,171,19],[15,371,52],[21,104,8],[24,39,1],[21,135,11],[21,94,6],[24,552,30],[1,827,24],[7,82,12],[7,81,7],[1,834,25],[7,91,13],[24,62,32],[25,233,34],[26,17,0],[7,90,8],[24,61,2],[1,840,26],[26,35,151],[24,67,3]];window.HOLDOC_SETS=[[5,6],[12,13,14],[26,27,28],[139,140],[141,142],[173,174],[193,194],[235,236]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

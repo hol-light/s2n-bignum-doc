@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/branch.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/branch.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/branch.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (7)</summary><ul class="outline"><li class="k-constant"><a href="#L26" title="branch_mc">branch_mc</a></li>
+<li class="k-definition"><a href="#L26" title="branch_mc">branch_mc</a></li>
+<li class="k-value"><a href="#L38" title="EXEC">EXEC</a></li>
+<li class="k-theorem"><a href="#L40" title="branch_SPEC">branch_SPEC</a></li>
+<li class="k-value"><a href="#L122" title="branch_next_mc">branch_next_mc</a></li>
+<li class="k-value"><a href="#L125" title="BRANCH_NEXT_EXEC">BRANCH_NEXT_EXEC</a></li>
+<li class="k-theorem"><a href="#L127" title="BRANCH_NEXT_EVENT">BRANCH_NEXT_EVENT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">arm/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="137"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Prove a property of a simple program that has a conditional branch.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+
+<c>(* The following program
+  0:   eb02003f        cmp     x1, x2
+  4:   54000068        b.hi    10 &lt;BB2&gt;
+  8:   aa0203e0        mov     x0, x2
+  c:   d65f03c0        ret
+
+0000000000000010 &lt;BB2&gt;:
+  10:   aa0103e0        mov     x0, x1
+  14:   d65f03c0        ret
+
+  .. copies max(x1,x2) to x0 and returns to the caller.
+  Let's prove this property.
+*)</c>
+
+<k>let</k> <d s=1>branch_mc</d> = <m c=0>new_definition</m> <t>`<d s=4>branch_mc</d> = [
+    <a s=5>word</a> 0x3f; <a s=5>word</a> 0x00; <a s=5>word</a> 0x02; <a s=5>word</a> 0xeb; // cmp     x1, x2
+    <a s=5>word</a> 0x68; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0x54; // b.hi    10 <m c=1>&lt;</m>BB2<m c=2>&gt;</m>
+
+    <a s=5>word</a> 0xe0; <a s=5>word</a> 0x03; <a s=5>word</a> 0x02; <a s=5>word</a> 0xaa; // mov     x0, x2
+    <a s=5>word</a> 0xc0; <a s=5>word</a> 0x03; <a s=5>word</a> 0x5f; <a s=5>word</a> 0xd6; // ret
+
+  // BB2:
+    <a s=12>word</a> 0xe0; <a s=5>word</a> 0x03; <a s=5>word</a> 0x01; <a s=5>word</a> 0xaa; // mov     x0, x1
+    <a s=5>word</a> 0xc0; <a s=5>word</a> 0x03; <a s=5>word</a> 0x5f; <a s=5>word</a> 0xd6  // ret
+  ]:((8)<a s=12>word</a>)<a s=13>list</a>`</t>;;
+
+<k>let</k> <d s=14>EXEC</d> = <a s=15>ARM_MK_EXEC_RULE</a> <a s=1>branch_mc</a>;;
+
+<k>let</k> <d s=16>branch_SPEC</d> = <a s=17>prove</a>(
+  <t>`forall <v>pc</v> <v>pcret</v> <v>a</v> <v>b</v>.
+  <a s=18>ensures</a> <a s=19>arm</a>
+    // Precondition
+    (\<v>s</v>. <a s=20>aligned_bytes_loaded</a> <v>s</v> (<a s=5>word</a> <v>pc</v>) <a s=4>branch_mc</a> <a s=21>/\</a>
+         <a s=22>read</a> <a s=23>X30</a> <v>s</v> = <a s=5>word</a> <v>pcret</v> <a s=21>/\</a>
+         <a s=22>read</a> PC <v>s</v> = <a s=5>word</a> <v>pc</v> <a s=21>/\</a>
+         <a s=22>read</a> <a s=24>X1</a> <v>s</v> = <a s=5>word</a> <v>a</v> <a s=21>/\</a>
+         <a s=22>read</a> <a s=25>X2</a> <v>s</v> = <a s=5>word</a> <v>b</v>)
+    // Postcondition
+    (\<v>s</v>. <a s=22>read</a> PC <v>s</v> = <a s=5>word</a> <v>pcret</v> <a s=21>/\</a>
+         <a s=22>read</a> <a s=26>X0</a> <v>s</v> = <a s=27>word_umax</a> (<a s=5>word</a> <v>a</v>) (<a s=5>word</a> <v>b</v>))
+    // Registers (and memory locations) that may change after execution.
+    // ',,' is composition of relations.
+    (<a s=28>MAYCHANGE</a> [PC;<a s=26>X0</a>] ,, <a s=28>MAYCHANGE</a> <a s=29>SOME_FLAGS</a> ,,
+     // Branch instructions raise observable microarchitectural events<a s=30>!</a>
+     <a s=28>MAYCHANGE</a> [events])`</t>,
+  <c>(* Strips the outermost universal quantifier from the conclusion of a goal *)</c>
+  <a s=31>REPEAT</a> <a s=32>STRIP_TAC</a> <a s=33>THEN</a>
+  <c>(* ENSURES_FINAL_STATE_TAC does not understand SOME_FLAGS in MAYCHANGE. Let's
+     unfold this in advance. *)</c>
+  <a s=34>REWRITE_TAC</a> [<a s=35>SOME_FLAGS</a>] <a s=33>THEN</a>
+
+  <c>(* Let's do symbolic execution until it hits the branch instruction. *)</c>
+  <a s=36>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=33>THEN</a>
+  <a s=37>ARM_STEPS_TAC</a> <a s=14>EXEC</a> (1<a s=38>--</a>2) <a s=33>THEN</a>
+
+  <c>(* The PC has the following symbolic expression:
+    `read PC s2 =
+      (if val (word b) &lt;= val (word a) /\
+          ~(val (word_sub (word a) (word b)) = 0)
+       then word (pc + 16)
+       else word (pc + 8))`
+    Let's do case analysis on the condition of this if expression.
+
+    First, move this assumption to the antecendent of the goal so the goal
+    becomes:
+      (read PC s2 = ...) ==&gt; eventually arm ...
+  *)</c>
+  <a s=39>FIRST_X_ASSUM</a> <a s=40>MP_TAC</a> <a s=33>THEN</a>
+
+  <c>(* Recognize the if condition and create two subgoals . *)</c>
+  <a s=41>COND_CASES_TAC</a> <a s=42>THENL</a> [
+    <c>(** Case 1: if the branch was taken! **)</c>
+    <c>(* Let's name the hypothesis first. *)</c>
+    <a s=43>POP_ASSUM</a> (<a s=44>LABEL_TAC</a> <g>"Hcond"</g>) <a s=33>THEN</a>
+    <a s=45>DISCH_TAC</a> <a s=33>THEN</a>
+
+    <c>(* Do symbolic execution on the remaining two insts. *)</c>
+    <a s=37>ARM_STEPS_TAC</a> <a s=14>EXEC</a> (3<a s=38>--</a>4) <a s=33>THEN</a>
+    <a s=46>ENSURES_FINAL_STATE_TAC</a> <a s=33>THEN</a>
+    <a s=47>ASM_REWRITE_TAC</a>[] <a s=33>THEN</a>
+
+    <c>(* The remaining goal is `word a = word (MAX a b).` *)</c>
+    <a s=48>REMOVE_THEN</a> <g>"Hcond"</g> <a s=40>MP_TAC</a> <a s=33>THEN</a>
+    <c>(* WORD_UMAX: `forall x y. word_umax x y = (if val x &lt;= val y then y else x)`
+       VAL_WORD_SUB_EQ_0: `forall x y. val (word_sub x y) = 0 &lt;=&gt; val x = val y` *)</c>
+    <a s=34>REWRITE_TAC</a>[<a s=49>WORD_UMAX</a>;<a s=50>VAL_WORD_SUB_EQ_0</a>] <a s=33>THEN</a>
+    <c>(* Let ARITH_TAC deal with reasoning on relational equations. *)</c>
+    <a s=51>ARITH_TAC</a>;
+
+
+    <c>(** Case 2: if the branch was not taken! **)</c>
+    <c>(* Let's name the hypothesis first. *)</c>
+    <a s=43>POP_ASSUM</a> (<a s=44>LABEL_TAC</a> <g>"Hcond"</g>) <a s=33>THEN</a>
+    <a s=45>DISCH_TAC</a> <a s=33>THEN</a>
+
+    <c>(* Do symbolic execution on the remaining two insts. *)</c>
+    <a s=37>ARM_STEPS_TAC</a> <a s=14>EXEC</a> (3<a s=38>--</a>4) <a s=33>THEN</a>
+    <a s=46>ENSURES_FINAL_STATE_TAC</a> <a s=33>THEN</a>
+    <a s=47>ASM_REWRITE_TAC</a>[] <a s=33>THEN</a>
+
+    <c>(* The remaining goal is `word b = word (MAX a b).` *)</c>
+    <a s=48>REMOVE_THEN</a> <g>"Hcond"</g> <a s=40>MP_TAC</a> <a s=33>THEN</a>
+    <c>(* WORD_UMAX: `forall x y. word_umax x y = (if val x &lt;= val y then y else x)`
+       VAL_WORD_SUB_EQ_0: `forall x y. val (word_sub x y) = 0 &lt;=&gt; val x = val y` *)</c>
+    <a s=34>REWRITE_TAC</a>[<a s=49>WORD_UMAX</a>;<a s=50>VAL_WORD_SUB_EQ_0</a>] <a s=33>THEN</a>
+    <c>(* Let ARITH_TAC deal with reasoning on relational equations. *)</c>
+    <a s=51>ARITH_TAC</a>;
+  ]);;
+
+<c>(* b.eq .+4 reaches the next instruction for either value of ZF. *)</c>
+<k>let</k> <d s=52>branch_next_mc</d> = <a s=53>define_word_list</a> <g>"branch_next_mc"</g>
+ <t>`[<a s=5>word</a> 0x20; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0x54]:<a s=54>byte</a> <a s=13>list</a>`</t>;;
+
+<k>let</k> <d s=55>BRANCH_NEXT_EXEC</d> = <a s=15>ARM_MK_EXEC_RULE</a> <a s=52>branch_next_mc</a>;;
+
+<k>let</k> <d s=56>BRANCH_NEXT_EVENT</d> = <a s=17>prove</a>
+ (<t>`forall <v>pc</v> <v>z</v> <v>e</v>.
+    <a s=18>ensures</a> <a s=19>arm</a>
+      (\<v>s</v>. <a s=20>aligned_bytes_loaded</a> <v>s</v> (<a s=5>word</a> <v>pc</v>) branch_next_mc <a s=21>/\</a>
+           <a s=22>read</a> PC <v>s</v> = <a s=5>word</a> <v>pc</v> <a s=21>/\</a> <a s=22>read</a> <a s=57>ZF</a> <v>s</v> = <v>z</v> <a s=21>/\</a> <a s=22>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=22>read</a> PC <v>s</v> = <a s=5>word</a> (<v>pc</v> <m c=3>+</m> 4) <a s=21>/\</a>
+           <a s=22>read</a> events <v>s</v> = CONS (EventJump (<a s=5>word</a> <v>pc</v>,<a s=5>word</a> (<v>pc</v> <m c=3>+</m> 4),<v>z</v>)) <v>e</v>)
+      (<a s=28>MAYCHANGE</a> [PC] ,, <a s=28>MAYCHANGE</a> [events])`</t>,
+  <a s=31>REPEAT</a> <a s=60>GEN_TAC</a> <a s=33>THEN</a> <a s=34>REWRITE_TAC</a>[fst <a s=55>BRANCH_NEXT_EXEC</a>] <a s=33>THEN</a>
+  <a s=36>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=33>THEN</a> <a s=37>ARM_STEPS_TAC</a> <a s=55>BRANCH_NEXT_EXEC</a> [1] <a s=33>THEN</a>
+  <a s=46>ENSURES_FINAL_STATE_TAC</a> <a s=33>THEN</a> <a s=47>ASM_REWRITE_TAC</a>[<a s=61>COND_ID</a>]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[519,""],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[85,"../../../hol-light/int.ml.html"],[105,"../../../hol-light/realax.ml.html"],[57,"../../../hol-light/arith.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[128,"../proofs/arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[60,"../../../hol-light/bool.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"../proofs/instruction.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[66,"../../../hol-light/class.ml.html"],[541,"../../common/elf.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,26,0],[2,575,19],[3,150,27],[1,26,6],[4,535,956],[5,78,565],[6,1767,256],[7,278,274],[5,84,567],[6,1773,258],[7,285,276],[4,397,1034],[8,976,92],[1,38,1],[9,79,6],[1,40,2],[10,907,115],[11,1248,209],[9,138,84],[12,91,28],[13,98,68],[14,76,51],[15,125,614],[15,96,585],[15,97,586],[15,95,584],[4,2556,987],[11,631,204],[15,580,748],[13,244,70],[10,183,16],[10,688,89],[10,134,8],[16,666,55],[15,579,195],[11,1291,133],[9,539,41],[17,188,33],[10,698,91],[10,446,58],[18,405,56],[10,134,9],[10,259,34],[10,244,31],[10,432,57],[11,2327,165],[16,675,59],[10,291,41],[4,2569,399],[4,4822,642],[5,2190,493],[1,122,3],[19,774,32],[4,419,1036],[1,125,4],[1,127,5],[15,58,577],[5,105,570],[7,49,270],[10,518,65],[18,347,47]];window.HOLDOC_SETS=[[2,3],[6,7,8],[9,10,11],[58,59]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

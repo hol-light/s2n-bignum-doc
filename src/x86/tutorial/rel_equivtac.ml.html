@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/tutorial/rel_equivtac.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/tutorial/rel_equivtac.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/tutorial/rel_equivtac.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (18)</summary><ul class="outline"><li class="k-value"><a href="#L25" title="mc">mc</a></li>
+<li class="k-value"><a href="#L36" title="mc2">mc2</a></li>
+<li class="k-value"><a href="#L44" title="EXEC">EXEC</a></li>
+<li class="k-value"><a href="#L45" title="EXEC2">EXEC2</a></li>
+<li class="k-definition"><a href="#L48" title="eqin">eqin</a></li>
+<li class="k-constant"><a href="#L50" title="eqin">eqin</a></li>
+<li class="k-definition"><a href="#L66" title="eqout">eqout</a></li>
+<li class="k-constant"><a href="#L68" title="eqout">eqout</a></li>
+<li class="k-value"><a href="#L81" title="equiv_goal">equiv_goal</a></li>
+<li class="k-theorem"><a href="#L126" title="EQUIV">EQUIV</a></li>
+<li class="k-value"><a href="#L210" title="pxor_mc">pxor_mc</a></li>
+<li class="k-value"><a href="#L215" title="PXOR_EXEC">PXOR_EXEC</a></li>
+<li class="k-definition"><a href="#L218" title="pxor_eq">pxor_eq</a></li>
+<li class="k-constant"><a href="#L220" title="pxor_eq">pxor_eq</a></li>
+<li class="k-value"><a href="#L225" title="equiv_goal">equiv_goal</a></li>
+<li class="k-value"><a href="#L237" title="EXPAND_READ_XMM_SSE_RULE">EXPAND_READ_XMM_SSE_RULE</a></li>
+<li class="k-value"><a href="#L262" title="org_extra_word_conv">org_extra_word_conv</a></li>
+<li class="k-theorem"><a href="#L268" title="EQUIV">EQUIV</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/equiv.ml.html">x86/proofs/equiv.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="293"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+        An example that proves equivalence of two straight-line codes
+        accessing memory or vector registers using EQUIV_STEPS_TAC.
+******************************************************************************)</c>
+
+<c>(* Please copy this file to the root directory of
+   s2n-bignum, then follow the instructions. *)</c>
+
+<a s=0>needs</a> <a href="../proofs/equiv.ml.html"><g>"x86/proofs/equiv.ml"</g></a>;;
+
+<c>(* This example will define &amp; prove the equivalence of two programs
+   using EQUIV_STEPS_TAC.
+   This tactic is useful if two programs are supposed to have many
+   equivalent parts. EQUIV_STEPS_TAC receives 'actions', which is an
+   OCaml list stating which lines are equivalent and which lines are diverging.
+   This 'actions' can be generated from, say, syntactic diff of
+   two assembly programs. s2n-bignum also has tools/gen-actions.py
+   which runs the `diff` linux tool on two assembly files. *)</c>
+
+<k>let</k> <d s=1>mc</d> = <a s=2>define_assert_from_elf</a> <g>"mc"</g> <g>"x86/tutorial/rel_equivtac.o"</g> [
+  0x48; 0x8b; 0x38;        <c>(* MOV (% rdi) (Memop Quadword (%% (rax,0))) *)</c>
+  0x48; 0x8b; 0x70; 0x08;  <c>(* MOV (% rsi) (Memop Quadword (%% (rax,8))) *)</c>
+  0x48; 0x83; 0xc7; 0x01;  <c>(* ADD (% rdi) (Imm8 (word 1)) *)</c>
+  0x48; 0x0f; 0xaf; 0xf7;  <c>(* IMUL (% rsi) (% rdi) *)</c>
+  0x48; 0x89; 0x33         <c>(* MOV (Memop Quadword (%% (rbx,0))) (% rsi) *)</c>
+];;
+
+<c>(* Note that the used registers are different between mc and mc2
+   (rsi,rdi vs. r8,r9). This is fine since EQUIV_STEPS_TAC
+   can smartly map differently used registers. *)</c>
+<k>let</k> <d s=3>mc2</d> = <a s=2>define_assert_from_elf</a> <g>"mc2"</g> <g>"x86/tutorial/rel_equivtac2.o"</g> [
+  0x4c; 0x8b; 0x00;        <c>(* MOV (% r8) (Memop Quadword (%% (rax,0))) *)</c>
+  0x4c; 0x8b; 0x48; 0x08;  <c>(* MOV (% r9) (Memop Quadword (%% (rax,8))) *)</c>
+  0x4d; 0x0f; 0xaf; 0xc1;  <c>(* IMUL (% r8) (% r9) *)</c>
+  0x4d; 0x01; 0xc8;        <c>(* ADD (% r8) (% r9) *)</c>
+  0x4c; 0x89; 0x03         <c>(* MOV (Memop Quadword (%% (rbx,0))) (% r8) *)</c>
+];;
+
+<k>let</k> <d s=4>EXEC</d> = <a s=5>X86_MK_EXEC_RULE</a> <a s=1>mc</a>;;
+<k>let</k> <d s=6>EXEC2</d> = <a s=5>X86_MK_EXEC_RULE</a> <a s=3>mc2</a>;;
+
+<c>(* Define the equality between the input states. *)</c>
+<k>let</k> <d s=7>eqin</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s1'</v> <v>inbuf</v> <v>outbuf</v>.
+    (<d s=10>eqin</d>:(x86state#x86state)-&gt;<a s=11>int64</a>-&gt;<a s=11>int64</a>-&gt;<a s=12>bool</a>) (<v>s1</v>,<v>s1'</v>) <v>inbuf</v> <v>outbuf</v> &lt;=&gt;
+     (// The values of buffer pointers, <a s=13>RAX</a> and <a s=14>RBX</a>.
+      // Their values are symbolically defined as <v>inbuf</v> and <v>outbuf</v>.
+      // <v>outbuf</v> is also used for the <a s=15>nonoverlapping</a> precondition between
+      // the output buffer and the program bytecode.
+      <a s=16>read</a> <a s=13>RAX</a> <v>s1</v> = <v>inbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=13>RAX</a> <v>s1'</v> = <v>inbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=14>RBX</a> <v>s1</v> = <v>outbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=14>RBX</a> <v>s1'</v> = <v>outbuf</v> <a s=17>/\</a>
+      // The equal buffer contents at the input buffer. '2' stands for 2 words
+      // (and 1 <a s=18>word</a> is 8 bytes, hence 2<m c=1>*</m>8=16 bytes)
+      (exists <v>n</v>.
+        <a s=21>bignum_from_memory</a> (<v>inbuf</v>,2) <v>s1</v> = <v>n</v> <a s=17>/\</a>
+        <a s=21>bignum_from_memory</a> (<v>inbuf</v>,2) <v>s1'</v> = <v>n</v>))`</t>;;
+
+<c>(* Define the equality between the output states. *)</c>
+<k>let</k> <d s=22>eqout</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s1'</v> <v>outbuf</v>.
+    (<d s=23>eqout</d>:(x86state#x86state)-&gt;<a s=11>int64</a>-&gt;<a s=12>bool</a>) (<v>s1</v>,<v>s1'</v>) <v>outbuf</v> &lt;=&gt;
+     (<a s=16>read</a> <a s=14>RBX</a> <v>s1</v> = <v>outbuf</v> <a s=17>/\</a>
+      <a s=16>read</a> <a s=14>RBX</a> <v>s1'</v> = <v>outbuf</v> <a s=17>/\</a>
+      (exists <v>n</v>.
+        <a s=21>bignum_from_memory</a> (<v>outbuf</v>,1) <v>s1</v> = <v>n</v> <a s=17>/\</a>
+        <a s=21>bignum_from_memory</a> (<v>outbuf</v>,1) <v>s1'</v> = <v>n</v>))`</t>;;
+
+<c>(* Now, build the program equivalence statement using
+   'mk_equiv_statement_simple'.
+   Its first argument states the assumption that will appear at
+   LHS of '&lt;assumption&gt; ==&gt; ensures2 ..(equiv statement)..'.
+
+   If it fails, please try `x86_print_log := true`. *)</c>
+<k>let</k> <d s=24>equiv_goal</d> = <a s=25>mk_equiv_statement_simple</a>
+  <t>`<a s=26>ALL</a> (<a s=15>nonoverlapping</a> (outbuf,8)) [
+    (<a s=18>word</a> pc:<a s=11>int64</a>, <a s=27>LENGTH</a> mc);
+    (<a s=18>word</a> pc2:<a s=11>int64</a>, <a s=27>LENGTH</a> mc2)
+  ]`</t>
+  <a s=7>eqin</a>  <c>(* Input state equivalence *)</c>
+  <a s=22>eqout</a> <c>(* Output state equivalence *)</c>
+  <a s=1>mc</a> <a s=4>EXEC</a>  <c>(* First program machine code *)</c>
+  <t>`<a s=28>MAYCHANGE</a> [RIP; <a s=29>RSI</a>; <a s=30>RDI</a>] ,, <a s=28>MAYCHANGE</a> [memory <a s=31>:&gt;</a> bytes (outbuf, 8)] ,,
+   <a s=28>MAYCHANGE</a> <a s=32>SOME_FLAGS</a> ,, <a s=28>MAYCHANGE</a> [events]`</t>
+  <a s=3>mc2</a> <a s=6>EXEC2</a> <c>(* Second program machine code *)</c>
+  <t>`<a s=28>MAYCHANGE</a> [RIP; <a s=33>R8</a>; <a s=34>R9</a>] ,, <a s=28>MAYCHANGE</a> [memory <a s=31>:&gt;</a> bytes (outbuf, 8)] ,,
+   <a s=28>MAYCHANGE</a> <a s=32>SOME_FLAGS</a> ,, <a s=28>MAYCHANGE</a> [events]`</t>;;
+
+<c>(* equiv_goal is:
+  `forall pc pc2 inbuf outbuf.
+       ALL (nonoverlapping (outbuf,8))
+       [word pc,LENGTH mc; word pc2,LENGTH mc2]
+       ==&gt; ensures2 x86
+           (\(s,s2).
+                bytes_loaded s (word pc) mc /\
+                read RIP s = word pc /\
+                bytes_loaded s2 (word pc2) mc2 /\
+                read RIP s2 = word pc2 /\
+                eqin (s,s2) inbuf outbuf)
+           (\(s,s2).
+                bytes_loaded s (word pc) mc /\
+                read RIP s = word (pc + 18) /\
+                bytes_loaded s2 (word pc2) mc2 /\
+                read RIP s2 = word (pc2 + 17) /\
+                eqout (s,s2) outbuf)
+           (\(s,s2) (s',s2').
+                (MAYCHANGE [RIP; RSI; RDI] ,,
+                 MAYCHANGE [memory :&gt; bytes (outbuf,8)])
+                s
+                s' /\
+                (MAYCHANGE [RIP; R8; R9] ,,
+                 MAYCHANGE [memory :&gt; bytes (outbuf,8)])
+                s2
+                s2')
+           (\s. 5)
+           (\s. 5)`
+*)</c>
+
+<c>(* Now, let's prove the program equivalence. *)</c>
+<k>let</k> <d s=35>EQUIV</d> = <a s=36>prove</a>(<m c=2>equiv_goal</m>,
+
+  <c>(* Rewrite SOME_FLAGS, ALL, nonoverlapping, and LENGTH * *)</c>
+  <a s=38>REWRITE_TAC</a>[<a s=39>SOME_FLAGS</a>; <a s=40>ALL</a>; fst <a s=4>EXEC</a>; fst <a s=6>EXEC2</a>] <a s=41>THEN</a>
+  <a s=42>REPEAT</a> <a s=43>STRIP_TAC</a> <a s=41>THEN</a>
+
+  <c>(** Initialize **)</c>
+  <a s=44>EQUIV_INITIATE_TAC</a> <a s=7>eqin</a> <a s=41>THEN</a>
+  <a s=45>RULE_ASSUM_TAC</a> (<a s=46>REWRITE_RULE</a>[<a s=47>BIGNUM_FROM_MEMORY_BYTES</a>]) <a s=41>THEN</a>
+
+  <c>(* Do symbolic simulations on the two programs using EQUIV_STEPS_TAC.
+     As explained before, the action is an OCaml list.
+     Each item describes:
+     - ("equal",begin line number of program 1 (start from 0),
+                end line number of program 1 (not inclusive),
+                begin line number of program 2,
+                end line number of program 2)
+       : means that these instructions in program 1 and program 2 must
+         yield sysmbolically equivalent output. Therefore, EQUIV_STEPS_TAC
+         uses a lock-step simulation for these.
+         If the symbolic outputs of the matching instructions are not having
+         equal expression, it will print an error message.
+         Actually, it tries to solve a simple bit-vector equality such as
+           'x * (y + 1) = x * y + x',
+         and can succeed. This is exactly the example case here.
+     - ("replace",beign line number of program 1,
+                  end line number of program 1 (not inclusive),
+                  begin line number of program 2,
+                  end line number of program 2)
+       : means that these instructions in program 1 and 2 differ.
+         EQUIV_STEPS_TAC uses stuttering simulations for each program.
+  *)</c>
+  <a s=48>EQUIV_STEPS_TAC</a> [
+    (<g>"equal"</g>,0,2,0,2);
+    (<g>"replace"</g>,2,4,2,4);
+    (<g>"equal"</g>,4,5,4,5)
+  ] <a s=4>EXEC</a> <a s=6>EXEC2</a> <a s=41>THEN</a>
+
+  <a s=49>REPEAT_N</a> 2 <a s=50>ENSURES_FINAL_STATE_TAC</a> <a s=41>THEN</a>
+  <c>(* Prove remaining clauses from the postcondition *)</c>
+  <a s=51>ASM_REWRITE_TAC</a>[] <a s=41>THEN</a>
+  <c>(* This tactic below is typically fixed and probably you will want to reuse. :) *)</c>
+  <a s=52>CONJ_TAC</a> <a s=53>THENL</a> [
+    <c>(** SUBGOAL 1. Outputs **)</c>
+    <a s=51>ASM_REWRITE_TAC</a>[<a s=22>eqout</a>;
+                    <a s=54>BIGNUM_EXPAND_CONV</a> <t>`<a s=21>bignum_from_memory</a> (outbuf,1) s`</t>] <a s=41>THEN</a>
+    <a s=42>REPEAT</a> (<a s=55>HINT_EXISTS_REFL_TAC</a> <a s=41>THEN</a> <a s=51>ASM_REWRITE_TAC</a>[]);
+
+    <c>(** SUBGOAL 2. Maychange pair **)</c>
+    <a s=56>MONOTONE_MAYCHANGE_CONJ_TAC</a>
+  ]);;
+
+<c>(*
+    If the EQUIV_STEPS_TAC fails to prove that instructions that are supposed
+    to be equivalent according to actions are yielding equal output expressions,
+    it will print a message like this:
+
+    X86_LOCKSTEP_TAC (4,4)
+    Running left...
+    Running right...
+    1 basis elements and 0 critical pairs
+            - Error: WORD_RULE could not prove
+              `&lt;word expression (program 2)&gt; = &lt;word expression (program 1)&gt;`
+
+    If you are certain that these expressions must be equal, you can improve
+    `extra_word_CONV` of symbolic simulator by adding a custom word equation
+    to extra_word_CONV.
+
+    ```
+    let org_convs = !extra_word_CONV;;
+    extra_word_CONV := (GEN_REWRITE_CONV I [&lt;your_word_thm&gt;])::org_convs;;
+    ```
+*)</c>
+
+
+
+<c>(* The second example that uses the SSE registers and vector operations.
+   The following `pxor_mc` program has a couple of PXOR instructions. PXOR
+   leaves the upper half bits of the YMM registers untouched. We will show that,
+   given the equalities on the lower half of YMM registers (Which are `read
+   XMM{n}_SSE ..`), after running the two PXOR instructions the YMM registers
+   will still result in equalities of their lower halfs.
+ *)</c>
+
+<k>let</k> <d s=57>pxor_mc</d> = <a s=2>define_assert_from_elf</a> <g>"pxor_mc"</g> <g>"x86/tutorial/rel_equivtac_sse.o"</g> [
+  0x66; 0x0f; 0xef; 0xca;  <c>(* PXOR (%_% xmm1) (%_% xmm2) *)</c>
+  0x66; 0x0f; 0xef; 0xcb   <c>(* PXOR (%_% xmm1) (%_% xmm3) *)</c>
+];;
+
+<k>let</k> <d s=58>PXOR_EXEC</d> = <a s=5>X86_MK_EXEC_RULE</a> <a s=57>pxor_mc</a>;;
+
+<c>(* Define the equality between the state components. *)</c>
+<k>let</k> <d s=59>pxor_eq</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s1'</v>.
+    (<d s=60>pxor_eq</d>:(x86state#x86state)-&gt;<a s=12>bool</a>) (<v>s1</v>,<v>s1'</v>) &lt;=&gt;
+     ((exists <v>n</v>. <a s=16>read</a> <a s=61>XMM1_SSE</a> <v>s1</v> = <v>n</v> <a s=17>/\</a> <a s=16>read</a> <a s=61>XMM1_SSE</a> <v>s1'</v> = <v>n</v>) <a s=17>/\</a>
+      (exists <v>n</v>. <a s=16>read</a> <a s=62>XMM2_SSE</a> <v>s1</v> = <v>n</v> <a s=17>/\</a> <a s=16>read</a> <a s=62>XMM2_SSE</a> <v>s1'</v> = <v>n</v>) <a s=17>/\</a>
+      (exists <v>n</v>. <a s=16>read</a> <a s=63>XMM3_SSE</a> <v>s1</v> = <v>n</v> <a s=17>/\</a> <a s=16>read</a> <a s=63>XMM3_SSE</a> <v>s1'</v> = <v>n</v>))`</t>;;
+
+<k>let</k> <d s=37>equiv_goal</d> = <a s=25>mk_equiv_statement_simple</a>
+  <t>`true`</t> <c>(* no global preconditions *)</c>
+  <a s=59>pxor_eq</a>  <c>(* Input state equivalence *)</c>
+  <a s=59>pxor_eq</a> <c>(* Output state equivalence *)</c>
+  <a s=57>pxor_mc</a> <a s=58>PXOR_EXEC</a>  <c>(* First program machine code *)</c>
+  <t>`<a s=28>MAYCHANGE</a> [RIP] ,, <a s=28>MAYCHANGE</a> [<a s=64>YMM1_SSE</a>]`</t>
+  <a s=57>pxor_mc</a> <a s=58>PXOR_EXEC</a> <c>(* Second program machine code *)</c>
+  <t>`<a s=28>MAYCHANGE</a> [RIP] ,, <a s=28>MAYCHANGE</a> [<a s=64>YMM1_SSE</a>]`</t>;;
+
+
+<c>(* Given `read XMM{n}_SSE s0 = rhs`, this rule proves
+   `exists x. read YMM{n} s0 = word_join x rhs`. *)</c>
+<k>let</k> <d s=65>EXPAND_READ_XMM_SSE_RULE</d> th =
+  <k>try</k>
+    <k>let</k> th' = <a s=46>REWRITE_RULE</a> ([<a s=66>XMM0_SSE</a>; <a s=67>XMM1_SSE</a>; <a s=68>XMM2_SSE</a>; <a s=69>XMM3_SSE</a>;
+        <a s=70>XMM4_SSE</a>; <a s=71>XMM5_SSE</a>; <a s=72>XMM6_SSE</a>; <a s=73>XMM7_SSE</a>;
+        <a s=74>XMM8_SSE</a>; <a s=75>XMM9_SSE</a>; <a s=76>XMM10_SSE</a>; <a s=77>XMM11_SSE</a>;
+        <a s=78>XMM12_SSE</a>; <a s=79>XMM13_SSE</a>; <a s=80>XMM14_SSE</a>; <a s=81>XMM15_SSE</a>;
+        <a s=82>READ_BOTTOM_128</a>] @ <a s=83>READ_YMM_SSE_EQUIV</a>) <a href="#L237">th</a> <k>in</k>
+    <k>let</k> the_lhs,rhs = <a s=84>dest_eq</a> (<a s=85>concl</a> <a href="#L239">th'</a>) <k>in</k>
+    <k>let</k> read_ymm =
+      <k>match</k> <a s=86>strip_comb</a> <a href="#L244">the_lhs</a> <k>with</k>
+        _,[read_ymm;_] -&gt; <a href="#L247">read_ymm</a>
+      | _ -&gt; failwith <g>"EXPAND_READ_XMM_SSE_RULE: unexpected read form"</g> <k>in</k>
+    <k>let</k> upperbits_var = <a s=87>mk_var</a> (<g>"x"</g>,<t>`:(128)<a s=88>word</a>`</t>) <k>in</k>
+    <k>let</k> new_goal = <a s=89>mk_exists</a>(<a href="#L249">upperbits_var</a>, <a s=90>mk_eq</a>(<a href="#L245">read_ymm</a>,
+        <a s=91>list_mk_comb</a> (<t>`<a s=92>word_join</a>:(128)<a s=88>word</a>-&gt;(128)<a s=88>word</a>-&gt;(256)<a s=88>word</a>`</t>,
+                      [<a href="#L249">upperbits_var</a>;<a s=93>rhs</a>]))) <k>in</k>
+    <a s=94>TAC_PROOF</a>(([<g>""</g>,<a href="#L237">th</a>],<a href="#L250">new_goal</a>),
+        <a s=95>EXISTS_TAC</a> (<a s=91>list_mk_comb</a>
+          (<t>`<a s=96>word_subword</a>:(256)<a s=88>word</a>-&gt;(<a s=97>num</a>#<a s=97>num</a>)-&gt;(128)<a s=88>word</a>`</t>,
+          [<a href="#L245">read_ymm</a>;<t>`(128,128)`</t>])) <a s=41>THEN</a>
+        <a s=98>GEN_REWRITE_TAC</a> (<a s=99>RAND_CONV</a> <a s=100>o</a> <a s=99>RAND_CONV</a>) [<a s=101>GSYM</a> <a href="#L239">th'</a>] <a s=41>THEN</a>
+        <a s=102>CONV_TAC</a> <a s=103>WORD_BLAST</a>)
+  <k>with</k> Failure _ -&gt; failwith (<g>"Could not expand "</g> ^ (<a s=104>string_of_thm</a> <a href="#L237">th</a>));;
+
+
+<k>let</k> <d s=105>org_extra_word_conv</d> = !<a s=106>extra_word_CONV</a>;;
+
+<c>(* Enable simplification of word_subwords by default *)</c>
+<a s=106>extra_word_CONV</a> := [<a s=107>WORD_SIMPLE_SUBWORD_CONV</a>] @ !<a s=106>extra_word_CONV</a>;;
+
+<c>(* Now, let's prove the program equivalence. *)</c>
+<k>let</k> <d s=108>EQUIV</d> = <a s=36>prove</a>(<m c=2>equiv_goal</m>,
+
+  <a s=38>REWRITE_TAC</a>[fst <a s=58>PXOR_EXEC</a>] <a s=41>THEN</a>
+  <a s=42>REPEAT</a> <a s=43>STRIP_TAC</a> <a s=41>THEN</a>
+
+  <c>(** Initialize **)</c>
+  <a s=44>EQUIV_INITIATE_TAC</a> <a s=59>pxor_eq</a> <a s=41>THEN</a>
+  <a s=42>REPEAT</a> (<a s=109>FIRST_X_ASSUM</a>
+    (<k>fun</k> th -&gt; <a s=110>MP_TAC</a> (<a s=65>EXPAND_READ_XMM_SSE_RULE</a> <a href="#L276">th</a>) <a s=41>THEN</a> <a s=43>STRIP_TAC</a>)) <a s=41>THEN</a>
+
+  <a s=48>EQUIV_STEPS_TAC</a> [
+    (<g>"equal"</g>,0,2,0,2);
+  ] <a s=58>PXOR_EXEC</a> <a s=58>PXOR_EXEC</a> <a s=41>THEN</a>
+
+  <a s=49>REPEAT_N</a> 2 <a s=50>ENSURES_FINAL_STATE_TAC</a> <a s=41>THEN</a>
+  <c>(* Prove remaining clauses from the postcondition *)</c>
+  <a s=51>ASM_REWRITE_TAC</a>[] <a s=41>THEN</a>
+
+  <c>(* No CONJ_TAC this time, because MAYCHANGE part was already discharged! *)</c>
+  <a s=51>ASM_REWRITE_TAC</a>([<a s=59>pxor_eq</a>] @ [<a s=67>XMM1_SSE</a>; <a s=68>XMM2_SSE</a>; <a s=69>XMM3_SSE</a>; <a s=82>READ_BOTTOM_128</a>] @
+      <a s=83>READ_YMM_SSE_EQUIV</a>) <a s=41>THEN</a>
+  <a s=102>CONV_TAC</a> (<a s=111>ONCE_DEPTH_CONV</a> <a s=107>WORD_SIMPLE_SUBWORD_CONV</a>) <a s=41>THEN</a>
+  <a s=112>MESON_TAC</a>[]);;
+
+
+<a s=106>extra_word_CONV</a> := <a s=105>org_extra_word_conv</a>;;</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1198,""],[1066,"../proofs/decode.ml.html"],[1192,"../proofs/x86.ml.html"],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[559,"../../common/overlap.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[60,"../../../hol-light/bool.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[534,"../../common/bignum.ml.html"],[1082,"../proofs/equiv.ml.html"],[89,"../../../hol-light/lists.ml.html"],[564,"../../common/relational.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[109,"../../../hol-light/simp.ml.html"],[557,"../../common/misc.ml.html"],[565,"../../common/relational2.ml.html"],[536,"../../common/components.ml.html"],[58,"../../../hol-light/basics.ml.html"],[70,"../../../hol-light/equal.ml.html"],[97,"../../../hol-light/nums.ml.html"],[88,"../../../hol-light/lib.ml.html"],[101,"../../../hol-light/printer.ml.html"],[93,"../../../hol-light/meson.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,25,0],[2,4028,195],[1,36,1],[1,44,2],[3,3137,451],[1,45,3],[1,48,4],[4,575,19],[5,150,27],[1,50,15],[6,422,1039],[7,114,75],[3,128,667],[3,131,670],[8,680,78],[9,76,51],[10,98,68],[6,535,956],[11,130,572],[12,146,271],[13,392,103],[1,66,5],[1,68,16],[1,81,6],[14,686,23],[15,66,159],[15,43,153],[16,631,204],[3,134,673],[3,135,674],[9,121,54],[3,4466,1090],[3,136,675],[3,137,676],[1,126,7],[17,907,115],[1,225,11],[18,666,55],[3,4465,457],[15,65,11],[17,134,8],[17,183,16],[17,688,89],[14,318,13],[17,276,39],[18,644,46],[13,642,72],[14,415,17],[19,1419,127],[16,2327,165],[18,675,59],[17,538,67],[17,134,9],[13,785,82],[19,2091,188],[20,817,23],[1,210,8],[1,215,9],[1,218,10],[1,220,17],[3,411,840],[3,412,841],[3,413,842],[3,359,824],[1,237,12],[3,410,193],[3,411,194],[3,412,195],[3,413,196],[3,414,197],[3,415,198],[3,416,199],[3,417,200],[3,418,201],[3,419,202],[3,420,203],[3,421,204],[3,422,205],[3,423,206],[3,424,207],[3,425,208],[21,601,86],[3,391,192],[7,423,43],[7,492,52],[22,106,12],[7,257,24],[6,397,1034],[10,328,41],[7,657,72],[22,102,10],[6,3836,1009],[23,26,2],[17,900,114],[17,474,64],[6,3900,1010],[24,62,38],[18,662,53],[23,139,22],[25,28,7],[23,373,43],[17,350,46],[6,6777,844],[26,750,72],[1,262,13],[19,1250,111],[6,4443,591],[1,268,14],[17,698,91],[17,446,58],[23,214,31],[27,981,71]];window.HOLDOC_SETS=[[8,9],[19,20],[24,37]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

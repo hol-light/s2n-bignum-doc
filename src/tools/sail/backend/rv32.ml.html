@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/backend/rv32.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/backend/rv32.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/backend/rv32.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (14)</summary><ul class="outline"><li class="k-value"><a href="#L34" title="register">register</a></li>
+<li class="k-value"><a href="#L35" title="registers">registers</a></li>
+<li class="k-value"><a href="#L38" title="reg">reg</a></li>
+<li class="k-value"><a href="#L39" title="execution_result">execution_result</a></li>
+<li class="k-value"><a href="#L44" title="state">state</a></li>
+<li class="k-value"><a href="#L47" title="retirement">retirement</a></li>
+<li class="k-value"><a href="#L51" title="arithmetic">arithmetic</a></li>
+<li class="k-value"><a href="#L75" title="multiply">multiply</a></li>
+<li class="k-value"><a href="#L104" title="memory">memory</a></li>
+<li class="k-value"><a href="#L127" title="control">control</a></li>
+<li class="k-value"><a href="#L141" title="entries">entries</a></li>
+<li class="k-value"><a href="#L151" title="contracts">contracts</a></li>
+<li class="k-value"><a href="#L158" title="cuts">cuts</a></li>
+<li class="k-value"><a href="#L161" title="disabled_extensions">disabled_extensions</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="179"></pre><pre class="src"><c>(* RISC-V instruction bindings for the Sail compiler plugin.
+
+   This file selects the upstream instruction computations to compare with
+   s2n-bignum's RV32IM model. Each binding gives an export name, symbolic
+   operands in the order of the upstream function's parameters and a call
+   into the upstream Sail model.
+   Fixed arguments choose the operation or width; the calculations remain
+   in the upstream instruction and helper bodies.
+
+   ci/check.py generate builds the plugin and calls run.sh to start Sail
+   with the external RISC-V model, configured for 32-bit registers and all 32
+   integer registers. After Sail checks that model, the common translator
+   infers source-function requests from these checked calls, with operands
+   supplied by Sail's declarations and only necessary type arguments fixed.
+   Shared functions retain operation selectors; the bindings select individual
+   instructions. ci/check.py proofs runs the separate HOL Light agreement
+   proofs.
+
+   The upstream model's execute function handles several instruction groups.
+   To call register arithmetic directly, the exporter asks Sail's split
+   transformation to extract that part as execute_RTYPE(rs2, rs1, rd, op).
+   The ADD request below sets op = ADD; other groups are extracted similarly.
+   Entry.instantiate asks Sail to check the constructed calls and determine
+   their effects.
+
+   cuts lists register, memory and platform functions interpreted by the
+   common translator in HOL. Instruction selection and these interpretations
+   are trusted: well-typed calls alone do not show that they select the intended
+   s2n-bignum instruction. *)</c>
+<k>open</k> Libsail
+<k>open</k> Ast_util
+<k>open</k> Entry
+
+<k>let</k> <d s=0>register</d> name = <a href="#L34">name</a>, word 5
+<k>let</k> <d s=1>registers</d> names = List.map <a s=0>register</a> <a href="#L35">names</a>
+<c>(* The HOL operand is a five-bit field. Regidx constructs the upstream
+   register-index wrapper; it does not read the register. *)</c>
+<k>let</k> <d s=2>reg</d> name = call <g>"Regidx"</g> [id <a href="#L38">name</a>]
+<k>let</k> <d s=3>execution_result</d> = mk_id_typ (mk_id <g>"ExecutionResult"</g>)
+
+<c>(* Keep ExecutionResult as the Sail return type. All bindings export state
+   relations. Control bindings additionally retain success/failure tags and
+   require Retire_Success in that relation. *)</c>
+<k>let</k> <d s=4>state</d> family name parameters body =
+  make ~<a href="#L44">family</a> ~result:<a s=3>execution_result</a> <a href="#L44">name</a> <a href="#L44">parameters</a> <a href="#L44">body</a>
+
+<k>let</k> <d s=5>retirement</d> name parameters body =
+  make ~family:<g>"control"</g> ~<a s=5>retirement</a>:<k>true</k> ~result:<a s=3>execution_result</a>
+    <a href="#L47">name</a> <a href="#L47">parameters</a> <a href="#L47">body</a>
+
+<k>let</k> <d s=6>arithmetic</d> =
+  List.map (<k>fun</k> operation -&gt;
+    <a s=4>state</a> <g>"arithmetic"</g> (<g>"rv_UTYPE_"</g> ^ <a href="#L52">operation</a>)
+      [<g>"imm"</g>, word 20; <a s=0>register</a> <g>"rd"</g>]
+      (call <g>"execute_UTYPE"</g> [id <g>"imm"</g>; <a s=2>reg</a> <g>"rd"</g>; id <a href="#L52">operation</a>])
+  ) [<g>"LUI"</g>; <g>"AUIPC"</g>]
+  @ List.map (<k>fun</k> operation -&gt;
+    <a s=4>state</a> <g>"arithmetic"</g> (<g>"rv_ITYPE_"</g> ^ <a href="#L57">operation</a>)
+      [<g>"imm"</g>, word 12; <a s=0>register</a> <g>"rs1"</g>; <a s=0>register</a> <g>"rd"</g>]
+      (call <g>"execute_ITYPE"</g> [id <g>"imm"</g>; <a s=2>reg</a> <g>"rs1"</g>; <a s=2>reg</a> <g>"rd"</g>; id <a href="#L57">operation</a>])
+  ) [<g>"ADDI"</g>; <g>"SLTI"</g>; <g>"SLTIU"</g>; <g>"XORI"</g>; <g>"ORI"</g>; <g>"ANDI"</g>]
+  @ List.map (<k>fun</k> operation -&gt;
+    <a s=4>state</a> <g>"arithmetic"</g> (<g>"rv_SHIFTIOP_"</g> ^ <a href="#L62">operation</a>)
+      [<g>"shamt"</g>, word 6; <a s=0>register</a> <g>"rs1"</g>; <a s=0>register</a> <g>"rd"</g>]
+      (call <g>"execute_SHIFTIOP"</g> [id <g>"shamt"</g>; <a s=2>reg</a> <g>"rs1"</g>; <a s=2>reg</a> <g>"rd"</g>; id <a href="#L62">operation</a>])
+  ) [<g>"SLLI"</g>; <g>"SRLI"</g>; <g>"SRAI"</g>]
+  @ List.map (<k>fun</k> operation -&gt;
+    <a s=4>state</a> <g>"arithmetic"</g> (<g>"rv_RTYPE_"</g> ^ <a href="#L67">operation</a>)
+      (<a s=1>registers</a> [<g>"rs2"</g>; <g>"rs1"</g>; <g>"rd"</g>])
+      (call <g>"execute_RTYPE"</g> [<a s=2>reg</a> <g>"rs2"</g>; <a s=2>reg</a> <g>"rs1"</g>; <a s=2>reg</a> <g>"rd"</g>; id <a href="#L67">operation</a>])
+  ) [<g>"ADD"</g>; <g>"SUB"</g>; <g>"SLL"</g>; <g>"SLT"</g>; <g>"SLTU"</g>; <g>"XOR"</g>; <g>"SRL"</g>; <g>"SRA"</g>; <g>"OR"</g>; <g>"AND"</g>]
+
+<c>(* MUL's operation is Sail's mul_op record: the half of the 64-bit product
+   and the signedness of each operand, as in upstream's encdec_mul_op. *)</c>
+<k>let</k> <d s=7>multiply</d> =
+  List.map (<k>fun</k> (operation, half, signed_rs1, signed_rs2) -&gt;
+    <a s=4>state</a> <g>"multiply"</g> (<g>"rv_MUL_"</g> ^ <a href="#L76">operation</a>)
+      (<a s=1>registers</a> [<g>"rs2"</g>; <g>"rs1"</g>; <g>"rd"</g>])
+      (call <g>"execute_MUL"</g> [<a s=2>reg</a> <g>"rs2"</g>; <a s=2>reg</a> <g>"rs1"</g>; <a s=2>reg</a> <g>"rd"</g>;
+         mk_exp (Ast.E_struct (Ast.SN_anon, [
+           mk_fexp (mk_id <g>"result_part"</g>) (id <a href="#L76">half</a>);
+           mk_fexp (mk_id <g>"signed_rs1"</g>) (id <a href="#L76">signed_rs1</a>);
+           mk_fexp (mk_id <g>"signed_rs2"</g>) (id <a href="#L76">signed_rs2</a>)]))])
+  ) [<g>"MUL"</g>, <g>"Low"</g>, <g>"Signed"</g>, <g>"Signed"</g>;
+     <g>"MULH"</g>, <g>"High"</g>, <g>"Signed"</g>, <g>"Signed"</g>;
+     <g>"MULHSU"</g>, <g>"High"</g>, <g>"Signed"</g>, <g>"Unsigned"</g>;
+     <g>"MULHU"</g>, <g>"High"</g>, <g>"Unsigned"</g>, <g>"Unsigned"</g>]
+  <c>(* DIV and REM select the unsigned forms with is_unsigned = true. *)</c>
+  @ List.map (<k>fun</k> (group, operation, is_unsigned) -&gt;
+    <a s=4>state</a> <g>"multiply"</g> (<g>"rv_"</g> ^ <a href="#L89">group</a> ^ <g>"_"</g> ^ <a href="#L89">operation</a>)
+      (<a s=1>registers</a> [<g>"rs2"</g>; <g>"rs1"</g>; <g>"rd"</g>])
+      (call (<g>"execute_"</g> ^ <a href="#L89">group</a>)
+         [<a s=2>reg</a> <g>"rs2"</g>; <a s=2>reg</a> <g>"rs1"</g>; <a s=2>reg</a> <g>"rd"</g>; bool <a href="#L89">is_unsigned</a>])
+  ) [<g>"DIV"</g>, <g>"DIV"</g>, <k>false</k>; <g>"DIV"</g>, <g>"DIVU"</g>, <k>true</k>;
+     <g>"REM"</g>, <g>"REM"</g>, <k>false</k>; <g>"REM"</g>, <g>"REMU"</g>, <k>true</k>]
+
+<c>(* Loads select is_unsigned and the width in bytes; at XLEN = 32 LW
+   extends nothing. vmem_read/write are cuts: the translator computes their
+   address, register rs1 plus the offset, and gives them the explicit
+   successful flat-memory interpretation, rather than the full platform's
+   translation/fault behavior. FENCE's fields fm, rs1 and rd are ignored
+   upstream; its pred and succ sets select only barriers, which change no
+   state here. PAUSE, a FENCE encoding, has its own Zihintpause clause. *)</c>
+<k>let</k> <d s=8>memory</d> =
+  List.map (<k>fun</k> (operation, is_unsigned, width) -&gt;
+    <a s=4>state</a> <g>"memory"</g> (<g>"rv_LOAD_"</g> ^ <a href="#L105">operation</a>)
+      [<g>"imm"</g>, word 12; <a s=0>register</a> <g>"rs1"</g>; <a s=0>register</a> <g>"rd"</g>]
+      (call <g>"execute_LOAD"</g>
+         [id <g>"imm"</g>; <a s=2>reg</a> <g>"rs1"</g>; <a s=2>reg</a> <g>"rd"</g>; bool <a href="#L105">is_unsigned</a>; int <a href="#L105">width</a>])
+  ) [<g>"LB"</g>, <k>false</k>, 1; <g>"LH"</g>, <k>false</k>, 2; <g>"LW"</g>, <k>false</k>, 4;
+     <g>"LBU"</g>, <k>true</k>, 1; <g>"LHU"</g>, <k>true</k>, 2]
+  @ List.map (<k>fun</k> (operation, width) -&gt;
+    <a s=4>state</a> <g>"memory"</g> (<g>"rv_STORE_"</g> ^ <a href="#L112">operation</a>)
+      [<g>"imm"</g>, word 12; <a s=0>register</a> <g>"rs2"</g>; <a s=0>register</a> <g>"rs1"</g>]
+      (call <g>"execute_STORE"</g> [id <g>"imm"</g>; <a s=2>reg</a> <g>"rs2"</g>; <a s=2>reg</a> <g>"rs1"</g>; int <a href="#L112">width</a>])
+  ) [<g>"SB"</g>, 1; <g>"SH"</g>, 2; <g>"SW"</g>, 4]
+  @ [<a s=4>state</a> <g>"memory"</g> <g>"rv_FENCE"</g>
+       [<g>"fm"</g>, word 4; <g>"pred"</g>, word 4; <g>"succ"</g>, word 4;
+        <a s=0>register</a> <g>"rs"</g>; <a s=0>register</a> <g>"rd"</g>]
+       (call <g>"execute_FENCE"</g>
+          [id <g>"fm"</g>; id <g>"pred"</g>; id <g>"succ"</g>; <a s=2>reg</a> <g>"rs"</g>; <a s=2>reg</a> <g>"rd"</g>]);
+     <a s=4>state</a> <g>"memory"</g> <g>"rv_FENCE_TSO"</g> [] (call <g>"execute_FENCE_TSO"</g> [unit]);
+     <a s=4>state</a> <g>"memory"</g> <g>"rv_PAUSE"</g> [] (call <g>"execute_PAUSE"</g> [unit])]
+
+<c>(* ECALL and EBREAK always trap, so their retirement relations hold for no
+   final state. *)</c>
+<k>let</k> <d s=9>control</d> =
+  List.map (<k>fun</k> operation -&gt;
+    <a s=5>retirement</a> (<g>"rv_BTYPE_"</g> ^ <a href="#L128">operation</a>)
+      [<g>"imm"</g>, word 13; <a s=0>register</a> <g>"rs2"</g>; <a s=0>register</a> <g>"rs1"</g>]
+      (call <g>"execute_BTYPE"</g> [id <g>"imm"</g>; <a s=2>reg</a> <g>"rs2"</g>; <a s=2>reg</a> <g>"rs1"</g>; id <a href="#L128">operation</a>])
+  ) [<g>"BEQ"</g>; <g>"BNE"</g>; <g>"BLT"</g>; <g>"BGE"</g>; <g>"BLTU"</g>; <g>"BGEU"</g>]
+  @ [<a s=5>retirement</a> <g>"rv_JAL"</g> [<g>"imm"</g>, word 21; <a s=0>register</a> <g>"rd"</g>]
+       (call <g>"execute_JAL"</g> [id <g>"imm"</g>; <a s=2>reg</a> <g>"rd"</g>]);
+     <a s=5>retirement</a> <g>"rv_JALR"</g>
+       [<g>"imm"</g>, word 12; <a s=0>register</a> <g>"rs1"</g>; <a s=0>register</a> <g>"rd"</g>]
+       (call <g>"execute_JALR"</g> [id <g>"imm"</g>; <a s=2>reg</a> <g>"rs1"</g>; <a s=2>reg</a> <g>"rd"</g>]);
+     <a s=5>retirement</a> <g>"rv_ECALL"</g> [] (call <g>"execute_ECALL"</g> [unit]);
+     <a s=5>retirement</a> <g>"rv_EBREAK"</g> [] (call <g>"execute_EBREAK"</g> [unit])]
+
+<k>let</k> <d s=10>entries</d> = <a s=6>arithmetic</a> @ <a s=7>multiply</a> @ <a s=8>memory</a> @ <a s=9>control</a>
+
+<c>(* Each cut keeps its upstream signature and receives the existing HOL
+   register, successful-access or disabled-feature interpretation; the
+   barrier and event hooks change no state, and is_fiom_active reads a
+   quantified component. Other reachable helpers retain their actual
+   instruction calculations. A true row permits an impure value-producing
+   call; false requires a statement path or pure call. Individual
+   signature, state and completion checks remain; this permission does not
+   select an instruction output type. *)</c>
+<k>let</k> <d s=11>contracts</d> = [
+  <g>"rX_bits"</g>, <k>true</k>; <g>"wX_bits"</g>, <k>false</k>;
+  <g>"get_arch_pc"</g>, <k>true</k>; <g>"get_next_pc"</g>, <k>true</k>; <g>"set_next_pc"</g>, <k>false</k>;
+  <g>"vmem_read"</g>, <k>false</k>; <g>"vmem_write"</g>, <k>false</k>;
+  <g>"currentlyEnabled"</g>, <k>true</k>; <g>"trap"</g>, <k>true</k>; <g>"exception_context"</g>, <k>true</k>;
+  <g>"sail_barrier"</g>, <k>true</k>; <g>"generate_event"</g>, <k>true</k>; <g>"is_fiom_active"</g>, <k>true</k>
+]
+<k>let</k> <d s=12>cuts</d> = List.map fst <a s=11>contracts</a>
+
+<c>(* The extensions that currentlyEnabled answers false for. *)</c>
+<k>let</k> <d s=13>disabled_extensions</d> = [<g>"Ext_Zca"</g>; <g>"Ext_Zicfilp"</g>]
+
+<c>(* Source names that sail_plugin_hol_light.ml interprets without a cut,
+   after checking their declared types, with the translator case:
+     PC                 read as the instruction's entry PC, never written:
+                        register, simple_write, computation (E_assign);
+     regidx, Regidx     the five-bit register field: hol_type, call;
+     ExecutionResult, ExceptionType, ExceptionContext
+                        a state computation drops ExecutionResult; a
+                        retirement relation keeps the constructor tags and
+                        the trap and excinfo fields: hol_type, and when it
+                        builds them, call and record_construction_fields;
+     Retire_Success     the unit result of a state computation: call; the
+                        required result of a retirement relation: export_checked;
+     Load, Store, Data  the only access kinds of vmem_read/vmem_write:
+                        require_flat_access_literal;
+     quot_round_zero, rem_round_zero
+                        division rounding toward zero, by a divisor proved
+                        nonzero: call. *)</c>
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[588,""]];window.HOLDOC_SYMBOLS=[[0,34,0],[0,35,1],[0,38,2],[0,39,3],[0,44,4],[0,47,5],[0,51,6],[0,75,7],[0,104,8],[0,127,9],[0,141,10],[0,151,11],[0,158,12],[0,161,13]];window.HOLDOC_SETS=[];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/backend/x86_rems.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/backend/x86_rems.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/backend/x86_rems.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (30)</summary><ul class="outline"><li class="k-value"><a href="#L44" title="prefix">prefix</a></li>
+<li class="k-value"><a href="#L46" title="append">append</a></li>
+<li class="k-value"><a href="#L57" title="low_bits">low_bits</a></li>
+<li class="k-value"><a href="#L61" title="extension">extension</a></li>
+<li class="k-value"><a href="#L66" title="rex">rex</a></li>
+<li class="k-value"><a href="#L71" title="modrm">modrm</a></li>
+<li class="k-value"><a href="#L77" title="prefix_count">prefix_count</a></li>
+<li class="k-value"><a href="#L80" title="prefixes">prefixes</a></li>
+<li class="k-value"><a href="#L90" title="decoded_arguments">decoded_arguments</a></li>
+<li class="k-value"><a href="#L97" title="decoded_call">decoded_call</a></li>
+<li class="k-value"><a href="#L100" title="entry">entry</a></li>
+<li class="k-value"><a href="#L109" title="alu">alu</a></li>
+<li class="k-value"><a href="#L122" title="test">test</a></li>
+<li class="k-value"><a href="#L134" title="group">group</a></li>
+<li class="k-value"><a href="#L150" title="truncated_multiply">truncated_multiply</a></li>
+<li class="k-value"><a href="#L165" title="immediate_lift">immediate_lift</a></li>
+<li class="k-value"><a href="#L168" title="immediate_call">immediate_call</a></li>
+<li class="k-value"><a href="#L173" title="shift_lift">shift_lift</a></li>
+<li class="k-value"><a href="#L180" title="rotate_widths">rotate_widths</a></li>
+<li class="k-value"><a href="#L182" title="shifts">shifts</a></li>
+<li class="k-value"><a href="#L201" title="double_shift_lift">double_shift_lift</a></li>
+<li class="k-value"><a href="#L203" title="double_shifts">double_shifts</a></li>
+<li class="k-value"><a href="#L214" title="arithmetic">arithmetic</a></li>
+<li class="k-value"><a href="#L215" title="shift">shift</a></li>
+<li class="k-value"><a href="#L216" title="entries">entries</a></li>
+<li class="k-value"><a href="#L217" title="family_roots">family_roots</a></li>
+<li class="k-value"><a href="#L228" title="registers">registers</a></li>
+<li class="k-value"><a href="#L232" title="validate">validate</a></li>
+<li class="k-value"><a href="#L343" title="assumptions">assumptions</a></li>
+<li class="k-value"><a href="#L346" title="source">source</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="353"></pre><pre class="src"><c>(* rems-project/sail-x86-from-acl2 instruction bindings.
+
+   REMS translates the ACL2 X86isa model to Sail. Its instruction bodies
+   take the decoded instruction as arguments: processor mode, the start and
+   current instruction pointers, the prefix record, the REX byte, the
+   opcode, and the ModR/M and SIB bytes. Each binding below calls one such
+   body with a register-direct encoding. The arithmetic, the flag
+   calculation, operand decoding and the RIP update remain in the body.
+
+   Each binding supplies only encoding choices:
+     proc_mode   Mode_64bit, the 64-bit submode of IA-32e mode;
+     start_rip   0, the start of a synthetic instruction;
+     temp_rip    the address just past its ModR/M byte;
+     prefixes    the record get_prefixes builds for the encoding;
+     rex_byte    0100WRXB, or 0 for a legacy byte form;
+     opcode      the one-byte opcode;
+     modr_m      mod=11 with the reg and r/m register fields;
+     sib         0, unused for mod=11.
+   The span start_rip..temp_rip is a valid instruction location: the body's
+   length and canonical-address checks pass for it. It does not fix the HOL
+   RIP; the body's final write of temp_rip to RIP is retained in the export
+   and excluded only by the proof-side core observation. Register numbers,
+   register values and flags stay variable; operands may alias.
+
+   For example, ADD64 calls
+     x86_add_adc_sub_sbb_or_and_xor_cmp_g_e(0, Mode_64bit, 0, 3,
+       Mk_prefixes(0x03 @ ... @ 0x1), 0b0100 @ 0b1 @ d[3..3] @ 0b0 @ m[3..3],
+       0x03, Mk_modr_m(0b11 @ d[2..0] @ m[2..0]), Mk_sib(0x00))
+   which encodes ADD r64, r/m64 (REX.W 03 /r) with destination d and
+   source m. The dispatcher's LOCK-prefix check is outside the body; the
+   chosen prefixes contain no LOCK prefix.
+
+   State bindings: read_gpr/write_gpr are cuts with REMS's own signatures,
+   rflags is the low half of HOL rflags and rip is HOL RIP. Cutting
+   write_gpr removes its log_gpr_write instrumentation; the
+   log_register_writes=false assumption removes the same instrumentation
+   from write_rip. Both are recorded in the generated evidence. *)</c>
+<k>open</k> Libsail
+<k>open</k> Ast
+<k>open</k> Ast_util
+<k>open</k> Entry
+<k>open</k> X86
+
+<k>let</k> <d s=0>prefix</d> = <g>"X86_REMS_"</g>
+
+<k>let</k> <d s=1>append</d> values =
+  <k>match</k> List.rev <a href="#L46">values</a> <k>with</k>
+  | [] -&gt; invalid_arg <g>"append"</g>
+  | last :: rest -&gt;
+      List.fold_left (<k>fun</k> right left -&gt; mk_exp (E_vector_append (<a href="#L50">left</a>, <a href="#L50">right</a>)))
+        <a href="#L49">last</a> <a href="#L49">rest</a>
+
+<c>(* A ModR/M field is a register parameter or a fixed opcode extension.
+   A three-bit legacy register field has no REX extension bit. *)</c>
+<k>type</k> field = Register <k>of</k> string | Extension <k>of</k> int
+
+<k>let</k> <d s=2>low_bits</d> form = <k>function</k>
+  | Register name -&gt; slice (id <a href="#L58">name</a>) 2 0
+  | Extension value -&gt; ignore <a href="#L57">form</a>; bit_literal 3 <a href="#L59">value</a>
+
+<k>let</k> <d s=3>extension</d> form = <k>function</k>
+  | Register name <k>when</k> form.register_bits = 4 -&gt; slice (id <a href="#L62">name</a>) 3 3
+  | _ -&gt; bit_literal 1 0
+
+<c>(* REX is 0100WRXB: R extends ModR/M.reg and B extends ModR/M.r/m. *)</c>
+<k>let</k> <d s=4>rex</d> form reg rm =
+  <k>if</k> not form.rex <k>then</k> bit_literal 8 0 <k>else</k>
+  <a s=1>append</a> [bit_literal 4 4; bit_literal 1 (<k>if</k> form.width = 64 <k>then</k> 1 <k>else</k> 0);
+          <a s=3>extension</a> <a href="#L66">form</a> <a href="#L66">reg</a>; bit_literal 1 0; <a s=3>extension</a> <a href="#L66">form</a> <a href="#L66">rm</a>]
+
+<k>let</k> <d s=5>modrm</d> form reg rm =
+  call <g>"Mk_modr_m"</g> [<a s=1>append</a> [bit_literal 2 3; <a s=2>low_bits</a> <a href="#L71">form</a> <a href="#L71">reg</a>; <a s=2>low_bits</a> <a href="#L71">form</a> <a href="#L71">rm</a>]]
+
+<c>(* get_prefixes records the first opcode byte in nxt and the number of
+   prefix bytes, including REX, in num. Only the operand-size prefix is
+   used here; no LOCK, REP, segment or address-size prefix. *)</c>
+<k>let</k> <d s=6>prefix_count</d> form =
+  (<k>if</k> form.width = 16 <k>then</k> 1 <k>else</k> 0) + (<k>if</k> form.rex <k>then</k> 1 <k>else</k> 0)
+
+<k>let</k> <d s=7>prefixes</d> form first_opcode =
+  call <g>"Mk_prefixes"</g> [<a s=1>append</a> [
+    bit_literal 8 <a href="#L80">first_opcode</a>; bit_literal 8 0;
+    bit_literal 8 (<k>if</k> form.width = 16 <k>then</k> 0x66 <k>else</k> 0);
+    bit_literal 8 0; bit_literal 8 0; bit_literal 8 0;
+    bit_literal 4 (<a s=6>prefix_count</a> <a href="#L80">form</a>)]]
+
+<c>(* The decoded-instruction arguments of a body. temp_rip is just past the
+   ModR/M byte, after the prefixes and one or two opcode bytes; the bodies
+   add any immediate bytes. *)</c>
+<k>let</k> <d s=8>decoded_arguments</d> ~opcode_bytes form opcode reg rm = [
+  id <g>"Mode_64bit"</g>; bit_literal 48 0;
+  bit_literal 48 (<a s=6>prefix_count</a> <a href="#L90">form</a> + <a href="#L90">opcode_bytes</a> + 1);
+  <m c=0>prefixes</m> <a href="#L90">form</a> (<k>if</k> <a href="#L90">opcode_bytes</a> = 2 <k>then</k> 0x0f <k>else</k> <a href="#L90">opcode</a>);
+  <a s=4>rex</a> <a href="#L90">form</a> <a href="#L90">reg</a> <a href="#L90">rm</a>; bit_literal 8 <a href="#L90">opcode</a>;
+  <a s=5>modrm</a> <a href="#L90">form</a> <a href="#L90">reg</a> <a href="#L90">rm</a>; call <g>"Mk_sib"</g> [bit_literal 8 0]]
+
+<k>let</k> <d s=10>decoded_call</d> ?(operation = []) ?(opcode_bytes = 1) body form opcode reg rm =
+  call <a href="#L97">body</a> (<a href="#L97">operation</a> @ <a s=8>decoded_arguments</a> ~<a href="#L97">opcode_bytes</a> <a href="#L97">form</a> <a href="#L97">opcode</a> <a href="#L97">reg</a> <a href="#L97">rm</a>)
+
+<k>let</k> <d s=11>entry</d> family operation form operands names body =
+  make ~<a href="#L100">family</a> (scalar_name ~<a s=0>prefix</a> <a href="#L100">operation</a> <a href="#L100">form</a> <a href="#L100">operands</a>)
+    (scalar_parameters <a href="#L100">form</a> <a href="#L100">names</a>) <a href="#L100">body</a>
+
+<c>(* x86_add_adc_sub_sbb_or_and_xor_cmp_g_e (arith_and_logic.sail:73)
+   decodes OP r, r/m: ModR/M.reg is the destination and first operand.
+   REMS numbers the operations 0 ADD, 1 OR, 2 ADC, 3 AND, 4 SUB, 5 XOR,
+   6 SBB and 8 CMP; CMP writes only flags. The byte opcode is one less
+   than the wider opcode. *)</c>
+<k>let</k> <d s=12>alu</d> =
+  List.concat_map (<k>fun</k> (operation, number, opcode) -&gt;
+    List.map (<k>fun</k> form -&gt;
+      <k>let</k> opcode = <k>if</k> form.width = 8 <k>then</k> <a href="#L110">opcode</a> - 1 <k>else</k> <a href="#L110">opcode</a> <k>in</k>
+      <a s=11>entry</a> <g>"arithmetic"</g> <a href="#L110">operation</a> <a href="#L111">form</a> <g>"RR"</g> [<g>"d"</g>; <g>"m"</g>]
+        (<a s=10>decoded_call</a> <g>"x86_add_adc_sub_sbb_or_and_xor_cmp_g_e"</g>
+          ~<a href="#L110">operation</a>:[int <a href="#L110">number</a>] <a href="#L111">form</a> <a href="#L112">opcode</a> (Register <g>"d"</g>) (Register <g>"m"</g>))
+    ) (scalar_forms [64; 32; 16; 8])
+  ) [<g>"ADD"</g>, 0, 0x03; <g>"OR"</g>, 1, 0x0b; <g>"ADC"</g>, 2, 0x13; <g>"AND"</g>, 3, 0x23;
+     <g>"SUB"</g>, 4, 0x2b; <g>"XOR"</g>, 5, 0x33; <g>"SBB"</g>, 6, 0x1b; <g>"CMP"</g>, 8, 0x3b]
+
+<c>(* TEST r/m, r (84/85 /r) uses the E,G body with operation 7, which writes
+   only flags. As for the shina form, ModR/M.reg holds d and r/m holds m. *)</c>
+<k>let</k> <d s=13>test</d> =
+  List.map (<k>fun</k> form -&gt;
+    <a s=11>entry</a> <g>"arithmetic"</g> <g>"TEST"</g> <a href="#L123">form</a> <g>"RR"</g> [<g>"d"</g>; <g>"m"</g>]
+      (<a s=10>decoded_call</a> <g>"x86_add_adc_sub_sbb_or_and_xor_cmp_test_e_g"</g>
+        ~operation:[int 7] <a href="#L123">form</a> (<k>if</k> form.width = 8 <k>then</k> 0x84 <k>else</k> 0x85)
+        (Register <g>"d"</g>) (Register <g>"m"</g>))
+  ) (scalar_forms [64; 32; 16; 8])
+
+<c>(* Group bodies take their operation from ModR/M.reg and one register
+   operand from r/m: FE/FF /0 INC, /1 DEC; F6/F7 /2 NOT, /3 NEG, /4 MUL,
+   /5 one-operand IMUL. The byte opcode is one less than the wider one.
+   MUL and IMUL1 have the implicit outputs of the s2n-bignum forms. *)</c>
+<k>let</k> <d s=14>group</d> =
+  List.concat_map (<k>fun</k> (operation, body, opcode, selector, name) -&gt;
+    List.map (<k>fun</k> form -&gt;
+      <a s=11>entry</a> <g>"arithmetic"</g> <a href="#L135">operation</a> <a href="#L136">form</a> <g>"R"</g> [<a href="#L135">name</a>]
+        (<a s=10>decoded_call</a> <a href="#L135">body</a> <a href="#L136">form</a> (<k>if</k> form.width = 8 <k>then</k> <a href="#L135">opcode</a> - 1 <k>else</k> <a href="#L135">opcode</a>)
+          (Extension <a href="#L135">selector</a>) (Register <a href="#L135">name</a>))
+    ) (scalar_forms [64; 32; 16; 8])
+  ) [<g>"INC"</g>, <g>"x86_inc_dec_fe_ff"</g>, 0xff, 0, <g>"d"</g>;
+     <g>"DEC"</g>, <g>"x86_inc_dec_fe_ff"</g>, 0xff, 1, <g>"d"</g>;
+     <g>"NOT"</g>, <g>"x86_not_neg_f6_f7"</g>, 0xf7, 2, <g>"d"</g>;
+     <g>"NEG"</g>, <g>"x86_not_neg_f6_f7"</g>, 0xf7, 3, <g>"d"</g>;
+     <g>"MUL"</g>, <g>"x86_mul"</g>, 0xf7, 4, <g>"m"</g>;
+     <g>"IMUL1"</g>, <g>"x86_imul_op_en_m"</g>, 0xf7, 5, <g>"m"</g>]
+
+<c>(* 0F AF /r is the two-operand truncated IMUL r, r/m. ModR/M.reg is both
+   the first input and the destination, as in the shina form. *)</c>
+<k>let</k> <d s=15>truncated_multiply</d> =
+  List.map (<k>fun</k> form -&gt;
+    <a s=11>entry</a> <g>"arithmetic"</g> <g>"IMUL"</g> <a href="#L151">form</a> <g>"RR"</g> [<g>"d"</g>; <g>"m"</g>]
+      (<a s=10>decoded_call</a> ~opcode_bytes:2 <g>"x86_imul_op_en_rm"</g> <a href="#L151">form</a> 0xaf
+        (Register <g>"d"</g>) (Register <g>"m"</g>))
+  ) (scalar_forms [64; 32; 16])
+
+<c>(* Group-2 shifts with an imm8 count (C0/C1 /n ib). The body fetches the
+   immediate with rme_size at temp_rip in two match arms, one for each of
+   the opcodes 192 and 193 (rotate_and_shift.sail:79-80). Both fetches
+   become supplied inputs, in source order; the binding passes the same
+   count byte, zero-extended to the fetched 128 bits, for both. Only the
+   arm of the selected opcode is reached. The body still evaluates each
+   fetch's address arguments, masks the count and advances temp_rip past
+   the immediate. Every count byte is admitted. *)</c>
+<k>let</k> <d s=16>immediate_lift</d> source =
+  input_lift ~expected_inputs:2 ~evaluate_arguments:<k>true</k> <a href="#L165">source</a> <g>"rme_size"</g>
+
+<k>let</k> <d s=17>immediate_call</d> lift form ~opcode_bytes opcode reg rm =
+  <k>let</k> count = call <g>"sail_zero_extend"</g> [id <g>"count"</g>; int 128] <k>in</k>
+  call_lifted_inputs <a href="#L168">lift</a> (<a s=8>decoded_arguments</a> ~<a href="#L168">opcode_bytes</a> <a href="#L168">form</a> <a href="#L168">opcode</a> <a href="#L168">reg</a> <a href="#L168">rm</a>)
+    [<a href="#L169">count</a>; <a href="#L169">count</a>]
+
+<k>let</k> <d s=18>shift_lift</d> = <a s=16>immediate_lift</a> <g>"x86_sal_sar_shl_shr_rcl_rcr_rol_ror"</g>
+
+<c>(* The 8- and 16-bit rotates pass the masked count, up to 31, unreduced
+   to rotate_left_bits/rotate_right_bits (prelude.sail:510-532), which
+   shift by width - count. For counts above the width that amount is
+   negative, and the translated shift yields an unknown word there
+   (rems-rotate-wide-count in docs/X86-DIVERGENCES.md). *)</c>
+<k>let</k> <d s=19>rotate_widths</d> = [64; 32; 16; 8]
+
+<k>let</k> <d s=20>shifts</d> =
+  List.concat_map (<k>fun</k> (operation, selector, widths) -&gt;
+    List.map (<k>fun</k> form -&gt;
+      make ~family:<g>"shift"</g> ~input_lifts:[<a s=18>shift_lift</a>]
+        (scalar_name ~<a s=0>prefix</a> <a href="#L183">operation</a> <a href="#L184">form</a> <g>"RI"</g>)
+        (scalar_parameters <a href="#L184">form</a> [<g>"d"</g>] @ [<g>"count"</g>, word 8])
+        (<a s=17>immediate_call</a> <a s=18>shift_lift</a> <a href="#L184">form</a> ~opcode_bytes:1
+          (<k>if</k> form.width = 8 <k>then</k> 0xc0 <k>else</k> 0xc1)
+          (Extension <a href="#L183">selector</a>) (Register <g>"d"</g>))
+    ) (scalar_forms <a href="#L183">widths</a>)
+  ) [<g>"ROL"</g>, 0, <a s=19>rotate_widths</a>; <g>"ROR"</g>, 1, <a s=19>rotate_widths</a>;
+     <g>"RCL"</g>, 2, <a s=19>rotate_widths</a>; <g>"RCR"</g>, 3, <a s=19>rotate_widths</a>;
+     <g>"SHL"</g>, 4, [64; 32; 16; 8]; <g>"SHR"</g>, 5, [64; 32; 16; 8];
+     <g>"SAR"</g>, 7, [64; 32; 16; 8]]
+
+<c>(* SHLD/SHRD r/m, r, imm8 (0F A4 /r ib, 0F AC /r ib). The destination is
+   ModR/M.r/m and the source ModR/M.reg, so d is r/m and m is reg here.
+   The imm8 count is supplied like the group-2 count; the two fetches are
+   the arms for opcodes 164 and 172 (rotate_and_shift.sail:160-161). *)</c>
+<k>let</k> <d s=21>double_shift_lift</d> = <a s=16>immediate_lift</a> <g>"x86_shld_shrd"</g>
+
+<k>let</k> <d s=22>double_shifts</d> =
+  List.concat_map (<k>fun</k> (operation, opcode) -&gt;
+    List.map (<k>fun</k> form -&gt;
+      make ~family:<g>"shift"</g> ~input_lifts:[<a s=21>double_shift_lift</a>]
+        (scalar_name ~<a s=0>prefix</a> <a href="#L204">operation</a> <a href="#L205">form</a> <g>"RRI"</g>)
+        (scalar_parameters <a href="#L205">form</a> [<g>"d"</g>; <g>"m"</g>] @ [<g>"count"</g>, word 8])
+        (<a s=17>immediate_call</a> <a s=21>double_shift_lift</a> <a href="#L205">form</a> ~opcode_bytes:2 <a href="#L204">opcode</a>
+          (Register <g>"m"</g>) (Register <g>"d"</g>))
+    ) (scalar_forms [64; 32; 16])
+  ) [<g>"SHLD"</g>, 0xa4; <g>"SHRD"</g>, 0xac]
+
+<k>let</k> <d s=23>arithmetic</d> = <a s=12>alu</a> @ <a s=13>test</a> @ <a s=14>group</a> @ <a s=15>truncated_multiply</a>
+<k>let</k> <d s=24>shift</d> = <a s=20>shifts</a> @ <a s=22>double_shifts</a>
+<k>let</k> <d s=25>entries</d> = <a s=23>arithmetic</a> @ <a s=24>shift</a>
+<k>let</k> <d s=26>family_roots</d> =
+  [<g>"arithmetic"</g>, List.map (<k>fun</k> (entry : Entry.t) -&gt; entry.name) <a s=23>arithmetic</a>;
+   <g>"shift"</g>, List.map (<k>fun</k> (entry : Entry.t) -&gt; entry.name) <a s=24>shift</a>]
+
+<c>(* read_gpr and write_gpr are cuts with a fixed HOL interpretation:
+   index i is registers :&gt; element (word i). That is correct only if the
+   removed bodies use the x86 register numbering, which HOL also uses:
+     0 rax, 1 rcx, 2 rdx, 3 rbx, 4 rsp, 5 rbp, 6 rsi, 7 rdi, 8..15 r8..r15.
+   Check the declarations and the bodies before they are cut. write_gpr
+   may additionally only call log_gpr_write under log_register_writes; that
+   logging is the excluded instrumentation. *)</c>
+<k>let</k> <d s=27>registers</d> =
+  [<g>"rax"</g>; <g>"rcx"</g>; <g>"rdx"</g>; <g>"rbx"</g>; <g>"rsp"</g>; <g>"rbp"</g>; <g>"rsi"</g>; <g>"rdi"</g>] @
+  List.init 8 (<k>fun</k> index -&gt; <g>"r"</g> ^ string_of_int (<a href="#L230">index</a> + 8))
+
+<k>let</k> <d s=28>validate</d> (state : Interactive.State.istate) =
+  <k>let</k> fail message =
+    raise (Reporting.err_general Parse_ast.Unknown (<g>"HOL Light: REMS registers: "</g> ^ <a href="#L233">message</a>)) <k>in</k>
+  <k>let</k> env = state.env <k>in</k>
+  <k>let</k> clause name =
+    <k>match</k> List.find_map (<k>function</k>
+      | DEF_aux (DEF_fundef (FD_aux (FD_function (_, _, [
+          FCL_aux (FCL_funcl (id, Pat_aux (Pat_exp (pat, body), _)), _)]), _)), _)
+          <k>when</k> string_of_id id = <a href="#L236">name</a> -&gt; Some (pat, <a s=29>body</a>)
+      | _ -&gt; None) state.ast.defs <k>with</k>
+    | Some clause -&gt; <a href="#L242">clause</a>
+    | None -&gt; <a href="#L233">fail</a> (<a href="#L236">name</a> ^ <g>" requires one source clause"</g>) <k>in</k>
+  <k>let</k> <k>rec</k> strip (E_aux (aux, _) <k>as</k> exp) = <k>match</k> <a href="#L244">aux</a> <k>with</k>
+    | E_typ (_, exp) | E_block [exp] -&gt; <a href="#L244">strip</a> <a href="#L245">exp</a>
+    | _ -&gt; <a href="#L244">exp</a> <k>in</k>
+  <k>let</k> <k>rec</k> variable (P_aux (aux, _)) = <k>match</k> <a href="#L247">aux</a> <k>with</k>
+    | P_typ (_, pat) | P_var (pat, _) -&gt; <a href="#L247">variable</a> <a href="#L248">pat</a>
+    | P_id id -&gt; Some (string_of_id <a href="#L249">id</a>)
+    | _ -&gt; None <k>in</k>
+  <k>let</k> <k>rec</k> literal (P_aux (aux, _)) = <k>match</k> <a href="#L251">aux</a> <k>with</k>
+    | P_typ (_, pat) -&gt; <a href="#L251">literal</a> <a href="#L252">pat</a>
+    | P_lit (L_aux (L_num n, _)) -&gt; Some (<a s=30>Big_int</a>.to_int <a href="#L253">n</a>)
+    | _ -&gt; None <k>in</k>
+  <k>let</k> <k>rec</k> wildcard (P_aux (aux, _)) = <k>match</k> <a href="#L255">aux</a> <k>with</k>
+    | P_typ (_, pat) -&gt; <a href="#L255">wildcard</a> <a href="#L256">pat</a>
+    | P_wild -&gt; <k>true</k>
+    | _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> identifier exp = <k>match</k> <a href="#L244">strip</a> <a href="#L259">exp</a> <k>with</k>
+    | E_aux (E_id id, _) -&gt; Some (string_of_id <a href="#L260">id</a>)
+    | _ -&gt; None <k>in</k>
+  <k>let</k> register name = Type_check.Env.is_register (mk_id <a href="#L262">name</a>) <a href="#L235">env</a> <k>in</k>
+  <k>let</k> check_cases name selector body arm =
+    <k>match</k> <a href="#L244">strip</a> <a href="#L263">body</a> <k>with</k>
+    | E_aux (E_match (scrutinee, cases), _) <k>when</k> <a href="#L259">identifier</a> scrutinee = Some <a href="#L263">selector</a> -&gt;
+        <k>if</k> List.length <a href="#L265">cases</a> &lt;&gt; 16 <k>then</k> <a href="#L233">fail</a> (<a href="#L263">name</a> ^ <g>" requires sixteen cases"</g>);
+        List.iteri (<k>fun</k> index case -&gt;
+          <k>match</k> <a href="#L267">case</a> <k>with</k>
+          <c>(* Sail turns the final literal of a complete range(0, 15) match
+             into a wildcard; with the signature checked, it is index 15. *)</c>
+          | Pat_aux (Pat_exp (pattern, result), _) <k>when</k> <a href="#L251">literal</a> pattern = Some <a href="#L267">index</a> ||
+              (<a href="#L267">index</a> = 15 &amp;&amp; <a href="#L255">wildcard</a> pattern) -&gt;
+              <k>if</k> not (<a href="#L263">arm</a> (List.nth <a s=27>registers</a> <a href="#L267">index</a>) <a href="#L271">result</a>) <k>then</k>
+                <a href="#L233">fail</a> (Printf.sprintf <g>"%s case %d does not access %s"</g>
+                  <a href="#L263">name</a> <a href="#L267">index</a> (List.nth <a s=27>registers</a> <a href="#L267">index</a>))
+          | case -&gt; <a href="#L233">fail</a> (<a href="#L263">name</a> ^ <g>" cases must be the literals 0..15 in order: "</g> ^
+              string_of_pexp (Type_check.strip_pexp <a href="#L276">case</a>))) <a href="#L265">cases</a>
+    | _ -&gt; <a href="#L233">fail</a> (<a href="#L263">name</a> ^ <g>" requires a match on its index"</g>) <k>in</k>
+  <k>let</k> read_pattern, read_body = <a href="#L236">clause</a> <g>"read_gpr"</g> <k>in</k>
+  (<k>match</k> <a href="#L247">variable</a> <a href="#L279">read_pattern</a> <k>with</k>
+   | Some index -&gt; <a href="#L263">check_cases</a> <g>"read_gpr"</g> <a href="#L281">index</a> read_body (<k>fun</k> name result -&gt;
+       <a href="#L262">register</a> <a href="#L281">name</a> &amp;&amp; <a href="#L259">identifier</a> <a href="#L281">result</a> = <a href="#L281">Some</a> <a href="#L281">name</a>)
+   | None -&gt; <a href="#L233">fail</a> <g>"read_gpr requires one index parameter"</g>);
+  <k>let</k> write_pattern, write_body = <a href="#L236">clause</a> <g>"write_gpr"</g> <k>in</k>
+  <k>let</k> index, value = <k>match</k> <a href="#L284">write_pattern</a> <k>with</k>
+    | P_aux (P_tuple [index; value], _) -&gt;
+        (<k>match</k> <a href="#L247">variable</a> <a href="#L286">index</a>, <a href="#L247">variable</a> <a href="#L286">value</a> <k>with</k>
+         | Some index, Some value -&gt; <a href="#L288">index</a>, <a href="#L288">value</a>
+         | _ -&gt; <a href="#L233">fail</a> <g>"write_gpr requires index and value parameters"</g>)
+    | _ -&gt; <a href="#L233">fail</a> <g>"write_gpr requires index and value parameters"</g> <k>in</k>
+  <k>let</k> statements = <k>match</k> write_body <k>with</k>
+    | E_aux (E_block statements, _) -&gt; <a href="#L292">statements</a>
+    | statement -&gt; [<a href="#L293">statement</a>] <k>in</k>
+  (<k>match</k> <a href="#L291">statements</a> <k>with</k>
+   | update :: instrumentation -&gt;
+       <a href="#L263">check_cases</a> <g>"write_gpr"</g> <a href="#L285">index</a> <a href="#L295">update</a> (<k>fun</k> name result -&gt;
+         <a href="#L262">register</a> <a href="#L296">name</a> &amp;&amp; <k>match</k> <a href="#L244">strip</a> <a href="#L296">result</a> <k>with</k>
+         | E_aux (E_assign (LE_aux (LE_id id, _), assigned), _) -&gt;
+             string_of_id <a href="#L298">id</a> = <a href="#L296">name</a> &amp;&amp; <a href="#L259">identifier</a> <a href="#L298">assigned</a> = Some value
+         | _ -&gt; <k>false</k>);
+       List.iter (<k>fun</k> statement -&gt; <k>match</k> <a href="#L244">strip</a> <a href="#L301">statement</a> <k>with</k>
+         | E_aux (E_if (condition, E_aux (E_app (logger, [argument]), _), otherwise), _)
+             <k>when</k> <a href="#L259">identifier</a> condition = Some <g>"log_register_writes"</g> &amp;&amp;
+                  string_of_id logger = <g>"log_gpr_write"</g> &amp;&amp;
+                  <a href="#L259">identifier</a> argument = Some <a href="#L285">index</a> &amp;&amp;
+                  (<k>match</k> <a href="#L244">strip</a> otherwise <k>with</k>
+                   | E_aux (E_lit (L_aux (L_unit, _)), _) -&gt; <k>true</k> | _ -&gt; <k>false</k>) -&gt; ()
+         | _ -&gt; <a href="#L233">fail</a> <g>"write_gpr has an effect other than its update and logging"</g>)
+         instrumentation
+   | [] -&gt; <a href="#L233">fail</a> <g>"write_gpr requires a body"</g>);
+  <c>(* The cut declarations keep these exact source signatures. *)</c>
+  <c>(* The environment represents a range parameter by a quantified atom;
+     the checked declaration keeps the written range. *)</c>
+  <k>let</k> signature name =
+    <k>match</k> List.find_map (<k>function</k>
+      | DEF_aux (DEF_val (VS_aux (VS_val_spec (
+          TypSchm_aux (TypSchm_ts (_, signature), _), id, _), _)), _)
+          <k>when</k> string_of_id id = <a href="#L314">name</a> -&gt; Some <a href="#L317">signature</a>
+      | _ -&gt; None) state.ast.defs <k>with</k>
+    | Some signature -&gt; <a href="#L320">signature</a>
+    | None -&gt; <a s=31>fail</a> (<a href="#L314">name</a> ^ <g>" requires a declaration"</g>) <k>in</k>
+  <k>let</k> constant value (A_aux (argument, _)) = <k>match</k> <a href="#L322">argument</a> <k>with</k>
+    | A_nexp nexp -&gt; nexp_identical (nexp_simp <a href="#L323">nexp</a>) (nconstant (<a s=30>Big_int</a>.of_int <a href="#L322">value</a>))
+    | _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> index_range typ = <k>match</k> Type_check.Env.expand_synonyms env <a href="#L325">typ</a> <k>with</k>
+    | Typ_aux (Typ_app (id, [low; high]), _) -&gt;
+        string_of_id <a href="#L326">id</a> = <g>"range"</g> &amp;&amp; <a href="#L322">constant</a> 0 <a href="#L326">low</a> &amp;&amp; <a href="#L322">constant</a> 15 <a href="#L326">high</a>
+    | _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> word64 typ = <k>match</k> Type_check.Env.expand_synonyms env <a href="#L329">typ</a> <k>with</k>
+    | Typ_aux (Typ_app (id, [width]), _) -&gt;
+        string_of_id <a href="#L330">id</a> = <g>"bitvector"</g> &amp;&amp; <a href="#L322">constant</a> 64 <a href="#L330">width</a>
+    | _ -&gt; <k>false</k> <k>in</k>
+  (<k>match</k> <a href="#L314">signature</a> <g>"read_gpr"</g> <k>with</k>
+   | Typ_aux (Typ_fn ([index], result), _) <k>when</k> <a href="#L325">index_range</a> <a s=32>index</a> &amp;&amp; <a href="#L329">word64</a> result -&gt; ()
+   | typ -&gt; <a s=31>fail</a> (<g>"read_gpr must have type range(0, 15) -&gt; bits(64): "</g> ^ string_of_typ <a href="#L335">typ</a>));
+  (<k>match</k> <a href="#L314">signature</a> <g>"write_gpr"</g> <k>with</k>
+   | Typ_aux (Typ_fn ([index; value], result), _)
+       <k>when</k> <a href="#L325">index_range</a> <a s=32>index</a> &amp;&amp; <a href="#L329">word64</a> value &amp;&amp; is_unit_typ result -&gt; ()
+   | _ -&gt; <a s=31>fail</a> <g>"write_gpr must have type (range(0, 15), bits(64)) -&gt; unit"</g>)
+
+<c>(* Every body writes RIP through write_iptr, and write_rip then tests
+   log_register_writes. *)</c>
+<k>let</k> <d s=33>assumptions</d> entries =
+  <k>if</k> <a href="#L343">entries</a> = [] <k>then</k> [] <k>else</k> [Initial_bool (<g>"log_register_writes"</g>, <k>false</k>)]
+
+<k>let</k> <d s=34>source</d> = {
+  model = <g>"rems"</g>;
+  stem = (<k>fun</k> family -&gt; <g>"x86-rems-"</g> ^ <a href="#L348">family</a>);
+  qualified_names = <k>true</k>; extended_evaluation = <k>true</k>;
+  <a s=25>entries</a>; <a s=26>family_roots</a>; <a s=33>assumptions</a>;
+  contracts = [<g>"read_gpr"</g>, <k>true</k>; <g>"write_gpr"</g>, <k>false</k>];
+  bindings = [Gpr_access; Uncaught_exceptions]; <a s=28>validate</a>;
+}
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[591,""],[101,"../../../../hol-light/printer.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[59,"../../../../hol-light/bignum_zarith.ml.html"],[88,"../../../../hol-light/lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,44,0],[0,46,1],[0,57,2],[0,61,3],[0,66,4],[0,71,5],[0,77,6],[0,80,7],[0,90,8],[1,78,18],[0,97,9],[0,100,10],[0,109,11],[0,122,12],[0,134,13],[0,150,14],[0,165,15],[0,168,16],[0,173,17],[0,180,18],[0,182,19],[0,201,20],[0,203,21],[0,214,22],[0,215,23],[0,216,24],[0,217,25],[0,228,26],[0,232,27],[2,98,9],[3,118,1],[4,10,0],[4,265,47],[0,343,28],[0,346,29]];window.HOLDOC_SETS=[[7,9]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

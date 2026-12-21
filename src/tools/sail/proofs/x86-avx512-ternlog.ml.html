@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-avx512-ternlog.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-avx512-ternlog.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-avx512-ternlog.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (25)</summary><ul class="outline"><li class="k-theorem"><a href="#L24" title="TL_BITIDX">TL_BITIDX</a></li>
+<li class="k-value"><a href="#L41" title="tl_min">tl_min</a></li>
+<li class="k-theorem"><a href="#L44" title="TL_BIT1">TL_BIT1</a></li>
+<li class="k-theorem"><a href="#L49" title="TL_STEP_GEN">TL_STEP_GEN</a></li>
+<li class="k-theorem"><a href="#L63" title="TL_BASE">TL_BASE</a></li>
+<li class="k-value"><a href="#L73" title="TL_BITIDX_VAL">TL_BITIDX_VAL</a></li>
+<li class="k-value"><a href="#L85" title="tl_rewrites">tl_rewrites</a></li>
+<li class="k-value"><a href="#L99" title="tl_s2n_z">tl_s2n_z</a></li>
+<li class="k-theorem"><a href="#L114" title="TL_BIT_COND">TL_BIT_COND</a></li>
+<li class="k-theorem"><a href="#L118" title="TL_S2N_Z">TL_S2N_Z</a></li>
+<li class="k-value"><a href="#L134" title="tl_pattern">tl_pattern</a></li>
+<li class="k-value"><a href="#L153" title="SAIL_HL_X86_VPTERNLOG_PATTERN_128">SAIL_HL_X86_VPTERNLOG_PATTERN_128</a></li>
+<li class="k-value"><a href="#L155" title="SAIL_HL_X86_VPTERNLOG_PATTERN_256">SAIL_HL_X86_VPTERNLOG_PATTERN_256</a></li>
+<li class="k-value"><a href="#L157" title="SAIL_HL_X86_VPTERNLOG_PATTERN_512">SAIL_HL_X86_VPTERNLOG_PATTERN_512</a></li>
+<li class="k-theorem"><a href="#L162" title="tl_alt_theorem">tl_alt_theorem</a></li>
+<li class="k-value"><a href="#L173" title="SAIL_HL_X86_VPTERNLOGQ_ALT">SAIL_HL_X86_VPTERNLOGQ_ALT</a></li>
+<li class="k-value"><a href="#L174" title="SAIL_HL_X86_VPTERNLOGD_ALT">SAIL_HL_X86_VPTERNLOGD_ALT</a></li>
+<li class="k-value"><a href="#L176" title="SAIL_HL_X86_AVX512_TERNLOG_CLAIM">SAIL_HL_X86_AVX512_TERNLOG_CLAIM</a></li>
+<li class="k-value"><a href="#L209" title="SAIL_HL_X86_VPTERNLOGQ512_RRRI_EQ">SAIL_HL_X86_VPTERNLOGQ512_RRRI_EQ</a></li>
+<li class="k-value"><a href="#L212" title="SAIL_HL_X86_VPTERNLOGQ256_RRRI_EQ">SAIL_HL_X86_VPTERNLOGQ256_RRRI_EQ</a></li>
+<li class="k-value"><a href="#L215" title="SAIL_HL_X86_VPTERNLOGQ128_RRRI_EQ">SAIL_HL_X86_VPTERNLOGQ128_RRRI_EQ</a></li>
+<li class="k-value"><a href="#L218" title="SAIL_HL_X86_VPTERNLOGD512_RRRI_EQ">SAIL_HL_X86_VPTERNLOGD512_RRRI_EQ</a></li>
+<li class="k-value"><a href="#L221" title="SAIL_HL_X86_VPTERNLOGD256_RRRI_EQ">SAIL_HL_X86_VPTERNLOGD256_RRRI_EQ</a></li>
+<li class="k-value"><a href="#L224" title="SAIL_HL_X86_VPTERNLOGD128_RRRI_EQ">SAIL_HL_X86_VPTERNLOGD128_RRRI_EQ</a></li>
+<li class="k-value"><a href="#L228" title="SAIL_HL_X86_AVX512_TERNLOG_CLAIMS">SAIL_HL_X86_AVX512_TERNLOG_CLAIMS</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (1)</summary><ul><li><a href="x86-avx512.ml.html">tools/sail/proofs/x86-avx512.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="235"></pre><pre class="src"><c>(* AVX-512 VPTERNLOGD/VPTERNLOGQ, masked, 128/256/512 bits: agreement of
+   the generated Sail roots with s2n-bignum. Loaded by x86-avx512.ml after
+   the model; defines SAIL_HL_X86_AVX512_TERNLOG_CLAIMS, a list of
+   (theorem name, theorem).
+
+   Sail's vpternlog sets bit i of the result to bit (a[i]@b[i]@c[i]) of
+   imm, in a loop that the exporter unrolled into a chain of VL nested
+   word_insert's. s2n-bignum defines the result as an OR of eight minterms
+   selected by the bits of imm. Both are shown equal to
+
+     word_of_bits {i | i &lt; VL /\ &lt;minterm OR at bit i&gt;}
+
+   without ever unrolling a bit-level proof over all i:
+   - TL_BITIDX rewrites each step's selected imm bit into the minterm OR
+     (a statement on Booleans, proved once by eight cases);
+   - TL_STEP_GEN folds one word_insert step into word_of_bits, proved once
+     on a variable predicate and instantiated for each step k (the only
+     work that grows with VL, linearly in the number of rewrites);
+   - TL_S2N_Z proves s2n's eight-minterm OR equal to the same word_of_bits
+     once, for a variable word size, by a single symbolic bit i.
+   The per-instruction proof then compares two terms that already agree on
+   the ternary-logic part and only differ in the (shared) masking. *)</c>
+
+<k>let</k> <d s=0>TL_BITIDX</d> = <a s=1>prove</a>
+ (<t>`<a s=2>!</a><v>x</v> <v>y</v> <v>z</v> <v>imm</v>:8 <a s=3>word</a>.
+    <a s=4>bit</a> (<a s=5>num_of_int</a> (<m c=0>&amp;</m>(<a s=8>val</a> (<a s=9>word_join</a> (<a s=10>word</a> (<a s=11>bitval</a> <v>x</v>):<a s=12>1</a> <a s=3>word</a>)
+          (<a s=9>word_join</a> (<a s=10>word</a> (<a s=11>bitval</a> <v>y</v>):<a s=12>1</a> <a s=3>word</a>) (<a s=10>word</a> (<a s=11>bitval</a> <v>z</v>):<a s=12>1</a> <a s=3>word</a>):2 <a s=3>word</a>)
+          :3 <a s=3>word</a>)))) <v>imm</v> &lt;=&gt;
+    ((<a s=13>~</a><v>x</v> <a s=14>/\</a> <a s=13>~</a><v>y</v> <a s=14>/\</a> <a s=13>~</a><v>z</v> <a s=14>/\</a> <a s=4>bit</a> 0 <v>imm</v>) <a s=15>\/</a> (<a s=13>~</a><v>x</v> <a s=14>/\</a> <a s=13>~</a><v>y</v> <a s=14>/\</a> <v>z</v> <a s=14>/\</a> <a s=4>bit</a> 1 <v>imm</v>) <a s=15>\/</a>
+     (<a s=13>~</a><v>x</v> <a s=14>/\</a> <v>y</v> <a s=14>/\</a> <a s=13>~</a><v>z</v> <a s=14>/\</a> <a s=4>bit</a> 2 <v>imm</v>) <a s=15>\/</a> (<a s=13>~</a><v>x</v> <a s=14>/\</a> <v>y</v> <a s=14>/\</a> <v>z</v> <a s=14>/\</a> <a s=4>bit</a> 3 <v>imm</v>) <a s=15>\/</a>
+     (<v>x</v> <a s=14>/\</a> <a s=13>~</a><v>y</v> <a s=14>/\</a> <a s=13>~</a><v>z</v> <a s=14>/\</a> <a s=4>bit</a> 4 <v>imm</v>) <a s=15>\/</a> (<v>x</v> <a s=14>/\</a> <a s=13>~</a><v>y</v> <a s=14>/\</a> <v>z</v> <a s=14>/\</a> <a s=4>bit</a> 5 <v>imm</v>) <a s=15>\/</a>
+     (<v>x</v> <a s=14>/\</a> <v>y</v> <a s=14>/\</a> <a s=13>~</a><v>z</v> <a s=14>/\</a> <a s=4>bit</a> 6 <v>imm</v>) <a s=15>\/</a> (<v>x</v> <a s=14>/\</a> <v>y</v> <a s=14>/\</a> <v>z</v> <a s=14>/\</a> <a s=4>bit</a> 7 <v>imm</v>))`</t>,
+  <a s=16>REPEAT</a> <a s=17>GEN_TAC</a> <a s=18>THEN</a>
+  <a s=19>MAP_EVERY</a> <a s=20>BOOL_CASES_TAC</a> [<t>`x:<a s=21>bool</a>`</t>;<t>`y:<a s=21>bool</a>`</t>;<t>`z:<a s=21>bool</a>`</t>] <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[<a s=23>BITVAL_CLAUSES</a>] <a s=18>THEN</a> <a s=24>CONV_TAC</a> <a s=25>WORD_REDUCE_CONV</a> <a s=18>THEN</a>
+  <a s=24>CONV_TAC</a>(<a s=26>DEPTH_CONV</a>(<a s=27>NUM_RED_CONV</a> <a s=28>ORELSEC</a> <a s=29>INT_RED_CONV</a>)) <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[] <a s=18>THEN</a>
+  <a s=24>CONV_TAC</a>(<a s=26>DEPTH_CONV</a>(<a s=27>NUM_RED_CONV</a> <a s=28>ORELSEC</a> <a s=29>INT_RED_CONV</a>)) <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[<a s=30>NUM_OF_INT_OF_NUM</a>]);;
+
+<k>let</k> <d s=31>tl_min</d> a b c imm i =
+  <g>"("</g> ^ <g>"(~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 0 "</g>^<a href="#L41">imm</a>^<g>") \\/ (~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 1 "</g>^<a href="#L41">imm</a>^<g>") \\/ (~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 2 "</g>^<a href="#L41">imm</a>^<g>") \\/ (~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 3 "</g>^<a href="#L41">imm</a>^<g>") \\/ (bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 4 "</g>^<a href="#L41">imm</a>^<g>") \\/ (bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 5 "</g>^<a href="#L41">imm</a>^<g>") \\/ (bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ ~bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 6 "</g>^<a href="#L41">imm</a>^<g>") \\/ (bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">a</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">b</a>^<g>" /\\ bit "</g>^<a href="#L41">i</a>^<g>" "</g>^<a href="#L41">c</a>^<g>" /\\ bit 7 "</g>^<a href="#L41">imm</a>^<g>"))"</g>;;
+
+<k>let</k> <d s=32>TL_BIT1</d> = <a s=1>prove</a>(<t>`<a s=2>!</a><v>p</v>. <a s=4>bit</a> 0 (<a s=10>word</a> (<a s=11>bitval</a> <v>p</v>):<a s=12>1</a> <a s=3>word</a>) &lt;=&gt; <v>p</v>`</t>,
+  <a s=17>GEN_TAC</a> <a s=18>THEN</a> <a s=33>ASM_CASES_TAC</a> <t>`p:<a s=21>bool</a>`</t> <a s=18>THEN</a> <a s=34>ASM_REWRITE_TAC</a>[<a s=23>BITVAL_CLAUSES</a>] <a s=18>THEN</a>
+  <a s=24>CONV_TAC</a> <a s=25>WORD_REDUCE_CONV</a> <a s=18>THEN</a> <a s=22>REWRITE_TAC</a>[<a s=35>BIT_WORD_0</a>] <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[<a s=36>BIT_WORD</a>; <a s=37>DIMINDEX_1</a>] <a s=18>THEN</a> <a s=24>CONV_TAC</a> <a s=38>NUM_REDUCE_CONV</a> <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[<a s=39>NOT_IMP</a>] <a s=18>THEN</a> <a s=24>CONV_TAC</a> <a s=38>NUM_REDUCE_CONV</a>);;
+<k>let</k> <d s=40>TL_STEP_GEN</d> = <a s=1>prove</a>
+ (<t>`<a s=2>!</a><v>k</v> (<v>P</v>:<a s=41>num</a>-&gt;<a s=21>bool</a>). <a s=42>word_insert</a> (<a s=43>word_of_bits</a> {i | i <m c=1>&lt;</m> <v>k</v> <a s=14>/\</a> <v>P</v> i}:N <a s=3>word</a>) (<v>k</v>,1)
+      (<a s=10>word</a> (<a s=11>bitval</a> (<v>P</v> <v>k</v>)):<a s=12>1</a> <a s=3>word</a>) = (<a s=43>word_of_bits</a> {i | i <m c=1>&lt;</m> <v>k</v> <m c=2>+</m> 1 <a s=14>/\</a> <v>P</v> i}:N <a s=3>word</a>)`</t>,
+  <a s=16>REPEAT</a> <a s=17>GEN_TAC</a> <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[<a s=49>WORD_EQ_BITS_ALT</a>; <a s=50>BIT_WORD_INSERT</a>; <a s=51>BIT_WORD_OF_BITS</a>; <a s=52>IN_ELIM_THM</a>; <a s=37>DIMINDEX_1</a>] <a s=18>THEN</a>
+  <a s=53>X_GEN_TAC</a> <t>`j:<a s=41>num</a>`</t> <a s=18>THEN</a> <a s=54>DISCH_TAC</a> <a s=18>THEN</a>
+  <a s=33>ASM_CASES_TAC</a> <t>`j:<a s=41>num</a> = k`</t> <a s=55>THENL</a>
+   [<a s=34>ASM_REWRITE_TAC</a>[] <a s=18>THEN</a>
+    <a s=22>REWRITE_TAC</a>[<a s=56>ARITH_RULE</a> <t>`k <m c=3>&lt;=</m> k <a s=14>/\</a> k <m c=1>&lt;</m> k <m c=2>+</m> 1`</t>; <a s=59>SUB_REFL</a>; <a s=32>TL_BIT1</a>;
+                <a s=56>ARITH_RULE</a> <t>`<a s=13>~</a>(k <m c=1>&lt;</m> k)`</t>; <a s=56>ARITH_RULE</a> <t>`k <m c=1>&lt;</m> k <m c=2>+</m> 1`</t>] <a s=18>THEN</a>
+    <a s=34>ASM_REWRITE_TAC</a>[] <a s=18>THEN</a> <a s=24>CONV_TAC</a> <m c=4>TAUT</m>;
+    <a s=22>REWRITE_TAC</a>[<a s=56>ARITH_RULE</a> <t>`j <m c=1>&lt;</m> k <m c=2>+</m> 1 &lt;=&gt; j <m c=1>&lt;</m> k <a s=15>\/</a> j = k`</t>;
+                <a s=56>ARITH_RULE</a> <t>`(k <m c=3>&lt;=</m> j <a s=14>/\</a> j <m c=1>&lt;</m> k <m c=2>+</m> 1) &lt;=&gt; j = k`</t>] <a s=18>THEN</a>
+    <a s=34>ASM_REWRITE_TAC</a>[] <a s=18>THEN</a> <a s=33>ASM_CASES_TAC</a> <t>`j <m c=1>&lt;</m> k`</t> <a s=18>THEN</a> <a s=34>ASM_REWRITE_TAC</a>[]]);;
+<k>let</k> <d s=62>TL_BASE</d> = <a s=1>prove</a>
+ (<t>`<a s=2>!</a><v>P</v>:<a s=41>num</a>-&gt;<a s=21>bool</a>. <a s=42>word_insert</a> (<a s=10>word</a> 0:N <a s=3>word</a>) (0,1) (<a s=10>word</a> (<a s=11>bitval</a> (<v>P</v> 0)):<a s=12>1</a> <a s=3>word</a>) =
+        (<a s=43>word_of_bits</a> {i | i <m c=1>&lt;</m> 0 <m c=2>+</m> 1 <a s=14>/\</a> <v>P</v> i}:N <a s=3>word</a>)`</t>,
+  <a s=17>GEN_TAC</a> <a s=18>THEN</a>
+  <a s=63>MP_TAC</a>(<a s=64>SPECL</a> [<t>`0`</t>; <t>`P:<a s=41>num</a>-&gt;<a s=21>bool</a>`</t>] (<a s=65>INST_TYPE</a> [<t>`:N`</t>,<t>`:N`</t>] <a s=40>TL_STEP_GEN</a>)) <a s=18>THEN</a>
+  <a s=66>SUBGOAL_THEN</a> <t>`(<a s=43>word_of_bits</a> {i | i <m c=1>&lt;</m> 0 <a s=14>/\</a> P i}:N <a s=3>word</a>) = <a s=10>word</a> 0`</t> <a s=67>SUBST1_TAC</a> <a s=55>THENL</a>
+   [<a s=22>REWRITE_TAC</a>[<a s=49>WORD_EQ_BITS_ALT</a>; <a s=51>BIT_WORD_OF_BITS</a>; <a s=52>IN_ELIM_THM</a>; <a s=35>BIT_WORD_0</a>;
+                <a s=68>LT</a>]; <a s=69>ALL_TAC</a>] <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[]);;
+
+<k>let</k> <d s=70>TL_BITIDX_VAL</d> = <a s=71>REWRITE_RULE</a>[<a s=30>NUM_OF_INT_OF_NUM</a>] <a s=0>TL_BITIDX</a>;;
+
+<c>(* [tl_rewrites n] are the rewrite rules that fold the unrolled chain of n
+   word_insert's of Sail's vpternlog into
+     word_of_bits {i | i &lt; n /\ &lt;minterm OR at bit i&gt;}
+   in the form the chain has after the vector tactic has normalized the
+   root's let bindings: the selected immediate bit is
+   [bit (val (word_join ...)) imm], or with num_of_int (&amp;...) before
+   NUM_OF_INT_OF_NUM has been applied. Each rule is quantified over the
+   three operands and the immediate, so it applies to the operands as they
+   appear in the root. Step k is TL_STEP_GEN at k with the predicate
+   "minterm OR at bit i". *)</c>
+<k>let</k> <d s=72>tl_rewrites</d> n =
+  <k>let</k> sn = string_of_int <a href="#L85">n</a> <k>in</k>
+  <k>let</k> ty = <a s=73>parse_type</a> <a href="#L86">sn</a> <k>in</k>
+  <k>let</k> vars = <a s=74>map</a> (<k>fun</k> (s,t) -&gt; <a s=75>mk_var</a>(<a href="#L88">s</a>, <a s=73>parse_type</a> <a href="#L88">t</a>))
+    [<g>"a"</g>,<a href="#L86">sn</a>^<g>" word"</g>; <g>"b"</g>,<a href="#L86">sn</a>^<g>" word"</g>; <g>"c"</g>,<a href="#L86">sn</a>^<g>" word"</g>; <g>"imm"</g>,<g>"8 word"</g>] <k>in</k>
+  <k>let</k> m i = <a s=31>tl_min</a> (<g>"(a:"</g>^<a href="#L86">sn</a>^<g>" word)"</g>) (<g>"(b:"</g>^<a href="#L86">sn</a>^<g>" word)"</g>) (<g>"(c:"</g>^<a href="#L86">sn</a>^<g>" word)"</g>) <g>"(imm:8 word)"</g> <a href="#L90">i</a> <k>in</k>
+  <k>let</k> pred = <a s=76>parse_term</a> (<g>"\\i. "</g> ^ <a href="#L90">m</a> <g>"i"</g>) <k>in</k>
+  <k>let</k> tidy th =
+    <a s=77>GENL</a> <a href="#L88">vars</a> (<a s=78>CONV_RULE</a>(<a s=26>DEPTH_CONV</a> <a s=79>NUM_ADD_CONV</a>) (<a s=78>CONV_RULE</a>(<a s=26>DEPTH_CONV</a> <a s=80>BETA_CONV</a>) <a href="#L92">th</a>)) <k>in</k>
+  <k>let</k> step k =
+    <a href="#L92">tidy</a> (<a s=64>SPECL</a> [<a s=81>mk_small_numeral</a> <a href="#L94">k</a>; <a href="#L91">pred</a>] (<a s=65>INST_TYPE</a> [<a href="#L87">ty</a>,<t>`:N`</t>] <a s=40>TL_STEP_GEN</a>)) <k>in</k>
+  <k>let</k> base = <a href="#L92">tidy</a> (<a s=82>SPEC</a> <a href="#L91">pred</a> (<a s=65>INST_TYPE</a> [<a href="#L87">ty</a>,<t>`:N`</t>] <a s=62>TL_BASE</a>)) <k>in</k>
+  <a s=0>TL_BITIDX</a> :: <a s=70>TL_BITIDX_VAL</a> :: <a href="#L96">base</a> :: <a s=74>map</a> <a href="#L94">step</a> (1 <a s=83>--</a> (<a href="#L85">n</a>-1));;
+
+<k>let</k> <d s=84>tl_s2n_z</d> a b c imm =
+  <k>let</k> na = <g>"word_not "</g>^<a href="#L99">a</a> <k>and</k> nb = <g>"word_not "</g>^<a href="#L99">b</a> <k>and</k> nc = <g>"word_not "</g>^<a href="#L99">c</a> <k>in</k>
+  <k>let</k> t i x = <g>"(if bit "</g>^string_of_int <a href="#L101">i</a>^<g>" "</g>^<a href="#L99">imm</a>^<g>" then "</g>^<a href="#L101">x</a>^<g>" else word 0)"</g> <k>in</k>
+  <k>let</k> and3 x y z = <g>"(word_and "</g>^<a href="#L102">x</a>^<g>" (word_and "</g>^<a href="#L102">y</a>^<g>" "</g>^<a href="#L102">z</a>^<g>"))"</g> <k>in</k>
+  <k>let</k> ts = [<a href="#L101">t</a> 0 (<a href="#L102">and3</a> (<g>"("</g>^<a href="#L100">na</a>^<g>")"</g>) (<g>"("</g>^<a href="#L100">nb</a>^<g>")"</g>) (<g>"("</g>^<a href="#L100">nc</a>^<g>")"</g>));
+            <a href="#L101">t</a> 1 (<a href="#L102">and3</a> (<g>"("</g>^<a href="#L100">na</a>^<g>")"</g>) (<g>"("</g>^<a href="#L100">nb</a>^<g>")"</g>) <a href="#L99">c</a>);
+            <a href="#L101">t</a> 2 (<a href="#L102">and3</a> (<g>"("</g>^<a href="#L100">na</a>^<g>")"</g>) <a href="#L99">b</a> (<g>"("</g>^<a href="#L100">nc</a>^<g>")"</g>));
+            <a href="#L101">t</a> 3 (<a href="#L102">and3</a> (<g>"("</g>^<a href="#L100">na</a>^<g>")"</g>) <a href="#L99">b</a> <a href="#L99">c</a>);
+            <a href="#L101">t</a> 4 (<a href="#L102">and3</a> <a href="#L99">a</a> (<g>"("</g>^<a href="#L100">nb</a>^<g>")"</g>) (<g>"("</g>^<a href="#L100">nc</a>^<g>")"</g>));
+            <a href="#L101">t</a> 5 (<a href="#L102">and3</a> <a href="#L99">a</a> (<g>"("</g>^<a href="#L100">nb</a>^<g>")"</g>) <a href="#L99">c</a>);
+            <a href="#L101">t</a> 6 (<a href="#L102">and3</a> <a href="#L99">a</a> <a href="#L99">b</a> (<g>"("</g>^<a href="#L100">nc</a>^<g>")"</g>));
+            <a href="#L101">t</a> 7 (<a href="#L102">and3</a> <a href="#L99">a</a> <a href="#L99">b</a> <a href="#L99">c</a>)] <k>in</k>
+  <k>let</k> <k>rec</k> orr = <k>function</k> [x] -&gt; <a href="#L111">x</a> | x::r -&gt; <g>"(word_or "</g>^<a href="#L111">x</a>^<g>" "</g>^<a href="#L111">orr</a> <a href="#L111">r</a>^<g>")"</g> | [] -&gt; failwith <g>""</g> <k>in</k>
+  <a href="#L111">orr</a> <a href="#L103">ts</a>;;
+
+<k>let</k> <d s=85>TL_BIT_COND</d> = <a s=1>prove</a>
+ (<t>`<a s=2>!</a><v>i</v> <v>p</v> (<v>x</v>:N <a s=3>word</a>) <v>y</v>. <a s=4>bit</a> <v>i</v> (if <v>p</v> then <v>x</v> else <v>y</v>) &lt;=&gt; if <v>p</v> then <a s=4>bit</a> <v>i</v> <v>x</v> else <a s=4>bit</a> <v>i</v> <v>y</v>`</t>,
+  <a s=16>REPEAT</a> <a s=17>GEN_TAC</a> <a s=18>THEN</a> <a s=86>COND_CASES_TAC</a> <a s=18>THEN</a> <a s=34>ASM_REWRITE_TAC</a>[]);;
+
+<k>let</k> <d s=87>TL_S2N_Z</d> = <a s=1>prove</a>(<a s=76>parse_term</a>
+ (<g>"!(a:N word) (b:N word) (c:N word) (imm:8 word). "</g> ^ <a s=84>tl_s2n_z</a> <g>"a"</g> <g>"b"</g> <g>"c"</g> <g>"imm"</g> ^
+  <g>" = (word_of_bits {i | i &lt; dimindex(:N) /\\ "</g> ^ <a s=31>tl_min</a> <g>"a"</g> <g>"b"</g> <g>"c"</g> <g>"imm"</g> <g>"i"</g> ^ <g>"}:N word)"</g>),
+  <a s=16>REPEAT</a> <a s=17>GEN_TAC</a> <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[<a s=49>WORD_EQ_BITS_ALT</a>; <a s=51>BIT_WORD_OF_BITS</a>; <a s=52>IN_ELIM_THM</a>] <a s=18>THEN</a>
+  <a s=53>X_GEN_TAC</a> <t>`i:<a s=41>num</a>`</t> <a s=18>THEN</a> <a s=54>DISCH_TAC</a> <a s=18>THEN</a>
+  <a s=34>ASM_REWRITE_TAC</a>[<a s=88>BIT_WORD_OR</a>; <a s=89>BIT_WORD_AND</a>; <a s=90>BIT_WORD_NOT</a>; <a s=85>TL_BIT_COND</a>; <a s=35>BIT_WORD_0</a>] <a s=18>THEN</a>
+  <a s=22>REWRITE_TAC</a>[<a s=91>COND_EXPAND</a>] <a s=18>THEN</a> <a s=24>CONV_TAC</a> <m c=4>TAUT</m>);;
+
+<c>(* Sail's vpternlog helper is inlined into each root as its let-bound body
+   (about 40k characters at 128 bits). Expanding those lets is quadratic in
+   the number of bits, so fold the body as a whole first. [tl_pattern n def]
+   proves, for the helper's definition [def],
+     !a b c imm. (&lt;the helper's body on a b c imm&gt;) = word_of_bits {...}
+   whose left side is the term as it appears in the root. The unrolled
+   body is expanded and folded here once per width, on variables. *)</c>
+<k>let</k> <d s=92>tl_pattern</d> n def =
+  <k>let</k> sn = string_of_int <a href="#L134">n</a> <k>in</k>
+  <k>let</k> vars = <a s=74>map</a> (<k>fun</k> (s,t) -&gt; <a s=75>mk_var</a>(<a href="#L136">s</a>, <a s=73>parse_type</a> <a href="#L136">t</a>))
+    [<g>"a"</g>,<a href="#L135">sn</a>^<g>" word"</g>; <g>"b"</g>,<a href="#L135">sn</a>^<g>" word"</g>; <g>"c"</g>,<a href="#L135">sn</a>^<g>" word"</g>; <g>"imm"</g>,<g>"8 word"</g>] <k>in</k>
+  <k>let</k> c = fst(<a s=93>strip_comb</a>(<a s=94>lhs</a>(<a s=95>concl</a>(<a s=96>SPEC_ALL</a> <a href="#L134">def</a>)))) <k>in</k>
+  <k>let</k> rhs = <a s=76>parse_term</a>
+    (<g>"(word_of_bits {i | i &lt; "</g>^<a href="#L135">sn</a>^<g>" /\\ "</g> ^
+     <a s=31>tl_min</a> (<g>"(a:"</g>^<a href="#L135">sn</a>^<g>" word)"</g>) (<g>"(b:"</g>^<a href="#L135">sn</a>^<g>" word)"</g>) (<g>"(c:"</g>^<a href="#L135">sn</a>^<g>" word)"</g>)
+       <g>"(imm:8 word)"</g> <g>"i"</g> ^ <g>"}:"</g>^<a href="#L135">sn</a>^<g>" word)"</g>) <k>in</k>
+  <k>let</k> goal = <a s=97>mk_eq</a>(<a s=98>list_mk_comb</a>(<a href="#L138">c</a>,<a href="#L136">vars</a>), <a href="#L139">rhs</a>) <k>in</k>
+  <k>let</k> folded = <a s=1>prove</a>(<a href="#L143">goal</a>,
+    <a s=22>REWRITE_TAC</a>[<a href="#L134">def</a>] <a s=18>THEN</a>
+    <a s=24>CONV_TAC</a>(<a s=99>TOP_DEPTH_CONV</a> <a s=100>let_CONV</a>) <a s=18>THEN</a>
+    <a s=22>REWRITE_TAC</a>(<a s=72>tl_rewrites</a> <a href="#L134">n</a>)) <k>in</k>
+  <k>let</k> d = <a s=96>SPEC_ALL</a> <a href="#L134">def</a> <k>in</k>
+  <k>let</k> formals = snd(<a s=93>strip_comb</a>(<a s=94>lhs</a>(<a s=95>concl</a> <a href="#L148">d</a>))) <k>in</k>
+  <k>let</k> d' = <a s=101>INST</a> (<a s=102>zip</a> <a href="#L136">vars</a> <a href="#L149">formals</a>) <a href="#L148">d</a> <k>in</k>
+  <a s=77>GENL</a> <a href="#L136">vars</a> (<a s=103>TRANS</a> (<a s=104>SYM</a> <a href="#L150">d'</a>) <a href="#L144">folded</a>);;
+
+<k>let</k> <d s=105>SAIL_HL_X86_VPTERNLOG_PATTERN_128</d> =
+  <a s=92>tl_pattern</a> 128 <a s=106>sail_hl_shared_x86_2davx512_vpternlog_5f50</a>;;
+<k>let</k> <d s=107>SAIL_HL_X86_VPTERNLOG_PATTERN_256</d> =
+  <a s=92>tl_pattern</a> 256 <a s=108>sail_hl_shared_x86_2davx512_vpternlog_5f51</a>;;
+<k>let</k> <d s=109>SAIL_HL_X86_VPTERNLOG_PATTERN_512</d> =
+  <a s=92>tl_pattern</a> 512 <a s=110>sail_hl_shared_x86_2davx512_vpternlog_5f52</a>;;
+
+<c>(* x86 side: the instruction with the eight-minterm OR replaced by
+   word_of_bits. *)</c>
+<k>let</k> <d s=111>tl_alt_theorem</d> name definition esize =
+  <a s=1>prove</a>(<a s=76>parse_term</a>
+   (<g>"!(dest:(x86state,N word)component) (src2:(x86state,N word)component) (src3:(x86state,N word)component) (ibyte:(x86state,byte)component) (masking:evex_masking) (s:x86state). "</g> ^ <a href="#L162">name</a> ^
+    <g>" dest src2 src3 ibyte masking s =
+      (let a = read dest s and b = read src2 s and c = read src3 s and
+           imm = read ibyte s in
+       (dest := apply_evex_masking "</g> ^ string_of_int <a href="#L162">esize</a> ^ <g>" masking
+          (word_of_bits {i | i &lt; dimindex(:N) /\\ "</g> ^
+          <a s=31>tl_min</a> <g>"a"</g> <g>"b"</g> <g>"c"</g> <g>"imm"</g> <g>"i"</g> ^ <g>"}) a s) s)"</g>),
+   <a s=22>REWRITE_TAC</a>[<a href="#L162">definition</a>; <a s=112>LET_DEF</a>; <a s=113>LET_END_DEF</a>; <a s=87>TL_S2N_Z</a>]);;
+
+<k>let</k> <d s=114>SAIL_HL_X86_VPTERNLOGQ_ALT</d> = <a s=111>tl_alt_theorem</a> <g>"x86_VPTERNLOGQ"</g> <a s=115>x86_VPTERNLOGQ</a> 64;;
+<k>let</k> <d s=116>SAIL_HL_X86_VPTERNLOGD_ALT</d> = <a s=111>tl_alt_theorem</a> <g>"x86_VPTERNLOGD"</g> <a s=117>x86_VPTERNLOGD</a> 32;;
+
+<k>let</k> <d s=118>SAIL_HL_X86_AVX512_TERNLOG_CLAIM</d>
+    (root_name, root, relation, alt, pattern, bits, esize) =
+  <k>let</k> operand r =
+    <k>match</k> <a href="#L177">bits</a> <k>with</k>
+    | 128 -&gt; <g>"(SIMD128 (Simdreg "</g> ^ <a href="#L178">r</a> ^ <g>" Lower_128))"</g>
+    | 256 -&gt; <g>"(SIMD256 (Simdreg "</g> ^ <a href="#L178">r</a> ^ <g>" Lower_256))"</g>
+    | 512 -&gt; <g>"(SIMD512 (Simdreg "</g> ^ <a href="#L178">r</a> ^ <g>" Full_512))"</g>
+    | _ -&gt; failwith <g>"vector length"</g> <k>in</k>
+  <k>let</k> statement = <a s=76>parse_term</a>
+    (<g>"!d n m:5 word. !imm:8 word. !a:3 word. !z:1 word. !s t:x86state. "</g> ^
+     <a href="#L177">root_name</a> ^ <g>" d n m imm a z s t &lt;=&gt; "</g> ^ <a href="#L177">relation</a> ^ <g>" "</g> ^
+     String.concat <g>" "</g> (<a s=74>map</a> <a href="#L178">operand</a> [<g>"d"</g>; <g>"n"</g>; <g>"m"</g>]) ^
+     <g>" (rvalue imm) (if a = word 0 then Unmasked \
+        else if z = word 1 then Zero_mask a else Merge_mask a) s t"</g>) <k>in</k>
+  <k>let</k> started = Sys.time() <k>in</k>
+  print_endline(<g>"Starting complete-state proof: "</g> ^ <a href="#L177">root_name</a>);
+  <k>let</k> theorem = <a s=1>prove</a>(<a href="#L184">statement</a>,
+    <c>(* Fold the unrolled helper body before any let is expanded. *)</c>
+    <a s=22>REWRITE_TAC</a>[<a href="#L177">root</a>; <a href="#L177">pattern</a>] <a s=18>THEN</a>
+    <a s=119>SAIL_HL_X86_AVX512_MASKED_TAC</a>
+      <c>(* Both sides now end in word_of_bits: turn each bit of it into the
+         propositional minterm formula before the final TAUT. *)</c>
+      (<a s=22>REWRITE_TAC</a>[<a s=51>BIT_WORD_OF_BITS</a>; <a s=52>IN_ELIM_THM</a>] <a s=18>THEN</a>
+       <a s=24>CONV_TAC</a>(<a s=26>DEPTH_CONV</a> <a s=120>DIMINDEX_CONV</a>) <a s=18>THEN</a> <a s=24>CONV_TAC</a> <a s=38>NUM_REDUCE_CONV</a> <a s=18>THEN</a>
+       <a s=22>REWRITE_TAC</a>[<a s=121>SAIL_HL_X86_AVX512_COND_TF</a>])
+      [<a s=122>SAIL_HL_X86_AVX512_MASK_CHAIN</a> (<a href="#L177">bits</a>, <a href="#L177">esize</a>)]
+      [<a s=123>COMPONENT_COMPOSE_ASSOC</a>; <a s=124>READ_ZEROTOP_128</a>; <a s=125>WRITE_ZEROTOP_128</a>;
+       <a s=126>READ_ZEROTOP_256</a>; <a s=127>WRITE_ZEROTOP_256</a>; <a s=128>GSYM</a> <a s=129>WORD_IWORD</a>;
+       <a s=130>SAIL_HL_X86_REGISTER_INDEX</a>; <a s=131>SAIL_HL_X86_AVX512_REGISTER_NUMBER</a>]
+      (<a href="#L177">alt</a> :: <a s=132>SAIL_HL_X86_AVX512_DEFINITIONS</a>)) <k>in</k>
+  Printf.printf <g>"CPU: %.3fs\n%!"</g> (Sys.time() -. <a href="#L190">started</a>);
+  <a href="#L192">theorem</a>;;
+
+<k>let</k> <d s=133>SAIL_HL_X86_VPTERNLOGQ512_RRRI_EQ</d> = <a s=118>SAIL_HL_X86_AVX512_TERNLOG_CLAIM</a>
+  (<g>"sail_hl_X86_5fVPTERNLOGQ512_5fRRRI"</g>, <m c=5>sail_hl_X86_5fVPTERNLOGQ512_5fRRRI</m>,
+   <g>"x86_VPTERNLOGQ"</g>, <a s=114>SAIL_HL_X86_VPTERNLOGQ_ALT</a>, <a s=109>SAIL_HL_X86_VPTERNLOG_PATTERN_512</a>, 512, 64);;
+<k>let</k> <d s=136>SAIL_HL_X86_VPTERNLOGQ256_RRRI_EQ</d> = <a s=118>SAIL_HL_X86_AVX512_TERNLOG_CLAIM</a>
+  (<g>"sail_hl_X86_5fVPTERNLOGQ256_5fRRRI"</g>, <m c=6>sail_hl_X86_5fVPTERNLOGQ256_5fRRRI</m>,
+   <g>"x86_VPTERNLOGQ"</g>, <a s=114>SAIL_HL_X86_VPTERNLOGQ_ALT</a>, <a s=107>SAIL_HL_X86_VPTERNLOG_PATTERN_256</a>, 256, 64);;
+<k>let</k> <d s=139>SAIL_HL_X86_VPTERNLOGQ128_RRRI_EQ</d> = <a s=118>SAIL_HL_X86_AVX512_TERNLOG_CLAIM</a>
+  (<g>"sail_hl_X86_5fVPTERNLOGQ128_5fRRRI"</g>, <m c=7>sail_hl_X86_5fVPTERNLOGQ128_5fRRRI</m>,
+   <g>"x86_VPTERNLOGQ"</g>, <a s=114>SAIL_HL_X86_VPTERNLOGQ_ALT</a>, <a s=105>SAIL_HL_X86_VPTERNLOG_PATTERN_128</a>, 128, 64);;
+<k>let</k> <d s=142>SAIL_HL_X86_VPTERNLOGD512_RRRI_EQ</d> = <a s=118>SAIL_HL_X86_AVX512_TERNLOG_CLAIM</a>
+  (<g>"sail_hl_X86_5fVPTERNLOGD512_5fRRRI"</g>, <m c=8>sail_hl_X86_5fVPTERNLOGD512_5fRRRI</m>,
+   <g>"x86_VPTERNLOGD"</g>, <a s=116>SAIL_HL_X86_VPTERNLOGD_ALT</a>, <a s=109>SAIL_HL_X86_VPTERNLOG_PATTERN_512</a>, 512, 32);;
+<k>let</k> <d s=145>SAIL_HL_X86_VPTERNLOGD256_RRRI_EQ</d> = <a s=118>SAIL_HL_X86_AVX512_TERNLOG_CLAIM</a>
+  (<g>"sail_hl_X86_5fVPTERNLOGD256_5fRRRI"</g>, <m c=9>sail_hl_X86_5fVPTERNLOGD256_5fRRRI</m>,
+   <g>"x86_VPTERNLOGD"</g>, <a s=116>SAIL_HL_X86_VPTERNLOGD_ALT</a>, <a s=107>SAIL_HL_X86_VPTERNLOG_PATTERN_256</a>, 256, 32);;
+<k>let</k> <d s=148>SAIL_HL_X86_VPTERNLOGD128_RRRI_EQ</d> = <a s=118>SAIL_HL_X86_AVX512_TERNLOG_CLAIM</a>
+  (<g>"sail_hl_X86_5fVPTERNLOGD128_5fRRRI"</g>, <m c=10>sail_hl_X86_5fVPTERNLOGD128_5fRRRI</m>,
+   <g>"x86_VPTERNLOGD"</g>, <a s=116>SAIL_HL_X86_VPTERNLOGD_ALT</a>, <a s=105>SAIL_HL_X86_VPTERNLOG_PATTERN_128</a>, 128, 32);;
+
+<k>let</k> <d s=151>SAIL_HL_X86_AVX512_TERNLOG_CLAIMS</d> : (string * thm) list = [
+  <g>"SAIL_HL_X86_VPTERNLOGQ512_RRRI_EQ"</g>, <a s=133>SAIL_HL_X86_VPTERNLOGQ512_RRRI_EQ</a>;
+  <g>"SAIL_HL_X86_VPTERNLOGQ256_RRRI_EQ"</g>, <a s=136>SAIL_HL_X86_VPTERNLOGQ256_RRRI_EQ</a>;
+  <g>"SAIL_HL_X86_VPTERNLOGQ128_RRRI_EQ"</g>, <a s=139>SAIL_HL_X86_VPTERNLOGQ128_RRRI_EQ</a>;
+  <g>"SAIL_HL_X86_VPTERNLOGD512_RRRI_EQ"</g>, <a s=142>SAIL_HL_X86_VPTERNLOGD512_RRRI_EQ</a>;
+  <g>"SAIL_HL_X86_VPTERNLOGD256_RRRI_EQ"</g>, <a s=145>SAIL_HL_X86_VPTERNLOGD256_RRRI_EQ</a>;
+  <g>"SAIL_HL_X86_VPTERNLOGD128_RRRI_EQ"</g>, <a s=148>SAIL_HL_X86_VPTERNLOGD128_RRRI_EQ</a>;
+];;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[779,""],[112,"../../../../hol-light/tactics.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[85,"../../../../hol-light/int.ml.html"],[105,"../../../../hol-light/realax.ml.html"],[115,"../../../../hol-light/trivia.ml.html"],[66,"../../../../hol-light/class.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[97,"../../../../hol-light/nums.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[108,"../../../../hol-light/sets.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[669,"../generated/x86-avx512.ml.html"],[1192,"../../../x86/proofs/x86.ml.html"],[777,"x86-avx512-lemmas.ml.html"],[31,"../../../../hol-light/Library/components.ml.html"],[536,"../../../common/components.ml.html"],[802,"x86-vector-lemmas.ml.html"],[780,"x86-avx512.ml.html"]];window.HOLDOC_SYMBOLS=[[0,24,0],[1,907,115],[2,244,70],[3,397,1034],[3,430,952],[4,2078,584],[4,87,568],[5,397,242],[3,526,955],[3,3836,1009],[3,535,956],[3,216,951],[6,55,20],[2,429,74],[2,98,68],[2,373,72],[1,183,16],[1,518,65],[1,134,8],[1,192,19],[7,163,17],[8,114,75],[9,666,55],[3,218,30],[1,350,46],[3,8260,913],[10,215,32],[11,1473,39],[10,107,15],[4,1823,451],[4,2080,479],[0,41,1],[0,44,2],[7,165,18],[9,675,59],[3,549,94],[3,538,92],[12,48,8],[11,1478,40],[7,191,22],[0,49,3],[13,62,38],[3,4256,1011],[3,460,954],[4,78,565],[5,1767,256],[14,278,274],[4,105,570],[14,49,270],[3,434,71],[3,4261,578],[3,466,78],[15,63,4],[1,472,62],[1,432,57],[1,134,9],[4,2159,492],[4,75,564],[14,274,273],[14,857,134],[7,171,19],[7,371,52],[0,63,4],[1,446,58],[2,263,32],[8,559,60],[1,705,92],[1,404,53],[14,277,46],[1,177,14],[0,73,5],[9,644,46],[0,85,6],[16,559,23],[17,48,12],[8,257,24],[16,564,24],[2,314,38],[10,344,40],[11,219,22],[10,46,4],[13,238,27],[2,249,31],[17,188,33],[0,99,7],[0,114,8],[7,405,56],[0,118,9],[3,2076,319],[3,1959,303],[3,1910,295],[7,342,46],[0,134,10],[18,106,12],[10,24,1],[8,492,52],[2,277,34],[8,657,72],[18,102,10],[10,217,34],[19,486,57],[8,563,61],[17,312,58],[8,501,54],[10,66,7],[0,153,11],[20,1281,63],[0,155,12],[20,2442,64],[0,157,13],[20,4755,65],[0,162,14],[19,17,0],[19,20,1],[0,173,15],[21,2673,406],[0,174,16],[21,2655,405],[0,176,17],[22,120,8],[12,388,66],[22,10,0],[22,20,1],[23,125,27],[24,1418,154],[24,1422,155],[24,1448,159],[24,1452,160],[10,373,43],[3,972,170],[25,31,2],[22,140,9],[26,23,4],[0,209,18],[20,13634,113],[20,15132,167],[0,212,19],[20,13530,112],[20,15127,166],[0,215,20],[20,13426,111],[20,15122,165],[0,218,21],[20,13323,110],[20,15117,164],[0,221,22],[20,13219,109],[20,15112,163],[0,224,23],[20,13115,108],[20,15107,162],[0,228,24]];window.HOLDOC_SETS=[[6,7],[44,45,46],[47,48],[57,58],[60,61],[134,135],[137,138],[140,141],[143,144],[146,147],[149,150]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

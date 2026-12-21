@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/equiv.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/equiv.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/equiv.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (27)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="equiv_print_log">equiv_print_log</a></li>
+<li class="k-value"><a href="#L30" title="MK_MEMORY_READ_EQ_BIGDIGIT_CONV">MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a></li>
+<li class="k-value"><a href="#L450" title="DIGITIZE_MEMORY_READS">DIGITIZE_MEMORY_READS</a></li>
+<li class="k-value"><a href="#L488" title="DISCARD_OLDSTATE_AGGRESSIVELY_TAC">DISCARD_OLDSTATE_AGGRESSIVELY_TAC</a></li>
+<li class="k-value"><a href="#L534" title="stashed_asms">stashed_asms</a></li>
+<li class="k-value"><a href="#L536" title="reads_state">reads_state</a></li>
+<li class="k-value"><a href="#L564" title="STASH_ASMS_OF_READ_STATES">STASH_ASMS_OF_READ_STATES</a></li>
+<li class="k-value"><a href="#L573" title="RECOVER_ASMS_OF_READ_STATES">RECOVER_ASMS_OF_READ_STATES</a></li>
+<li class="k-value"><a href="#L580" title="mk_fresh_temp_name">mk_fresh_temp_name</a></li>
+<li class="k-value"><a href="#L602" title="ABBREV_READS_TAC">ABBREV_READS_TAC</a></li>
+<li class="k-value"><a href="#L671" title="get_read_component">get_read_component</a></li>
+<li class="k-value"><a href="#L683" title="ABBREV_READ_TAC">ABBREV_READ_TAC</a></li>
+<li class="k-value"><a href="#L714" title="CLEAR_UNUSED_ABBREVS">CLEAR_UNUSED_ABBREVS</a></li>
+<li class="k-value"><a href="#L786" title="COMPONENT_READ_OVER_WRITE_LHS_TAC">COMPONENT_READ_OVER_WRITE_LHS_TAC</a></li>
+<li class="k-theorem"><a href="#L791" title="WRITE_ELEMENT_BYTES8">WRITE_ELEMENT_BYTES8</a></li>
+<li class="k-theorem"><a href="#L817" title="ORTHOGONAL_COMPONENTS_ELEMENT_BYTELIST">ORTHOGONAL_COMPONENTS_ELEMENT_BYTELIST</a></li>
+<li class="k-theorem"><a href="#L831" title="READ_OVER_WRITE_BYTELIST_GEN">READ_OVER_WRITE_BYTELIST_GEN</a></li>
+<li class="k-value"><a href="#L860" title="READ_OVER_WRITE_BYTELIST">READ_OVER_WRITE_BYTELIST</a></li>
+<li class="k-theorem"><a href="#L864" title="READ_OVER_WRITE_MEMORY_BYTELIST_GEN">READ_OVER_WRITE_MEMORY_BYTELIST_GEN</a></li>
+<li class="k-value"><a href="#L876" title="READ_OVER_WRITE_MEMORY_BYTELIST">READ_OVER_WRITE_MEMORY_BYTELIST</a></li>
+<li class="k-theorem"><a href="#L882" title="READ_OVER_WRITE_APPEND_BYTELIST_GEN">READ_OVER_WRITE_APPEND_BYTELIST_GEN</a></li>
+<li class="k-value"><a href="#L914" title="READ_OVER_WRITE_APPEND_BYTELIST">READ_OVER_WRITE_APPEND_BYTELIST</a></li>
+<li class="k-theorem"><a href="#L918" title="READ_OVER_WRITE_MEMORY_APPEND_BYTELIST_GEN">READ_OVER_WRITE_MEMORY_APPEND_BYTELIST_GEN</a></li>
+<li class="k-value"><a href="#L931" title="READ_OVER_WRITE_MEMORY_APPEND_BYTELIST">READ_OVER_WRITE_MEMORY_APPEND_BYTELIST</a></li>
+<li class="k-value"><a href="#L938" title="prove_conj_of_eq_reads_unfold_rules">prove_conj_of_eq_reads_unfold_rules</a></li>
+<li class="k-value"><a href="#L944" title="PROVE_CONJ_OF_EQ_READS_TAC">PROVE_CONJ_OF_EQ_READS_TAC</a></li>
+<li class="k-value"><a href="#L1028" title="mk_equiv_statement_template">mk_equiv_statement_template</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="relational2.ml.html">common/relational2.ml</a></li><li><a href="maychange.ml.html">common/maychange.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="../arm/proofs/equiv.ml.html">arm/proofs/equiv.ml</a></li><li><a href="../x86/proofs/equiv.ml.html">x86/proofs/equiv.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="1126"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(*            Common tactics for proving program equivalence.                *)</c>
+<c>(*  Assumes that this file will be loaded after necessary assembly semantics *)</c>
+<c>(*  is loaded ({arm,x86}/proofs/...), as common/bignum.ml does).             *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="relational2.ml.html"><g>"common/relational2.ml"</g></a>;;
+<a s=0>needs</a> <a href="maychange.ml.html"><g>"common/maychange.ml"</g></a>;;
+
+<k>let</k> <d s=1>equiv_print_log</d> = ref <k>false</k>;;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Memory read expression rewriter. This is useful when there is no exactly  *)</c>
+<c>(* matching `read (memory :&gt; bytesXX ...) = ..` equality in assumptions but  *)</c>
+<c>(* can be somehow inferred from it. MK_MEMORY_READ_EQ_BIGDIGIT_CONV examples *)</c>
+<c>(* demonstrate a few useful cases.                                           *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(** See the examples below.
+    Input: a term 'read (memory :&gt; ...)' as well as assumptions list.
+    Returns: a pair of (the main rewrite rule theorem `t = ...`,
+      auxiliary equality rules on memory reads that were needed to derive the
+      equality but did not exist in the assumptions. **)</c>
+<k>let</k> <k>rec</k> <d s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</d> =
+  <c>(* return (pointer, (baseptr and ofs), size, "constructor name", state var) *)</c>
+  <k>let</k> get_full_info t =
+    <k>match</k> <a href="#L32">t</a> <k>with</k>
+    | Comb (Comb (Const (<g>"read"</g>, _), comp), state_var) -&gt;
+      <k>begin</k> <k>match</k> <a s=3>get_memory_read_info</a> <a href="#L34">comp</a> <k>with</k>
+      | Some (x,size,constrname) -&gt;
+        <k>let</k> memory_component = fst(<a s=4>dest_binary</a> <g>":&gt;"</g> <a href="#L34">comp</a>) <k>in</k>
+        <a href="#L36">Some</a> (<a href="#L37">memory_component</a>,<a href="#L36">x</a>,<a s=5>get_base_ptr_and_ofs</a> <a href="#L36">x</a>,<a href="#L36">size</a>,
+              <a href="#L36">constrname</a>,<a href="#L34">state_var</a>)
+      | _ -&gt; None
+      <k>end</k>
+    | _ -&gt; None <k>in</k>
+
+  <k>let</k> const_num_opt (t:term): int option =
+    <k>try</k> <k>if</k> <a s=6>is_numeral</a> <a href="#L44">t</a> <k>then</k> Some (<a s=7>dest_small_numeral</a> <a href="#L44">t</a>)
+        <k>else</k> Some (<a s=7>dest_small_numeral</a> (<a s=8>rhs</a> (<a s=9>concl</a> (<a s=10>NUM_RED_CONV</a> <a href="#L44">t</a>))))
+    <k>with</k> Failure _ -&gt; None <k>in</k>
+  <k>let</k> eight = <t>`8`</t> <k>in</k>
+  <k>let</k> <k>rec</k> divide_by_8 t: term option =
+    <k>try</k> Some (<a s=11>mk_small_numeral</a> ((<a s=12>option_get</a> (<a href="#L44">const_num_opt</a> <a href="#L49">t</a>)) / 8))
+    <k>with</k> Failure _ -&gt; <k>try</k>
+      <k>let</k> l,r = <a s=4>dest_binary</a> <g>"*"</g> <a href="#L49">t</a> <k>in</k>
+      <k>if</k> <a href="#L52">l</a> = <a href="#L48">eight</a> <k>then</k> Some <a s=13>r</a> <k>else</k> <k>if</k> <a s=13>r</a> = <a href="#L48">eight</a> <k>then</k> Some <a href="#L52">l</a> <k>else</k> None
+    <k>with</k> Failure _ -&gt; <k>try</k>
+      <k>let</k> l,r = <a s=4>dest_binary</a> <g>"+"</g> <a href="#L49">t</a> <k>in</k>
+      <k>match</k> (<a href="#L49">divide_by_8</a> <a href="#L55">l</a>),(<a href="#L49">divide_by_8</a> <a s=13>r</a>) <k>with</k>
+      | Some l', Some r' -&gt; <a href="#L57">Some</a> (<a s=14>mk_binary</a> <g>"+"</g> (<a href="#L57">l'</a>,<a href="#L57">r'</a>))
+      | _ -&gt; None
+    <k>with</k> Failure _ -&gt; <k>try</k>
+      <k>let</k> l,r = <a s=4>dest_binary</a> <g>"-"</g> <a href="#L49">t</a> <k>in</k>
+      <k>match</k> (<a href="#L49">divide_by_8</a> <a href="#L60">l</a>),(<a href="#L49">divide_by_8</a> <a s=13>r</a>) <k>with</k>
+      | Some l', Some r' -&gt; <a href="#L62">Some</a> (<a s=14>mk_binary</a> <g>"-"</g> (<a href="#L62">l'</a>,<a href="#L62">r'</a>))
+      | _ -&gt; None
+    <k>with</k> Failure _ -&gt; None
+    <k>in</k>
+  <k>let</k> is_multiple_of_8 t = <a href="#L49">divide_by_8</a> <a href="#L66">t</a> &lt;&gt; None <k>in</k>
+  <k>let</k> subtract_num t1 t2: term option =
+    <k>if</k> <a href="#L67">t2</a> = <t>`0`</t> <k>then</k> Some <a href="#L67">t1</a>
+    <k>else</k> <k>if</k> <a href="#L67">t1</a> = <a href="#L67">t2</a> <k>then</k> Some <t>`0`</t>
+    <k>else</k>
+      <c>(* returns: ((sym expr, coeff) list, constant) *)</c>
+      <k>let</k> <k>rec</k> decompose_adds t: ((term * int) list) * int =
+        <k>try</k> ([], <a s=7>dest_small_numeral</a> <a href="#L72">t</a>) <k>with</k> Failure _ -&gt;
+        <k>try</k> <k>let</k> l,r = <a s=4>dest_binary</a> <g>"+"</g> <a href="#L72">t</a> <k>in</k>
+          <k>let</k> lsyms,lconst = <a href="#L72">decompose_adds</a> <a href="#L74">l</a> <k>in</k>
+          <k>let</k> rsyms,rconst = <a href="#L72">decompose_adds</a> <a s=13>r</a> <k>in</k>
+          <k>let</k> syms = <a s=15>itlist</a> (<k>fun</k> (lsym,lcoeff) rsyms -&gt;
+            <k>if</k> not (<a s=16>exists</a> (<k>fun</k> (rsym,_) -&gt; <a href="#L78">rsym</a>=<a href="#L77">lsym</a>) <a href="#L77">rsyms</a>)
+            <k>then</k> <a href="#L77">rsyms</a> @ [<a href="#L77">lsym</a>,<a href="#L77">lcoeff</a>]
+            <k>else</k> <a s=17>map</a> (<k>fun</k> (rsym,rcoeff) -&gt;
+              <k>if</k> <a href="#L80">rsym</a> = <a href="#L77">lsym</a> <k>then</k> (<a href="#L77">lsym</a>,<a href="#L77">lcoeff</a> + <a href="#L80">rcoeff</a>) <k>else</k> (<a href="#L80">rsym</a>,<a href="#L80">rcoeff</a>))
+              <a href="#L77">rsyms</a>) <a href="#L75">lsyms</a> <a href="#L76">rsyms</a> <k>in</k>
+          (<a href="#L77">syms</a>,lconst+rconst) <k>with</k> Failure _ -&gt;
+        <k>try</k> <c>(* note that num's subtraction is a bit complicated because
+               num cannot be negative. However, there is a chance
+               that even if the intermediate constants are negative the
+               final subtracted result is non-negative. Let's hope a good
+               luck and anticipate that SIMPLE_ARITH_TAC will solve it
+               in the end. *)</c>
+          <k>let</k> l,r = <a s=4>dest_binary</a> <g>"-"</g> <a href="#L72">t</a> <k>in</k>
+          <k>let</k> lsyms,lconst = <a href="#L72">decompose_adds</a> <a href="#L90">l</a> <k>in</k>
+          <k>let</k> rsyms,rconst = <a href="#L72">decompose_adds</a> <a s=13>r</a> <k>in</k>
+          <k>let</k> syms = <a s=15>itlist</a> (<k>fun</k> (lsym,lcoeff) rsyms -&gt;
+            <k>if</k> not (<a s=16>exists</a> (<k>fun</k> (rsym,_) -&gt; <a href="#L94">rsym</a>=<a href="#L93">lsym</a>) <a href="#L93">rsyms</a>)
+            <k>then</k> <a href="#L93">rsyms</a> @ [<a href="#L93">lsym</a>,<a href="#L93">lcoeff</a>]
+            <k>else</k> <a s=17>map</a> (<k>fun</k> (rsym,rcoeff) -&gt;
+              <k>if</k> <a href="#L96">rsym</a> = <a href="#L93">lsym</a> <k>then</k> (<a href="#L93">lsym</a>,<a href="#L93">lcoeff</a> - <a href="#L96">rcoeff</a>) <k>else</k> (<a href="#L96">rsym</a>,-<a href="#L96">rcoeff</a>))
+              <a href="#L93">rsyms</a>) <a href="#L91">lsyms</a> <a href="#L92">rsyms</a> <k>in</k>
+          (<a href="#L93">syms</a>,lconst-rconst) <k>with</k> Failure _ -&gt;
+        <k>try</k> <k>let</k> l,r = <a s=4>dest_binary</a> <g>"*"</g> <a href="#L72">t</a> <k>in</k>
+          <k>let</k> lconst = <a s=7>dest_small_numeral</a> <a href="#L100">l</a> <k>in</k>
+          <k>let</k> rsyms,rconst = <a href="#L72">decompose_adds</a> <a s=13>r</a> <k>in</k>
+          (<a s=17>map</a> (<k>fun</k> (sym,coeff) -&gt; (<a href="#L103">sym</a>,<a href="#L103">coeff</a> * <a href="#L101">lconst</a>)) <a href="#L102">rsyms</a>,
+           rconst * <a href="#L101">lconst</a>)
+        <k>with</k> Failure _ -&gt; ([<a href="#L72">t</a>,1],0)
+      <k>in</k>
+      <k>let</k> syms1,const1 = <a href="#L72">decompose_adds</a> <a href="#L67">t1</a> <k>in</k>
+      <k>let</k> syms2,const2 = <a href="#L72">decompose_adds</a> <a href="#L67">t2</a> <k>in</k>
+      <k>if</k> <a href="#L107">syms1</a> = <a href="#L108">syms2</a> &amp;&amp; const1 &gt;= const2
+      <k>then</k> Some (<a s=11>mk_small_numeral</a> (const1 - const2))
+      <k>else</k> None <k>in</k>
+
+  <k>let</k> <k>rec</k> mk_word_add ptrofs imm =
+    <k>let</k> <k>rec</k> num_add expr (imm:int) =
+      <k>if</k> <a s=6>is_numeral</a> <a href="#L114">expr</a> <k>then</k>
+        <a s=11>mk_small_numeral</a>(<a href="#L114">imm</a> + <a s=7>dest_small_numeral</a> <a href="#L114">expr</a>)
+      <k>else</k> <k>if</k> <a s=18>is_binary</a> <g>"+"</g> <a href="#L114">expr</a> <k>then</k>
+        <k>let</k> l,r = <a s=4>dest_binary</a> <g>"+"</g> <a href="#L114">expr</a> <k>in</k>
+        <a s=14>mk_binary</a> <g>"+"</g> (<a href="#L118">l</a>,<a href="#L114">num_add</a> <a s=13>r</a> <a href="#L114">imm</a>)
+      <k>else</k> <a s=14>mk_binary</a> <g>"+"</g> (<a href="#L114">expr</a>,<a s=11>mk_small_numeral</a> <a href="#L114">imm</a>) <k>in</k>
+    <k>let</k> address_index_ty = <m c=0>dest_word_ty</m> (<a s=21>type_of</a> <a href="#L113">ptrofs</a>) <k>in</k>
+    <k>let</k> word_tm = <a s=22>inst</a> [<a href="#L121">address_index_ty</a>,<t>`:A`</t>] <t>`<a s=23>word</a>:<a s=24>num</a>-&gt;A <a s=25>word</a>`</t>
+    <k>and</k> word_add_tm =
+      <a s=22>inst</a> [<a href="#L121">address_index_ty</a>,<t>`:A`</t>] <t>`<a s=26>word_add</a>:A <a s=25>word</a>-&gt;A <a s=25>word</a>-&gt;A <a s=25>word</a>`</t> <k>in</k>
+    <k>if</k> <a s=18>is_binary</a> <g>"word_add"</g> <a href="#L113">ptrofs</a> <k>then</k>
+      <k>let</k> ptr,ofs = <a s=4>dest_binary</a> <g>"word_add"</g> <a href="#L113">ptrofs</a> <k>in</k>
+      <a s=27>mk_binop</a> <a href="#L123">word_add_tm</a> <a href="#L126">ptr</a> (<a href="#L113">mk_word_add</a> ofs <a href="#L113">imm</a>)
+    <k>else</k> <k>if</k> <a s=28>is_comb</a> <a href="#L113">ptrofs</a> &amp;&amp; <a s=29>is_const</a> (fst (<a s=30>dest_comb</a> <a href="#L113">ptrofs</a>)) &amp;&amp;
+            <a s=31>name_of</a> (fst (<a s=30>dest_comb</a> <a href="#L113">ptrofs</a>)) = <g>"word"</g> <k>then</k>
+      <k>let</k> expr = snd (<a s=30>dest_comb</a> <a href="#L113">ptrofs</a>) <k>in</k>
+      <a s=32>mk_comb</a>(<a href="#L122">word_tm</a>,<a href="#L114">num_add</a> <a href="#L130">expr</a> <a href="#L113">imm</a>)
+    <k>else</k>
+      <a s=27>mk_binop</a> <a href="#L123">word_add_tm</a> <a href="#L113">ptrofs</a>
+        (<a s=32>mk_comb</a>(<a href="#L122">word_tm</a>,<a s=11>mk_small_numeral</a> <a href="#L113">imm</a>)) <k>in</k>
+  <k>let</k> mk_read_mem_bytes64 memory_component ptrofs state_var =
+    <k>let</k> accessor =
+      <a s=33>mk_icomb</a>
+        (<t>`<a s=34>bytes64</a>:A <a s=25>word</a>-&gt;((A <a s=25>word</a>-&gt;<a s=35>byte</a>),<a s=36>int64</a>)<a s=37>component</a>`</t>,<a href="#L135">ptrofs</a>) <k>in</k>
+    <k>let</k> memory_accessor =
+      <a s=38>list_mk_icomb</a> <g>":&gt;"</g> [<a href="#L135">memory_component</a>;<a href="#L136">accessor</a>] <k>in</k>
+    <a s=32>mk_comb</a>(<a s=33>mk_icomb</a>(<t>`<a s=39>read</a>`</t>,<a href="#L139">memory_accessor</a>),<a href="#L135">state_var</a>) <k>in</k>
+  <k>let</k> mk_word_join_128 =
+    <k>let</k> wj = <t>`<a s=40>word_join</a>:<a s=36>int64</a>-&gt;<a s=36>int64</a>-&gt;<a s=41>int128</a>`</t> <k>in</k>
+    (<k>fun</k> high low -&gt; (<a s=32>mk_comb</a> ((<a s=32>mk_comb</a> (<a href="#L143">wj</a>,<a href="#L144">high</a>)),<a href="#L144">low</a>))) <k>in</k>
+
+  <c>(* if ptrofs is word_add p (word_sub (word x) (word y)),
+      return 'word_add p (word (x - y))' *)</c>
+  <k>let</k> canonicalize_word_add_sub ptrofs =
+    <k>if</k> not (<a s=18>is_binary</a> <g>"word_add"</g> <a href="#L148">ptrofs</a>) <k>then</k> None <k>else</k>
+    <k>let</k> w,the_rhs = <a s=30>dest_comb</a> <a href="#L148">ptrofs</a> <k>in</k>
+    <k>let</k> the_wordadd,base = <a s=30>dest_comb</a> <a href="#L150">w</a> <k>in</k>
+    <k>if</k> not (<a s=18>is_binary</a> <g>"word_sub"</g> the_rhs) <k>then</k> None <k>else</k>
+    <k>let</k> x,y = <a s=4>dest_binary</a> <g>"word_sub"</g> the_rhs <k>in</k>
+    <k>if</k> <a s=31>name_of</a> (fst (<a s=30>dest_comb</a> <a href="#L153">x</a>)) &lt;&gt; <g>"word"</g> ||
+       <a s=31>name_of</a> (fst (<a s=30>dest_comb</a> y)) &lt;&gt; <g>"word"</g> <k>then</k> None <k>else</k>
+    <k>let</k> (the_word,x),y = <a s=30>dest_comb</a> <a href="#L153">x</a>,snd (<a s=30>dest_comb</a> y) <k>in</k>
+    Some (<a s=27>mk_binop</a> <a href="#L151">the_wordadd</a> base (<a s=32>mk_comb</a>(<a href="#L156">the_word</a>,<a s=14>mk_binary</a> <g>"-"</g> (<a href="#L156">x</a>,<a href="#L156">y</a>)))) <k>in</k>
+
+  <k>fun</k> (t:term) (assumptions:(string * thm) list): (thm * (thm list)) -&gt;
+    <k>match</k> <a href="#L32">get_full_info</a> <a href="#L159">t</a> <k>with</k>
+    | Some (memory_component,ptrofs,(ptr, ofs),size,
+            constr_name,state_var) -&gt;
+      <c>(* if ptrofs is word_add p (word_sub (word x) (word y)), try to make it
+        'word_add p (word (x - y))' *)</c>
+      <k>let</k> canon_wordsub_rule = ref None <k>in</k>
+      <k>let</k> ptr,ofs = <k>match</k> <a href="#L148">canonicalize_word_add_sub</a> <a href="#L161">ptrofs</a> <k>with</k>
+      | None -&gt; <a href="#L126">ptr</a>,<a href="#L166">ofs</a>
+      | Some ptrofs' -&gt;
+        <k>try</k>
+          <k>let</k> _ = <a href="#L165">canon_wordsub_rule</a> := <a href="#L168">Some</a>
+            (<a s=42>TAC_PROOF</a>((<a href="#L159">assumptions</a>,<a s=43>mk_eq</a>(ptrofs,<a href="#L168">ptrofs'</a>)),
+              <a s=44>IMP_REWRITE_TAC</a>[<a s=45>WORD_SUB2</a>] <a s=46>THEN</a> <a s=47>SIMPLE_ARITH_TAC</a>)) <k>in</k>
+          <a s=5>get_base_ptr_and_ofs</a> <a href="#L168">ptrofs'</a>
+        <k>with</k> Failure _ -&gt; (<a href="#L126">ptr</a>,<a href="#L166">ofs</a>)
+      <k>in</k>
+
+      <k>if</k> not (<a href="#L66">is_multiple_of_8</a> ofs) <k>then</k>
+        failwith (<g>"offset is not divisible by 8: `"</g> ^ (<a s=48>string_of_term</a> ofs) ^ <g>"`"</g>) <k>else</k>
+      (<k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+        Printf.printf <g>"digitizing read %s: (`%s`,`%s`), sz=`%s`\n"</g>
+          constr_name (<a s=48>string_of_term</a> <a href="#L166">ptr</a>) (<a s=48>string_of_term</a> ofs)
+          (<a s=48>string_of_term</a> size));
+      <k>let</k> ofs_opt = <a href="#L44">const_num_opt</a> ofs <k>in</k>
+
+      <k>if</k> constr_name = <g>"bytes64"</g> <k>then</k>
+        <k>let</k> _ = <k>assert</k> (size = <a href="#L48">eight</a>) <k>in</k>
+        <k>let</k> larger_reads = <a s=49>filter_map</a> (<k>fun</k> (_,ath) -&gt;
+          <k>try</k>
+            <k>let</k> c = <a s=9>concl</a> <a href="#L187">ath</a> <k>in</k>
+            <k>if</k> not (<a s=50>is_eq</a> <a href="#L189">c</a>) <k>then</k> None <k>else</k>
+            <k>let</k> c = <a s=51>lhs</a> <a href="#L189">c</a> <k>in</k>
+            <k>let</k> c_access_info = <a href="#L32">get_full_info</a> <a href="#L191">c</a> <k>in</k>
+            <k>begin</k> <k>match</k> <a href="#L192">c_access_info</a> <k>with</k>
+            | Some (memory_component2,ptrofs2,(ptr2,ofs2),size2,
+                    <g>"bytes"</g>,state_var2) -&gt;
+              <k>begin</k>
+              (<k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+                Printf.printf <g>"read bytes assum: (`%s`,`%s`), sz=`%s`\n"</g>
+                  (<a s=48>string_of_term</a> <a href="#L194">ptr2</a>) (<a s=48>string_of_term</a> <a href="#L194">ofs2</a>) (<a s=48>string_of_term</a> <a href="#L194">size2</a>));
+              <k>if</k> (memory_component = <a href="#L194">memory_component2</a> &amp;&amp;
+                  <a href="#L166">ptr</a> = <a href="#L194">ptr2</a> &amp;&amp; state_var = <a href="#L195">state_var2</a> &amp;&amp;
+
+              <k>begin</k> <k>match</k> <a href="#L183">ofs_opt</a>,(<a href="#L44">const_num_opt</a> <a href="#L194">size2</a>),(<a href="#L44">const_num_opt</a> <a href="#L194">ofs2</a>) <k>with</k>
+              | Some ofs,Some size2,Some ofs2 -&gt;
+                <c>(* everything is constant; easy to determine *)</c>
+                <c>(* size must be `8` here *)</c>
+                <a href="#L204">ofs2</a> &lt;= <a href="#L204">ofs</a> &amp;&amp; <a href="#L204">ofs</a> + 8 &lt;= <a href="#L204">ofs2</a> + <a href="#L204">size2</a>
+              | Some ofs,None,Some ofs2 -&gt;
+                <c>(* offsets are constant! *)</c>
+                <c>(* size must be `8` here *)</c>
+                not (<a href="#L208">ofs</a> + 8 &lt;= <a href="#L208">ofs2</a>)
+              | _ -&gt; <k>true</k>
+              <k>end</k>) <k>then</k>
+                <a href="#L194">Some</a> (<a href="#L187">ath</a>,<a s=12>option_get</a> <a href="#L192">c_access_info</a>)
+              <k>else</k> None
+              <k>end</k>
+            | _ -&gt; None
+            <k>end</k>
+          <k>with</k> Failure _ -&gt;
+            <k>let</k> _ = Printf.printf <g>"Warning: MK_MEMORY_READ_EQ_BIGDIGIT_CONV: unexpected failure: `%s`\n"</g> (<a s=48>string_of_term</a> (<a s=9>concl</a> <a href="#L187">ath</a>))<k>in</k>
+            None) <a href="#L159">assumptions</a> <k>in</k>
+        <k>if</k> <a href="#L187">larger_reads</a> = []
+        <k>then</k> failwith (<g>"No memory read assumption that encompasses `"</g> ^ (<a s=48>string_of_term</a> <a href="#L159">t</a>) ^ <g>"`"</g>) <k>else</k>
+        (<k>if</k> !<a s=1>equiv_print_log</a> <k>then</k> (
+          Printf.printf <g>"MK_MEMORY_READ_EQ_BIGDIGIT_CONV: found:\n"</g>;
+          List.iter (<k>fun</k> th,_ -&gt; Printf.printf <g>"  `%s`\n"</g> (<a s=48>string_of_term</a> (<a s=9>concl</a> <a href="#L226">th</a>))) <a href="#L187">larger_reads</a>));
+
+        <k>let</k> extracted_reads = <a s=49>filter_map</a>
+          (<k>fun</k> larger_read_th,
+               (_,ptrofs2,(ptr2,ofs2),size2,_,_) -&gt;
+          <k>try</k>
+            <k>let</k> larger_read = <a s=51>lhs</a> (<a s=9>concl</a> <a href="#L229">larger_read_th</a>) <k>in</k>
+            <k>if</k> not (<a href="#L66">is_multiple_of_8</a> <a href="#L230">ofs2</a>) <k>then</k>
+              <k>let</k> _ = <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+                Printf.printf <g>"not multiple of 8: `%s`\n"</g>
+                  (<a s=48>string_of_term</a> <a href="#L230">ofs2</a>) <k>in</k> None <k>else</k>
+
+            <k>let</k> ofsdiff = <a href="#L67">subtract_num</a> ofs <a href="#L230">ofs2</a> <k>in</k>
+            <k>let</k> reldigitofs = <a s=52>option_bind</a> <a href="#L238">ofsdiff</a> <a href="#L49">divide_by_8</a> <k>in</k>
+            <k>let</k> nwords = <a href="#L49">divide_by_8</a> <a href="#L230">size2</a> <k>in</k>
+
+            <k>begin</k> <k>match</k> <a href="#L239">reldigitofs</a>, <a href="#L240">nwords</a> <k>with</k>
+            | Some reldigitofs, Some nwords -&gt;
+
+              <c>(* t = bigdigit t' ofs *)</c>
+              <k>let</k> the_goal = <a s=43>mk_eq</a>(<a href="#L159">t</a>,<a s=32>mk_comb</a>
+                (<t>`<a s=23>word</a>:<a s=24>num</a>-&gt;<a s=36>int64</a>`</t>,<a s=53>list_mk_comb</a> (<t>`<a s=54>bigdigit</a>`</t>,[<a href="#L232">larger_read</a>;<a href="#L243">reldigitofs</a>]))) <k>in</k>
+              <k>begin</k> <k>try</k>
+
+                <k>let</k> eq_th = <a s=42>TAC_PROOF</a>((<a href="#L159">assumptions</a>,<a href="#L246">the_goal</a>),
+                  <c>(* If t was 'word_add ptr (word_sub ...)', convert it into
+                    'word_add (word (.. - ..))'. *)</c>
+                  (<k>match</k> !<a href="#L165">canon_wordsub_rule</a> <k>with</k> | None -&gt; <a s=55>ALL_TAC</a>
+                    | Some th -&gt; <a s=56>REWRITE_TAC</a>[<a href="#L254">th</a>]) <a s=46>THEN</a>
+                  <a s=57>SUBGOAL_THEN</a> (<a s=58>subst</a> [<a href="#L230">size2</a>,<t>`size2:<a s=24>num</a>`</t>;<a href="#L243">nwords</a>,<t>`nwords:<a s=24>num</a>`</t>] <t>`8 <m c=1>*</m> nwords = size2`</t>) <a s=61>MP_TAC</a>
+                  <a s=62>THENL</a> [ <a s=63>ARITH_TAC</a>; <a s=64>DISCH_THEN</a> (<a s=65>LABEL_TAC</a> <g>"H_NWORDS"</g>) ] <a s=46>THEN</a>
+                  <a s=66>USE_THEN</a> <g>"H_NWORDS"</g> (<k>fun</k> hth -&gt; <a s=56>REWRITE_TAC</a>[<a s=67>REWRITE_RULE</a>[<a href="#L257">hth</a>]
+                    (<a s=68>SPECL</a> [<a href="#L243">nwords</a>;<a href="#L230">ptrofs2</a>] (<a s=69>GSYM</a> <a s=70>BIGNUM_FROM_MEMORY_BYTES</a>))]) <a s=46>THEN</a>
+                  <a s=56>REWRITE_TAC</a>[<a s=71>BIGDIGIT_BIGNUM_FROM_MEMORY</a>] <a s=46>THEN</a>
+                  <a s=72>COND_CASES_TAC</a> <a s=62>THENL</a> [<a s=55>ALL_TAC</a>; <a s=47>SIMPLE_ARITH_TAC</a> <c>(* index must be within bounds *)</c> ] <a s=46>THEN</a>
+                  <c>(* read (memory :&gt; bytes64 (expr1)) s =
+                     read (memory :&gt; bytes64 (expr2)) s *)</c>
+                  <a s=56>REWRITE_TAC</a>[<a s=73>WORD_VAL</a>; <a s=74>WORD_ADD_ASSOC_CONSTS</a>; <a s=75>WORD_ADD_0</a>;
+                      <a s=76>MULT_0</a>; <a s=77>LEFT_SUB_DISTRIB</a>; <a s=78>LEFT_ADD_DISTRIB</a>; <a s=69>GSYM</a> <a s=79>ADD_ASSOC</a>] <a s=46>THEN</a>
+                  <c>(* get the 'expr1 = expr2' *)</c>
+                  <a s=80>AP_THM_TAC</a> <a s=46>THEN</a> <a s=81>AP_TERM_TAC</a> <a s=46>THEN</a> <a s=81>AP_TERM_TAC</a> <a s=46>THEN</a> <a s=81>AP_TERM_TAC</a>
+                  <a s=46>THEN</a>
+                  (<a s=47>SIMPLE_ARITH_TAC</a> <a s=82>ORELSE</a>
+                    <c>(* strip word_add *)</c>
+                    (<a s=81>AP_TERM_TAC</a> <a s=46>THEN</a> <a s=81>AP_TERM_TAC</a> <a s=46>THEN</a> <a s=47>SIMPLE_ARITH_TAC</a>))) <k>in</k>
+                <a href="#L243">Some</a> (<a s=67>REWRITE_RULE</a>[<a href="#L229">larger_read_th</a>] <a href="#L250">eq_th</a>,[])
+              <k>with</k> Failure _ -&gt;
+                (<k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+                  Printf.printf <g>"Could not prove `%s`\n"</g> (<a s=48>string_of_term</a> <a href="#L246">the_goal</a>)); None
+              <k>end</k>
+            | _, _ -&gt; <k>begin</k>
+              (<k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+              Printf.printf <g>"cannot simplify offset difference or nwords; (`%s`-`%s`)/8, `%s`/8\n"</g>
+                (<a s=48>string_of_term</a> ofs) (<a s=48>string_of_term</a> <a href="#L230">ofs2</a>) (<a s=48>string_of_term</a> <a href="#L230">size2</a>));
+              None
+            <k>end</k>
+            <k>end</k>
+          <k>with</k> Failure _ -&gt; <k>begin</k>
+            Printf.printf <g>"Warning: MK_MEMORY_READ_EQ_BIGDIGIT_CONV: failed while processing `%s`\n"</g> (<a s=48>string_of_term</a> (<a s=9>concl</a> <a href="#L229">larger_read_th</a>)); None
+          <k>end</k>) <a href="#L187">larger_reads</a> <k>in</k>
+
+        <k>let</k> _ = <k>if</k> <a s=83>length</a> <a href="#L228">extracted_reads</a> &gt; 1 <k>then</k>
+          Printf.printf <g>"Warning: There are more than one memory read assumption that encompasses `%s`\n"</g>
+              (<a s=48>string_of_term</a> <a href="#L159">t</a>) <k>in</k>
+        (<k>if</k> !<a s=1>equiv_print_log</a> <k>then</k> <k>begin</k>
+          Printf.printf <g>"MK_MEMORY_READ_EQ_BIGDIGIT_CONV: extracted:\n"</g>;
+          List.iter (<k>fun</k> th,_ -&gt;
+            Printf.printf <g>"  `%s`\n"</g> (<a s=48>string_of_term</a> (<a s=9>concl</a> <a href="#L292">th</a>))) <a href="#L228">extracted_reads</a>
+        <k>end</k>);
+        List.hd <a href="#L228">extracted_reads</a>
+
+      <k>else</k> <k>if</k> constr_name = <g>"bytes128"</g> <k>then</k>
+        <c>(* bytes128 to word_join of two bytes64 reads *)</c>
+        <k>let</k> readl =
+          <a href="#L135">mk_read_mem_bytes64</a> memory_component ptrofs state_var <k>in</k>
+        <k>let</k> readh =
+          <a href="#L135">mk_read_mem_bytes64</a> memory_component
+            (<a href="#L113">mk_word_add</a> ptrofs 8) state_var <k>in</k>
+        <k>let</k> construct_bigdigit_rule t =
+          <k>match</k> List.find_opt (<k>fun</k> _,asm -&gt; <k>let</k> c = <a s=9>concl</a> <a href="#L305">asm</a> <k>in</k> <a s=50>is_eq</a> <a href="#L305">c</a> &amp;&amp; <a s=51>lhs</a> <a href="#L305">c</a> = <a href="#L304">t</a>) <a href="#L159">assumptions</a> <k>with</k>
+          | None -&gt; <a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <a href="#L304">t</a> <a href="#L159">assumptions</a>
+          | Some (_,ath) -&gt; (<a href="#L307">ath</a>,[]) <k>in</k>
+        <k>let</k> readl_th,extra_ths1 = <a href="#L304">construct_bigdigit_rule</a> <a href="#L299">readl</a> <k>in</k>
+        <k>let</k> readh_th,extra_ths2 = <a href="#L304">construct_bigdigit_rule</a> <a href="#L301">readh</a> <k>in</k>
+        <c>(* word_join readh_th readl_th *)</c>
+        <k>let</k> the_goal =
+          <k>let</k> readl = <a s=8>rhs</a> (<a s=9>concl</a> <a href="#L308">readl_th</a>) <k>and</k> readh = <a s=8>rhs</a> (<a s=9>concl</a> <a href="#L309">readh_th</a>) <k>in</k>
+          <a s=43>mk_eq</a> (<a href="#L159">t</a>,<a href="#L142">mk_word_join_128</a> <a href="#L312">readh</a> <a href="#L312">readl</a>) <k>in</k>
+        <k>let</k> result =
+          <k>let</k> new_assums = <a href="#L308">readl_th</a>::<a href="#L309">readh_th</a>::(extra_ths1 @ extra_ths2) <k>in</k>
+          <a s=42>TAC_PROOF</a>((<a s=17>map</a> (<k>fun</k> th -&gt; (<g>""</g>,<a href="#L316">th</a>)) <a href="#L315">new_assums</a>,<a href="#L311">the_goal</a>),
+            <a s=56>REWRITE_TAC</a>[<a s=84>el</a> 1 (<a s=85>CONJUNCTS</a> <a s=86>READ_MEMORY_BYTESIZED_SPLIT</a>)] <a s=46>THEN</a>
+            <a s=56>REWRITE_TAC</a>[<a s=74>WORD_ADD_ASSOC_CONSTS</a>] <a s=46>THEN</a>
+            <a s=56>REWRITE_TAC</a>[<a s=69>GSYM</a> <a s=79>ADD_ASSOC</a>] <a s=46>THEN</a>
+            <a s=87>RULE_ASSUM_TAC</a> (<a s=67>REWRITE_RULE</a>[<a s=69>GSYM</a> <a s=79>ADD_ASSOC</a>]) <a s=46>THEN</a>
+            <a s=87>RULE_ASSUM_TAC</a> (<a s=88>CONV_RULE</a> (<a s=89>DEPTH_CONV</a> <a s=90>NUM_ADD_CONV</a>)) <a s=46>THEN</a>
+            <a s=91>CONV_TAC</a> (<a s=89>DEPTH_CONV</a> <a s=90>NUM_ADD_CONV</a>) <a s=46>THEN</a>
+            <a s=92>ASM_REWRITE_TAC</a>[] <a s=46>THEN</a>
+            (<k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+              (<a s=93>PRINT_TAC</a> <g>"could not synthesize bytes128 from join(bytes64,bytes64)"</g> <a s=46>THEN</a>
+               <a s=94>PRINT_GOAL_TAC</a>) <k>else</k> <a s=55>ALL_TAC</a>)
+            <a s=46>THEN</a>
+            <a s=95>FAIL_TAC</a> <g>"could not synthesize bytes128 from join(bytes64,bytes64)"</g>) <k>in</k>
+        <c>(* Eliminate the assumptions that are readl_th and readh_th, and put assumptions
+           that readl_th and readh_th were relying on. *)</c>
+        <k>let</k> result = <a s=96>PROVE_HYP</a> <a href="#L309">readh_th</a> (<a s=96>PROVE_HYP</a> <a href="#L308">readl_th</a> <a href="#L314">result</a>) <k>in</k>
+        (<a href="#L331">result</a>, <a href="#L308">readl_th</a>::<a href="#L309">readh_th</a>::(extra_ths1 @ extra_ths2))
+
+      <k>else</k> failwith (<g>"cannot deal with size `"</g> ^ (<a s=48>string_of_term</a> size) ^ <g>"`"</g>)
+    | None -&gt; failwith <g>"not memory read"</g>;;
+
+<c>(*** examples ***)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> x) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (x,32)) s = k`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 x) s = word (bigdigit k 0), []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> x (<a s=23>word</a> 16))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> 8),32)) s = k`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 (word_add x (word 16))) s = word (bigdigit k 1), []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> x (<a s=23>word</a> 16))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> 8),8 <m c=1>*</m> 4)) s = k`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 (word_add x (word 16))) s = word (bigdigit k 1), []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> x (<a s=23>word</a> 16))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> 8),8 <m c=1>*</m> n)) s = k`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a>([], <t>`n <m c=2>&gt;</m> 3`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 (word_add x (word 16))) s = word (bigdigit k 1), []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 2)))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 1)),8 <m c=1>*</m> n)) s = k`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a>([], <t>`n <m c=2>&gt;</m> 3`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 (word_add x (word (8 * 2)))) s = word (bigdigit k 1), []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 2)))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (x,8 <m c=1>*</m> 2)) s = k`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 2)),8 <m c=1>*</m> n)) s = k2`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 4)),8 <m c=1>*</m> n)) s = k2`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a>([], <t>`n <m c=2>&gt;</m> 3`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 (word_add x (word (8 * 2)))) s = word (bigdigit k2 0), []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> i)))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a> ([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (x,8 <m c=1>*</m> n)) s = k`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a> ([],<t>`i <m c=3>&lt;</m> n`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 (word_add x (word (8 * i)))) s =
+    word (bigdigit k i),
+ []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a>
+    <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> z (<a s=23>word</a> (8 <m c=1>*</m> (4 <m c=1>*</m> k4 <m c=4>-</m> 4) <m c=5>+</m> 24)))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> z (<a s=23>word</a> (8 <m c=1>*</m> (4 <m c=1>*</m> k4 <m c=4>-</m> 4))),8 <m c=1>*</m> 4)) s = a`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a>([], <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (z,8 <m c=1>*</m> (4 <m c=1>*</m> k4 <m c=4>-</m> 4))) s = b`</t>)];;
+<c>(* (_FALSITY_ |- read (memory :&gt; bytes64 (word_add z (word (8 * (4 * k4 - 4) + 24)))) s =
+    word (bigdigit a 3),
+ []) *)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a>
+    <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a>
+      (<a s=26>word_add</a> m_precalc (<a s=110>word_sub</a> (<a s=23>word</a> (8 <m c=1>*</m> 12 <m c=1>*</m> (k4 <m c=4>-</m> 1))) (<a s=23>word</a> 8))))
+     s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a>([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (m_precalc,8 <m c=1>*</m> 12 <m c=1>*</m> (k4 <m c=4>-</m> 1))) s = k`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a>([],<t>`1 <m c=3>&lt;</m> k4`</t>)];;
+<c>(* (_FALSITY_
+ |- read
+    (memory :&gt;
+     bytes64
+     (word_add m_precalc (word_sub (word (8 * 12 * (k4 - 1))) (word 8))))
+    s =
+    word (bigdigit k (12 * (k4 - 1) - 1)),
+ [])
+*)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a>
+  <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> z (<a s=23>word</a> (8 <m c=1>*</m> 4 <m c=1>*</m> (i' <m c=5>+</m> 1) <m c=5>+</m> 24)))) s`</t>
+  [<g>""</g>, <a s=98>mk_fthm</a>([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> z (<a s=23>word</a> (8 <m c=1>*</m> 4 <m c=1>*</m> (i' <m c=5>+</m> 1))),32)) s =
+     a`</t>)];;
+<c>(* (_FALSITY_
+ |- read (memory :&gt; bytes64 (word_add z (word (8 * 4 * (i' + 1) + 24)))) s =
+    word (bigdigit a 3),
+ [])
+*)</c>
+
+<c>(** bytes128 **)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=111>bytes128</a> (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 2)))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a> ([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (x,8 <m c=1>*</m> 2)) s = k`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a> ([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 2)),8 <m c=1>*</m> n)) s = k2`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a> ([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> bytes (<a s=26>word_add</a> x (<a s=23>word</a> (8 <m c=1>*</m> 4)),8 <m c=1>*</m> n)) s = k2`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a> ([],<t>`n <m c=2>&gt;</m> 3`</t>)];;
+<c>(* (_FALSITY_
+ |- read (memory :&gt; bytes128 (word_add x (word (8 * 2)))) s =
+    word_join (word (bigdigit k2 1)) (word (bigdigit k2 0)),
+ [_FALSITY_
+  |- read (memory :&gt; bytes64 (word_add x (word (8 * 2)))) s =
+     word (bigdigit k2 0);
+  _FALSITY_
+  |- read (memory :&gt; bytes64 (word_add x (word (8 * 2 + 8)))) s =
+     word (bigdigit k2 1)])
+*)</c>
+
+<a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=111>bytes128</a> (<a s=26>word_add</a> m (<a s=23>word</a> ((8 <m c=1>*</m> 4 <m c=1>*</m> i <m c=5>+</m> 32) <m c=5>+</m> 16)))) s`</t>
+    [<g>""</g>,<a s=98>mk_fthm</a> ([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> m (<a s=23>word</a> ((8 <m c=1>*</m> 4 <m c=1>*</m> i <m c=5>+</m> 32) <m c=5>+</m> 24))))
+      s =
+      k1`</t>);
+     <g>""</g>,<a s=98>mk_fthm</a> ([],<t>`<a s=39>read</a> (memory <a s=97>:&gt;</a> <a s=34>bytes64</a> (<a s=26>word_add</a> m (<a s=23>word</a> ((8 <m c=1>*</m> 4 <m c=1>*</m> i <m c=5>+</m> 32) <m c=5>+</m> 16))))
+      s =
+      k2`</t>)];;
+<c>(* (_FALSITY_
+ |- read (memory :&gt; bytes128 (word_add m (word ((8 * 4 * i + 32) + 16)))) s =
+    word_join k1 k2,
+ [_FALSITY_
+  |- read (memory :&gt; bytes64 (word_add m (word ((8 * 4 * i + 32) + 16)))) s =
+     k2;
+  _FALSITY_
+  |- read (memory :&gt; bytes64 (word_add m (word ((8 * 4 * i + 32) + 24)))) s =
+     k1]) *)</c>
+
+<c>(** DIGITIZE_MEMORY_READS will return (thm * (thm option)) where
+    1. the first thm is the simplified read statements using bigdigit and
+       conjoined with /\
+    2. newly constructed equalities between memory reads and bigdigits, returned
+       as the second component of MK_MEMORY_READ_EQ_BIGDIGIT_CONV, and conjoined
+       with /\. **)</c>
+<k>let</k> <d s=112>DIGITIZE_MEMORY_READS</d> th state_update_th =
+  <k>fun</k> (asl,w):(thm * (thm option)) -&gt;
+    <k>let</k> new_memory_reads: thm list ref = ref [] <k>in</k>
+    <k>let</k> ths = <a s=17>map</a> (<k>fun</k> th2 -&gt;
+      <k>try</k>
+        <c>(* rhs is the memory read to digitize *)</c>
+        <k>let</k> the_rhs = <a s=8>rhs</a> (<a s=9>concl</a> <a href="#L453">th2</a>) <k>in</k>
+        <k>let</k> th2',smaller_read_ths = <a s=2>MK_MEMORY_READ_EQ_BIGDIGIT_CONV</a> <a href="#L456">the_rhs</a> <a href="#L451">asl</a> <k>in</k>
+        <k>let</k> _ = <a href="#L452">new_memory_reads</a> := <a href="#L457">th2'</a>::(smaller_read_ths @ !<a href="#L452">new_memory_reads</a>) <k>in</k>
+        <a s=113>GEN_REWRITE_RULE</a> <a s=114>RAND_CONV</a> [<a href="#L457">th2'</a>] <a href="#L453">th2</a>
+      <k>with</k> Failure _ -&gt; <a href="#L453">th2</a>) (<a s=85>CONJUNCTS</a> <a href="#L450">th</a>) <k>in</k>
+
+    <c>(* new_memory_reads will still use the 'previous' state. update it. *)</c>
+    <a href="#L452">new_memory_reads</a> := <a s=17>map</a>
+      (<k>fun</k> th -&gt; <k>try</k> <a s=115>STATE_UPDATE_RULE</a> ([<a s=116>NONOVERLAPPING_SIMPLE_64</a>],[])
+                         <a href="#L450">state_update_th</a> <a href="#L464">th</a> <k>with</k> Failure _ -&gt; <a href="#L464">th</a>)
+      !<a href="#L452">new_memory_reads</a>;
+
+    <k>let</k> res_th = <a s=117>end_itlist</a> <a s=118>CONJ</a> <a href="#L453">ths</a> <k>in</k>
+    <k>let</k> newmems_th = <k>if</k> !<a href="#L452">new_memory_reads</a> = [] <k>then</k> None
+      <k>else</k> Some (<a s=117>end_itlist</a> <a s=118>CONJ</a> !<a href="#L452">new_memory_reads</a>) <k>in</k>
+    <k>let</k> _ = <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+       (Printf.printf <g>"original th: %s\n"</g> (<a s=48>string_of_term</a> (<a s=9>concl</a> <a href="#L450">th</a>));
+        Printf.printf <g>"rewritten th: %s\n"</g> (<a s=48>string_of_term</a> (<a s=9>concl</a> <a href="#L468">res_th</a>));
+        Printf.printf <g>"new_memory_reads th: %s\n"</g>
+          (<k>if</k> <a href="#L469">newmems_th</a> = None <k>then</k> <g>"None"</g> <k>else</k>
+            (<g>"Some "</g> ^ (<a s=48>string_of_term</a> (<a s=9>concl</a> (<a s=12>option_get</a> <a href="#L469">newmems_th</a>)))))) <k>in</k>
+    <a href="#L468">res_th</a>,<a href="#L469">newmems_th</a>;;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Manipulates assumptions.                                                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* A variant of DISCARD_OLDSTATE_TAC which receives a list of state names
+   to preserve, 'ss'.
+   If clean_old_abbrevs is true, transitively remove assumptions that
+   were using the removed variables (rhs of the removed assumptions) *)</c>
+<k>let</k> <d s=119>DISCARD_OLDSTATE_AGGRESSIVELY_TAC</d> ss (clean_old_abbrevs:bool) =
+  <k>let</k> <k>rec</k> unbound_statevars_of_read bound_svars tm =
+    <k>match</k> <a href="#L489">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"read"</g>,_),cmp),s) -&gt;
+      <k>let</k> sname = <a s=31>name_of</a> <a href="#L491">s</a> <k>in</k>
+      <k>if</k> <a s=120>mem</a> <a href="#L492">sname</a> <a href="#L489">bound_svars</a> <k>then</k> [] <k>else</k> [<a href="#L492">sname</a>]
+    | Comb(a,b) -&gt; <a s=121>union</a> (<a href="#L489">unbound_statevars_of_read</a> <a href="#L489">bound_svars</a> <a href="#L494">a</a>)
+                         (<a href="#L489">unbound_statevars_of_read</a> <a href="#L489">bound_svars</a> <a href="#L494">b</a>)
+    | Abs(v,t) -&gt;
+      <k>let</k> vname = <a s=31>name_of</a> <a href="#L496">v</a> <k>in</k>
+      <a href="#L489">unbound_statevars_of_read</a> (<a href="#L497">vname</a>::<a href="#L489">bound_svars</a>) <a href="#L496">t</a>
+    | _ -&gt; [] <k>in</k>
+  <k>let</k> is_read (tm:term): bool =
+    <k>match</k> <a href="#L500">tm</a> <k>with</k>
+    Comb(Comb(Const(<g>"read"</g>,_),_),_) -&gt; <k>true</k>
+    | _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> old_abbrevs: term list ref = ref [] <k>in</k>
+  <c>(* Erase all 'read c s' equations from assumptions whose s does not
+     belong to ss. *)</c>
+  <a s=122>DISCARD_ASSUMPTIONS_TAC</a>(
+    <k>fun</k> thm -&gt;
+      <k>let</k> us = <a href="#L489">unbound_statevars_of_read</a> [] (<a s=9>concl</a> <a href="#L508">thm</a>) <k>in</k>
+      <k>if</k> <a href="#L509">us</a> = [] || <a s=123>subset</a> <a href="#L509">us</a> <a href="#L488">ss</a> <k>then</k> <k>false</k>
+      <k>else</k>
+        <c>(* Accumulate rhses of old equalities that are abbreviations *)</c>
+        ((<k>if</k> <a href="#L488">clean_old_abbrevs</a> &amp;&amp; <a s=50>is_eq</a> (<a s=9>concl</a> <a href="#L508">thm</a>) <k>then</k>
+          <k>let</k> lhs, rhs = <a s=124>dest_eq</a> (<a s=9>concl</a> <a href="#L508">thm</a>) <k>in</k>
+          <k>if</k> <a s=125>is_var</a> <a s=8>rhs</a> <k>then</k> <a href="#L504">old_abbrevs</a> := <a s=8>rhs</a>::!<a href="#L504">old_abbrevs</a>
+          <k>else</k> ()
+        <k>else</k> (); <k>true</k>))) <a s=46>THEN</a>
+  (<k>if</k> not <a href="#L488">clean_old_abbrevs</a> <k>then</k> <a s=55>ALL_TAC</a> <k>else</k>
+   <c>(* Transitively remove assumptions that use variables in old_abbrevs. *)</c>
+   <a s=126>W</a>(<k>fun</k> (_,_) -&gt;
+    <a s=127>MAP_EVERY</a> (<k>fun</k> (old_abbrev_var:term) -&gt;
+      <k>fun</k> (asl,g) -&gt;
+        <c>(* If the old abbrev var is used by another 'read', don't remove it. *)</c>
+        <k>if</k> List.exists (<k>fun</k> _,asm -&gt;
+              <k>let</k> asm = <a s=9>concl</a> <a href="#L524">asm</a> <k>in</k>
+              <a s=50>is_eq</a> <a href="#L525">asm</a> &amp;&amp; <a href="#L500">is_read</a> (fst (<a s=124>dest_eq</a> <a href="#L525">asm</a>)) &amp;&amp; <a s=128>vfree_in</a> <a href="#L521">old_abbrev_var</a> <a href="#L525">asm</a>)
+            <a href="#L522">asl</a> <k>then</k>
+          <a s=55>ALL_TAC</a> (<a href="#L522">asl</a>,<a href="#L522">g</a>)
+        <k>else</k>
+          <a s=122>DISCARD_ASSUMPTIONS_TAC</a>(<k>fun</k> thm -&gt; <a s=128>vfree_in</a> <a href="#L521">old_abbrev_var</a> (<a s=9>concl</a> <a href="#L530">thm</a>)) (<a href="#L522">asl</a>,<a href="#L522">g</a>))
+      !<a href="#L504">old_abbrevs</a>));;
+
+<c>(* Assumption stash/recovery tactic. *)</c>
+<k>let</k> <d s=129>stashed_asms</d>: (string * thm) list list ref = ref [];;
+
+<k>let</k> <d s=130>reads_state</d> (c:term) (store_state_name:string ref): bool =
+  <k>match</k> <a href="#L536">c</a> <k>with</k>
+  | Comb (Comb (Const (<g>"="</g>,_),
+      Comb (Comb (Const (<g>"read"</g>, _),_), Var (stname, _))),
+      _) -&gt; <a href="#L536">store_state_name</a> := <a href="#L539">stname</a>; <k>true</k>
+  | Comb (Comb (Const
+      (<g>"read"</g>, _),_),
+      Var (stname, _)) -&gt;
+    <c>(* flags are boolean *)</c>
+    <a href="#L536">store_state_name</a> := <a href="#L543">stname</a>; <k>true</k>
+  | Comb (Const (<g>"~"</g>, _),
+      Comb
+        (Comb (Const (<g>"read"</g>, _),
+          _), Var (stname, _))) -&gt;
+    <a href="#L536">store_state_name</a> := <a href="#L549">stname</a>; <k>true</k>
+  | Comb (Comb (Comb
+    (Const (<g>"aligned_bytes_loaded"</g>,_), Var (stname, _)),_),_) -&gt;
+    <a href="#L536">store_state_name</a> := <a href="#L552">stname</a>; <k>true</k>
+  | Comb (Comb (Comb
+    (Const (<g>"bytes_loaded"</g>,_), Var (stname, _)),_),_) -&gt;
+    <a href="#L536">store_state_name</a> := <a href="#L555">stname</a>; <k>true</k>
+  | _ -&gt;
+    <a s=131>maychange_term</a> <a href="#L536">c</a> &amp;&amp;
+      (<k>let</k> s' = snd (<a s=30>dest_comb</a> <a href="#L536">c</a>) <k>in</k> <a s=125>is_var</a> <a href="#L559">s'</a> &amp;&amp;
+        (<a href="#L536">store_state_name</a> := <a s=31>name_of</a> <a href="#L559">s'</a>; <k>true</k>));;
+
+<c>(* Stash `read e s = r`, `aligned_bytes_loaded s ...` and `(MAYCHANGE ...) ... s`
+   where s is a member of stnames. *)</c>
+<k>let</k> <d s=132>STASH_ASMS_OF_READ_STATES</d> (stnames:string list): tactic =
+  <k>fun</k> (asl,g) -&gt;
+    <k>let</k> matched_asms, others = List.partition (<k>fun</k> (name,th) -&gt;
+        <k>let</k> s = ref <g>""</g> <k>in</k>
+        <a s=130>reads_state</a> (<a s=9>concl</a> <a href="#L566">th</a>) <a href="#L567">s</a> &amp;&amp; <a s=120>mem</a> !<a href="#L567">s</a> <a href="#L564">stnames</a>)
+      <a href="#L565">asl</a> <k>in</k>
+    <a s=129>stashed_asms</a> := <a href="#L566">matched_asms</a>::!<a s=129>stashed_asms</a>;
+    <a s=55>ALL_TAC</a> (others,<a href="#L565">g</a>);;
+
+<k>let</k> <d s=133>RECOVER_ASMS_OF_READ_STATES</d>: tactic =
+  <k>fun</k> (asl,g) -&gt;
+    <k>let</k> a = List.hd !<a s=129>stashed_asms</a> <k>in</k>
+    <a s=129>stashed_asms</a> := List.tl !<a s=129>stashed_asms</a>;
+    <a s=55>ALL_TAC</a> (<a href="#L574">asl</a> @ <a href="#L575">a</a>, <a href="#L574">g</a>);;
+
+
+<k>let</k> <d s=134>mk_fresh_temp_name</d> =
+  <k>let</k> counter: int ref = ref 0 <k>in</k>
+  <k>fun</k> () -&gt;
+    <k>let</k> i = !<a href="#L581">counter</a> <k>in</k>
+    <a href="#L581">counter</a> := (<a href="#L583">i</a> + 1);
+    <g>"temp_"</g> ^ (string_of_int <a href="#L583">i</a>);;
+
+<c>(* Given readth,readth2 = (`|- read c s = e1`, `|- read c' s' = e2`),
+   prove e1 = e2 using WORD_RULE, abbreviate e1 and e2 as a
+   fresh variable, and assume the abbreviated readth and readth2 as well as
+   `e1 = freshvar` (if forget_expr is false).
+   If forget_expr is set, do not add 'e1 = abbrev_var' as an assumption.
+   Note that forget_expr is rarely false; it is false in special cases
+   like when `c` is the SP register.
+   For flag reads, which are simply `|- read ...`, just assumes them.
+
+   If e1 is not equal to e2, but e1 is `word_join x e1'` and e2 is `word_join y
+   e2'`, try to solve `e1' = e2'` and abbreviate `e1' = freshvar`. This happens
+   in the cases like SSE registers whose updates only affect the lower bits and
+   a user only wants to state that equivalence of upper bits in their inputs is
+   not guaranteed.
+*)</c>
+<k>let</k> <d s=135>ABBREV_READS_TAC</d> (readth,readth2:thm*thm) (forget_expr:bool):tactic =
+  <a s=126>W</a>(<k>fun</k> (asl,g) -&gt;
+    <k>let</k> eq,eq2 = <a s=9>concl</a> <a href="#L602">readth</a>,<a s=9>concl</a> <a href="#L602">readth2</a> <k>in</k>
+    <k>if</k> not (<a s=50>is_eq</a> <a href="#L604">eq</a>)
+    <k>then</k> <c>(* the flag reads case *)</c>
+      <a s=127>MAP_EVERY</a> <a s=136>STRIP_ASSUME_TAC</a> [<a href="#L602">readth</a>;<a href="#L602">readth2</a>]
+    <k>else</k>
+      <c>(* eq is: `read elem s = e` *)</c>
+      <k>let</k> lhs,rhs = <a s=124>dest_eq</a> <a href="#L604">eq</a> <k>in</k>
+      <k>let</k> _,rhs2 = <a s=124>dest_eq</a> eq2 <k>in</k>
+      <c>(* If lhs is PC update, don't abbreviate it. Or, if rhs is already a
+        variable, don't abbreviate it again. Don't try to prove the rhs of
+        eq2. *)</c>
+      <k>if</k> <m c=6>is_read_pc</m> <a href="#L610">lhs</a> || <m c=7>is_read_events</m> <a href="#L610">lhs</a> || <a s=125>is_var</a> <a s=8>rhs</a>
+      <k>then</k> <a s=127>MAP_EVERY</a> <a s=136>STRIP_ASSUME_TAC</a> [<a href="#L602">readth</a>;<a href="#L602">readth2</a>]
+      <k>else</k>
+        <k>let</k> vname = <a s=134>mk_fresh_temp_name</a>() <k>in</k>
+        <k>let</k> _ = <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+          Printf.printf <g>"Abbreviating `%s` (which is `%s`) as \"%s\".. (forget_expr: %b)\n"</g>
+            (<a s=48>string_of_term</a> <a s=8>rhs</a>) (<a s=48>string_of_term</a> <a href="#L610">lhs</a>) <a href="#L618">vname</a> <a href="#L602">forget_expr</a>
+          <k>in</k>
+
+        <c>(* Abbreviate the RHS of readth2 *)</c>
+        <k>let</k> readth2,abbreviating_expr =
+          (<k>if</k> rhs2 = <a s=8>rhs</a> <k>then</k> <a href="#L602">readth2</a>,<a s=8>rhs</a> <k>else</k>
+          <k>try</k>
+            <k>let</k> r = <a s=141>WORD_RULE</a> (<a s=43>mk_eq</a>(rhs2,<a s=8>rhs</a>)) <k>in</k>
+            <k>let</k> _ = <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+              Printf.printf <g>"\t- Abbreviating `%s` as \"%s\" as well\n"</g>
+                (<a s=48>string_of_term</a> rhs2) <a href="#L618">vname</a> <k>in</k>
+            (<a s=67>REWRITE_RULE</a>[<a href="#L628">r</a>] <a href="#L602">readth2</a>),<a s=8>rhs</a>
+          <k>with</k> Failure _ -&gt;
+            <c>(* Inspect if this is the result of updating lower bits of the
+               registers. *)</c>
+          (<k>try</k>
+            <k>let</k> wj1,whi1,wlo1 =
+              <k>match</k> <a s=142>strip_ncomb</a> 2 <a s=8>rhs</a> <k>with</k>
+                wj1,[whi1;wlo1] -&gt; <a href="#L639">wj1</a>,<a href="#L639">whi1</a>,<a href="#L639">wlo1</a>
+              | _ -&gt; failwith <g>""</g> <k>in</k>
+            <k>let</k> wj2,whi2,wlo2 =
+              <k>match</k> <a s=142>strip_ncomb</a> 2 rhs2 <k>with</k>
+                wj2,[whi2;wlo2] -&gt; <a href="#L643">wj2</a>,<a href="#L643">whi2</a>,<a href="#L643">wlo2</a>
+              | _ -&gt; failwith <g>""</g> <k>in</k>
+            <k>if</k> <a href="#L637">wj1</a> &lt;&gt; <a href="#L641">wj2</a> <k>then</k> failwith <g>""</g> <k>else</k>
+            <k>if</k> wlo1 = wlo2 <k>then</k> <a href="#L602">readth2</a>,wlo1 <k>else</k>
+            <k>let</k> r = <a s=141>WORD_RULE</a> (<a s=43>mk_eq</a>(wlo2,wlo1)) <k>in</k>
+            <k>let</k> _ = <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+              Printf.printf <g>"\t- Abbreviating `%s` as \"%s\" instead\n"</g>
+                (<a s=48>string_of_term</a> wlo2) <a href="#L618">vname</a> <k>in</k>
+            (<a s=67>REWRITE_RULE</a>[<a href="#L647">r</a>] <a href="#L602">readth2</a>),wlo1
+          <k>with</k> Failure _ -&gt;
+            Printf.printf <g>"\t- Error: WORD_RULE could not prove `%s = %s`\n"</g>
+              (<a s=48>string_of_term</a> rhs2) (<a s=48>string_of_term</a> <a s=8>rhs</a>);
+            Printf.printf <g>"If the two expressions seem semantically equivalent,"</g>;
+            Printf.printf <g>" please consider adding a conversion or rewrite rule"</g>;
+            Printf.printf <g>" to extra_word_CONV:\n"</g>;
+            Printf.printf <g>"e.g.,  extra_word_CONV := [GEN_REWRITE_CONV I [my_thm]] @ !extra_word_CONV;;\n"</g>;
+            Printf.printf <g>"e.g.2, extra_word_CONV := [WORD_SIMPLE_SUBWORD_CONV] @ !extra_word_CONV;;\n"</g>;
+            failwith <g>"ABBREV_READS_TAC"</g>)) <k>in</k>
+        <c>(* Now introduce abbreviated writes, eventually *)</c>
+        <k>let</k> fresh_var = <a s=143>mk_var</a> (<a href="#L618">vname</a>,<a s=21>type_of</a> abbreviating_expr) <k>in</k>
+        <k>let</k> abbrev_th = <a s=144>prove</a>(<a s=145>mk_exists</a>(<a href="#L662">fresh_var</a>,<a s=43>mk_eq</a>(abbreviating_expr,<a href="#L662">fresh_var</a>)),
+          <a s=146>EXISTS_TAC</a> abbreviating_expr <a s=46>THEN</a> <a s=147>REFL_TAC</a>) <k>in</k>
+        <a s=148>CHOOSE_THEN</a> (<k>fun</k> abbrev_th -&gt;
+            <a s=149>ASSUME_TAC</a> (<a s=67>REWRITE_RULE</a>[<a href="#L665">abbrev_th</a>] <a href="#L602">readth</a>) <a s=46>THEN</a>
+            <a s=149>ASSUME_TAC</a> (<a s=67>REWRITE_RULE</a>[<a href="#L665">abbrev_th</a>] <a href="#L625">readth2</a>) <a s=46>THEN</a>
+            (<k>if</k> <a href="#L602">forget_expr</a> <k>then</k> <a s=55>ALL_TAC</a> <k>else</k> <a s=149>ASSUME_TAC</a> <a href="#L665">abbrev_th</a>))
+          <a href="#L663">abbrev_th</a>);;
+
+<k>let</k> <d s=150>get_read_component</d> (targ:term): term option =
+  <k>let</k> targ = <k>if</k> <a s=50>is_eq</a> <a href="#L671">targ</a> <k>then</k> <a s=151>lhand</a> <a href="#L671">targ</a> <k>else</k> <a href="#L671">targ</a> <k>in</k>
+  <k>match</k> <a href="#L672">targ</a> <k>with</k>
+  | Comb(Comb(Const(<g>"read"</g>,_),comp),_) -&gt; Some <a href="#L674">comp</a>
+  | _ -&gt; None;;
+
+<c>(* Given eqth = (`|- read c s = rhs`), abbreviate rhs as a fresh variable.
+   assume the abbreviated eqth, and add the abbreviation `rhs = fresh_var`
+   to append_to.
+   append_to is a list of `rhs = fresh_var` equalities.
+   The abbreviated formula `rhs = x_fresh` is not added as assumption.
+*)</c>
+<k>let</k> <d s=152>ABBREV_READ_TAC</d> (eqth:thm) (append_to:thm list ref):tactic =
+  <a s=126>W</a>(<k>fun</k> (asl,g) -&gt;
+    <k>let</k> eq = <a s=9>concl</a> <a href="#L683">eqth</a> <k>in</k>
+    <k>if</k> not (<a s=50>is_eq</a> <a href="#L685">eq</a>) <k>then</k>
+      (Printf.printf <g>"ABBREV_READ_TAC: not equality, passing..: `%s`\n"</g>
+          (<a s=48>string_of_term</a> <a href="#L685">eq</a>);
+       <a s=149>ASSUME_TAC</a> <a href="#L683">eqth</a>) <k>else</k>
+    <c>(* eq is: `read elem s = e` *)</c>
+    <k>let</k> lhs,rhs = <a s=124>dest_eq</a> <a href="#L685">eq</a> <k>in</k>
+    <c>(* If lhs is PC update, don't abbreviate it *)</c>
+    <k>if</k> <m c=6>is_read_pc</m> <a href="#L691">lhs</a> || <m c=7>is_read_events</m> <a href="#L691">lhs</a> <k>then</k> <a s=149>ASSUME_TAC</a> <a href="#L683">eqth</a>
+    <k>else</k>
+      <k>if</k> <a s=150>get_read_component</a> <a href="#L691">lhs</a> = None <k>then</k> failwith <g>"LHS is not read ..?"</g> <k>else</k>
+      <k>let</k> vname = <a s=134>mk_fresh_temp_name</a>() <k>in</k>
+      <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k> <k>begin</k>
+        Printf.printf <g>"Abbreviating `%s` (which is `%s`) as \"%s\"..\n"</g>
+            (<a s=48>string_of_term</a> <a s=8>rhs</a>) (<a s=48>string_of_term</a> <a href="#L691">lhs</a>) <a href="#L696">vname</a>
+      <k>end</k>;
+
+      <k>let</k> fresh_var = <a s=143>mk_var</a> (<a href="#L696">vname</a>,<a s=21>type_of</a> <a s=8>rhs</a>) <k>in</k>
+      <k>let</k> abbrev_th = <a s=144>prove</a>(<a s=145>mk_exists</a>(<a href="#L702">fresh_var</a>,<a s=43>mk_eq</a>(<a s=8>rhs</a>,<a href="#L702">fresh_var</a>)),
+        <a s=146>EXISTS_TAC</a> <a s=8>rhs</a> <a s=46>THEN</a> <a s=147>REFL_TAC</a>) <k>in</k>
+      <a s=148>CHOOSE_THEN</a> (<k>fun</k> abbrev_th -&gt;
+        <a s=149>ASSUME_TAC</a> (<a s=67>REWRITE_RULE</a>[<a href="#L705">abbrev_th</a>] <a href="#L683">eqth</a>) <a s=46>THEN</a>
+        (<k>fun</k> (asl,g) -&gt;
+          <a href="#L683">append_to</a> := <a href="#L705">abbrev_th</a>::!<a href="#L683">append_to</a>;
+          <a s=55>ALL_TAC</a>(<a href="#L707">asl</a>,<a href="#L707">g</a>))) <a href="#L703">abbrev_th</a>);;
+
+
+<c>(* Clear unused abbreviations in assumptions.
+   Do not clear it if its name ends with "DO_NOT_CLEAR". *)</c>
+<k>let</k> <d s=153>CLEAR_UNUSED_ABBREVS</d> =
+  <k>fun</k> (asl,w) -&gt;
+    <c>(* asl_with_flags: (keep it?, (abbrev var, asm name, th)) array *)</c>
+    <k>let</k> asl_with_flags = ref (Array.of_list (<a s=17>map</a>
+      (<k>fun</k> (asmname,th) -&gt; <k>true</k>, (None, <a href="#L718">asmname</a>, <a href="#L718">th</a>)) <a href="#L715">asl</a>)) <k>in</k>
+
+    <c>(* From assumptions, find those that abbreviates to the_var *)</c>
+    <k>let</k> find_indices (the_var:term): int list =
+      <k>let</k> res = ref [] <k>in</k>
+      <k>for</k> i = 0 <k>to</k> Array.length !<a href="#L717">asl_with_flags</a> - 1 <k>do</k>
+        <k>let</k> _,(abbrev_var,_,_) = !asl_with_flags.(<a href="#L723">i</a>) <k>in</k>
+        <k>if</k> abbrev_var = Some <a href="#L721">the_var</a> <k>then</k>
+          <a href="#L722">res</a> := <a href="#L723">i</a>::!<a href="#L722">res</a>
+      <k>done</k>;
+      !<a href="#L722">res</a> <k>in</k>
+
+    <c>(* do BFS to mark assumptions that must not be cleared *)</c>
+    <k>let</k> alive_queue = ref [] <k>in</k>
+    <k>for</k> i = 0 <k>to</k> Array.length !<a href="#L717">asl_with_flags</a> - 1 <k>do</k>
+      <k>let</k> _,(_,asmname,th) = !asl_with_flags.(<a href="#L732">i</a>) <k>in</k>
+      <k>let</k> dummy_ref = ref <g>""</g> <k>in</k>
+      <k>if</k> <a s=130>reads_state</a> (<a s=9>concl</a> <m c=8>th</m>) <a href="#L734">dummy_ref</a> <k>then</k>
+        <c>(* assumptions that read states should not be removed *)</c>
+        <a href="#L731">alive_queue</a> := <a href="#L732">i</a>::!<a href="#L731">alive_queue</a>
+      <k>else</k> <k>if</k> <a s=50>is_eq</a> (<a s=9>concl</a> <m c=8>th</m>) &amp;&amp; <a s=125>is_var</a> (<a s=163>rand</a> (<a s=9>concl</a> <m c=8>th</m>)) &amp;&amp;
+              not (<a s=164>ends_with</a> <g>"DO_NOT_CLEAR"</g> asmname) <k>then</k>
+        <c>(* if th is 'e = var', mark it as initially dead &amp; extract rhs var *)</c>
+        !asl_with_flags.(<a href="#L732">i</a>) &lt;- (<k>false</k>, (Some (<a s=163>rand</a> (<a s=9>concl</a> <m c=8>th</m>)), asmname, <m c=8>th</m>))
+      <k>else</k>
+        <c>(* if th is not 'e = var', don't remove this because
+           we don't know what this is *)</c>
+        <a href="#L731">alive_queue</a> := <a href="#L732">i</a>::!<a href="#L731">alive_queue</a>
+    <k>done</k>;
+
+    <c>(* Start BFS *)</c>
+    <k>while</k> List.length !<a href="#L731">alive_queue</a> &lt;&gt; 0 <k>do</k>
+      <k>let</k> i = List.hd !<a href="#L731">alive_queue</a> <k>in</k>
+      <a href="#L731">alive_queue</a> := List.tl !<a href="#L731">alive_queue</a>;
+      <k>let</k> itm = !asl_with_flags.(<a href="#L750">i</a>) <k>in</k>
+      <k>if</k> fst <a href="#L752">itm</a> <k>then</k> <k>begin</k>
+        <c>(* mark i'th item as alive, and propagate this aliveness to the
+           used variables *)</c>
+        !asl_with_flags.(<a href="#L750">i</a>) &lt;- (<k>true</k>, snd <a href="#L752">itm</a>);
+        <k>let</k> _,_,asm = snd <a href="#L752">itm</a> <k>in</k>
+        <k>let</k> freevars = <a s=165>frees</a> (<a s=9>concl</a> asm) <k>in</k>
+        List.iter (<k>fun</k> fvar -&gt;
+            <k>let</k> next_asms = <a href="#L721">find_indices</a> <a href="#L759">fvar</a> <k>in</k>
+            <a href="#L731">alive_queue</a> := !<a href="#L731">alive_queue</a> @ <a href="#L760">next_asms</a>)
+          <a href="#L758">freevars</a>
+      <k>end</k>
+    <k>done</k>;
+
+    <k>let</k> new_asl = ref [] <k>in</k>
+    <k>for</k> i = Array.length !<a href="#L717">asl_with_flags</a> - 1 <k>downto</k> 0 <k>do</k>
+      <k>let</k> is_alive,(_,name,th) = !asl_with_flags.(<a href="#L767">i</a>) <k>in</k>
+      <k>if</k> <a href="#L768">is_alive</a> <k>then</k>
+        <a href="#L766">new_asl</a> := (<a s=166>name</a>,<m c=8>th</m>)::!<a href="#L766">new_asl</a>
+    <k>done</k>;
+
+    Printf.printf <g>"CLEAR_UNUSED_ABBREVS: cleared %d/%d assumptions\n%!"</g>
+      (List.length <a href="#L715">asl</a> - List.length !<a href="#L766">new_asl</a>) (List.length <a href="#L715">asl</a>);
+
+    <a s=55>ALL_TAC</a> (!<a href="#L766">new_asl</a>,<a href="#L715">w</a>);;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Tactics that do not perform symbolic execution but are necessary to       *)</c>
+<c>(* initiate/finalize program equivalence proofs.                             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* Given a goal whose conclusion is `read (write ...) .. = v`, apply
+   COMPONENT_READ_OVER_WRITE_CONV to its LHS. *)</c>
+<k>let</k> <d s=167>COMPONENT_READ_OVER_WRITE_LHS_TAC</d>: tactic =
+  <k>fun</k> (asl,g) -&gt;
+    <a s=168>ONCE_REWRITE_TAC</a>[<a s=169>COMPONENT_READ_OVER_WRITE_CONV</a> (fst (<a s=124>dest_eq</a> <a href="#L787">g</a>))] (<a href="#L787">asl</a>,<a href="#L787">g</a>);;
+
+
+<k>let</k> <d s=170>WRITE_ELEMENT_BYTES8</d> = <a s=144>prove</a>(
+  <t>`<a s=171>!</a><v>loc</v> (<v>z</v>:(8)<a s=25>word</a>) <v>s</v>. <a s=172>write</a> (<a s=173>element</a> <v>loc</v>) <v>z</v> <v>s</v> = <a s=172>write</a> (<a s=174>bytes8</a> <v>loc</v>) <v>z</v> <v>s</v>`</t>,
+  <a s=56>REWRITE_TAC</a>[<a s=175>bytes8</a>;<a s=176>WRITE_COMPONENT_COMPOSE</a>;<a s=177>asword</a>;<a s=178>through</a>;<a s=179>write</a>;<a s=180>ARITH_RULE</a><t>`1=<a s=181>SUC</a> 0`</t>;<a s=182>bytes</a>;<a s=75>WORD_ADD_0</a>;<a s=183>limb</a>] <a s=46>THEN</a>
+  <a s=91>CONV_TAC</a> <a s=184>NUM_REDUCE_CONV</a> <a s=46>THEN</a>
+  <a s=44>IMP_REWRITE_TAC</a>[<a s=185>DIV_1</a>;<a s=186>MOD_LT</a>] <a s=46>THEN</a>
+  <a s=56>REWRITE_TAC</a>[<a s=73>WORD_VAL</a>;<a s=180>ARITH_RULE</a><t>`256=2 <a s=187>EXP</a> 8`</t>;<a s=188>VAL_BOUND</a>;<a s=69>GSYM</a> <a s=189>DIMINDEX_8</a>]);;
+
+<c>(* A bytelist is recursively an element at loc followed by a bytelist at
+   loc + 1. A read-after-write proof therefore needs the head element to be
+   orthogonal to the tail. Since word addresses wrap, that separation depends
+   on the list fitting within the address space. The helper below proves the
+   orthogonality needed by the inductive step.
+
+   The read-after-write theorems retain the existing strict length premise.
+   For a nonempty list, it implies the helper's
+
+     1 + LENGTH tail &lt;= 2 EXP dimindex(:N)
+
+   premise. The _GEN theorems derive this modulus from the address type.
+   The MEMORY variants lift the result through any valid memory component.
+   The APPEND variants state that reading the prefix after writing an appended
+   list returns the original prefix.
+
+   The unsuffixed theorems specialize these results to the existing memory or
+   int64 address type and reduce dimindex(:64) to the literal 64, preserving
+   the previous theorem statements used by ARM and x86 automation. *)</c>
+<k>let</k> <d s=190>ORTHOGONAL_COMPONENTS_ELEMENT_BYTELIST</d> = <a s=144>prove</a>
+ (<t>`<a s=171>!</a>(<v>loc</v>:N <a s=25>word</a>) <v>n</v>.
+      1 <m c=5>+</m> <v>n</v> <m c=9>&lt;=</m> 2 <a s=187>EXP</a> <a s=193>dimindex</a>(:N)
+      <a s=194>==&gt;</a> <a s=195>orthogonal_components</a>
+            (<a s=173>element</a> <v>loc</v>)
+            (<a s=196>bytelist</a>(<a s=26>word_add</a> <v>loc</v> (<a s=23>word</a> 1),<v>n</v>))`</t>,
+  <a s=197>REPEAT</a> <a s=198>STRIP_TAC</a> <a s=46>THEN</a>
+  <a s=56>REWRITE_TAC</a>[<a s=69>GSYM</a> <a s=199>BYTES8_ELEMENT</a>; <a s=175>bytes8</a>; <a s=200>bytelist</a>] <a s=46>THEN</a>
+  <a s=201>MATCH_MP_TAC</a> <a s=202>ORTHOGONAL_COMPONENTS_COMPOSE_LEFT</a> <a s=46>THEN</a>
+  <a s=56>REWRITE_TAC</a>[<a s=203>ORTHOGONAL_COMPONENTS_BYTES</a>] <a s=46>THEN</a>
+  <a s=56>REWRITE_TAC</a>[<a s=204>VAL_WORD_ADD</a>;<a s=205>VAL_WORD_1</a>;<a s=206>NONOVERLAPPING_MODULO_RMOD</a>] <a s=46>THEN</a>
+  <a s=201>MATCH_MP_TAC</a> <a s=207>NONOVERLAPPING_MODULO_OFFSET_SIMPLE_RIGHT</a> <a s=46>THEN</a>
+  <a s=208>ASM_ARITH_TAC</a>);;
+
+<k>let</k> <d s=209>READ_OVER_WRITE_BYTELIST_GEN</d> =
+  <a s=144>prove</a>(<t>`<a s=171>!</a><v>s</v> (<v>loc</v>:N <a s=25>word</a>) (<v>l</v>:((8)<a s=25>word</a>)<a s=210>list</a>).
+      <a s=211>LENGTH</a> <v>l</v> <m c=3>&lt;</m> 2 <a s=187>EXP</a> <a s=193>dimindex</a>(:N)
+      <a s=194>==&gt;</a> <a s=39>read</a> (<a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> <v>l</v>))
+        (<a s=172>write</a> (<a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> <v>l</v>)) <v>l</v> <v>s</v>) = <v>l</v>`</t>,
+    <a s=197>REPEAT</a> <a s=212>GEN_TAC</a> <a s=46>THEN</a>
+    <a s=127>MAP_EVERY</a> <a s=213>SPEC_TAC</a> [
+      <t>`loc:N <a s=25>word</a>`</t>,<t>`loc:N <a s=25>word</a>`</t>;<t>`s:N <a s=25>word</a>-&gt;(8)<a s=25>word</a>`</t>,<t>`s:N <a s=25>word</a>-&gt;(8)<a s=25>word</a>`</t>;
+      <t>`l:((8)<a s=25>word</a>)<a s=210>list</a>`</t>,<t>`l:((8)<a s=25>word</a>)<a s=210>list</a>`</t>] <a s=46>THEN</a>
+    <a s=201>MATCH_MP_TAC</a> <a s=214>list_INDUCT</a> <a s=46>THEN</a>
+    <a s=215>CONJ_TAC</a> <a s=62>THENL</a> [
+      <a s=56>REWRITE_TAC</a>[<a s=216>LENGTH</a>;<a s=217>READ_COMPONENT_COMPOSE</a>;<a s=218>bytelist_clauses</a>];
+
+      <a s=197>REPEAT</a> <a s=212>GEN_TAC</a> <a s=46>THEN</a> <a s=198>STRIP_TAC</a> <a s=46>THEN</a>
+      <a s=56>REWRITE_TAC</a>[<a s=216>LENGTH</a>;<a s=218>bytelist_clauses</a>] <a s=46>THEN</a>
+      <a s=197>REPEAT</a> <a s=212>GEN_TAC</a> <a s=46>THEN</a> <a s=198>STRIP_TAC</a> <a s=46>THEN</a>
+      <a s=56>REWRITE_TAC</a>[<a s=219>CONS_11</a>] <a s=46>THEN</a>
+      <a s=215>CONJ_TAC</a> <a s=62>THENL</a> [
+        <a s=56>REWRITE_TAC</a>[<a s=220>element</a>;<a s=179>write</a>];
+
+        <a s=56>REWRITE_TAC</a>[<m c=10>WRITE_ELEMENT_BYTES8</m>] <a s=46>THEN</a>
+        <a s=44>IMP_REWRITE_TAC</a>[<a s=222>READ_WRITE_ORTHOGONAL_COMPONENTS</a>] <a s=46>THEN</a>
+        <a s=215>CONJ_TAC</a> <a s=62>THENL</a> [<a s=208>ASM_ARITH_TAC</a>; <a s=55>ALL_TAC</a>] <a s=46>THEN</a>
+        <a s=168>ONCE_REWRITE_TAC</a>[<a s=223>ORTHOGONAL_COMPONENTS_SYM</a>] <a s=46>THEN</a>
+        <a s=201>MATCH_MP_TAC</a> <a s=190>ORTHOGONAL_COMPONENTS_ELEMENT_BYTELIST</a> <a s=46>THEN</a>
+        <a s=208>ASM_ARITH_TAC</a>
+      ]
+    ]);;
+
+<k>let</k> <d s=224>READ_OVER_WRITE_BYTELIST</d> =
+  <a s=88>CONV_RULE</a> (<a s=225>ONCE_DEPTH_CONV</a> <a s=226>DIMINDEX_CONV</a>)
+    (<a s=227>INST_TYPE</a> [<t>`:64`</t>,<t>`:N`</t>] <a s=209>READ_OVER_WRITE_BYTELIST_GEN</a>);;
+
+<k>let</k> <d s=228>READ_OVER_WRITE_MEMORY_BYTELIST_GEN</d> =
+  <a s=144>prove</a>(<t>`<a s=171>!</a><v>mem</v>:(S,N <a s=25>word</a>-&gt;<a s=35>byte</a>)<a s=37>component</a>.
+      <a s=229>valid_component</a> <v>mem</v>
+      <a s=194>==&gt;</a> <a s=171>!</a><v>s</v> (<v>loc</v>:N <a s=25>word</a>) (<v>l</v>:((8)<a s=25>word</a>)<a s=210>list</a>).
+          <a s=211>LENGTH</a> <v>l</v> <m c=3>&lt;</m> 2 <a s=187>EXP</a> <a s=193>dimindex</a>(:N)
+          <a s=194>==&gt;</a> <a s=39>read</a> (<v>mem</v> <a s=97>:&gt;</a> <a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> <v>l</v>))
+            (<a s=172>write</a> (<v>mem</v> <a s=97>:&gt;</a> <a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> <v>l</v>)) <v>l</v> <v>s</v>) = <v>l</v>`</t>,
+  <a s=197>REPEAT</a> <a s=198>STRIP_TAC</a> <a s=46>THEN</a>
+  <a s=56>REWRITE_TAC</a>[<a s=230>component_compose</a>;<a s=231>read</a>;<a s=179>write</a>;<a s=232>o_THM</a>] <a s=46>THEN</a>
+  <a s=44>IMP_REWRITE_TAC</a>[<a s=233>READ_WRITE_VALID_COMPONENT</a>;
+                  <a s=209>READ_OVER_WRITE_BYTELIST_GEN</a>]);;
+
+<k>let</k> <d s=234>READ_OVER_WRITE_MEMORY_BYTELIST</d> =
+  <a s=88>CONV_RULE</a> (<a s=225>ONCE_DEPTH_CONV</a> <a s=226>DIMINDEX_CONV</a>)
+    (<a s=235>MATCH_MP</a>
+      (<a s=236>ISPEC</a> <t>`memory`</t> <a s=228>READ_OVER_WRITE_MEMORY_BYTELIST_GEN</a>)
+      (<a s=237>VALID_COMPONENT_RULE</a> <t>`memory`</t>));;
+
+<k>let</k> <d s=238>READ_OVER_WRITE_APPEND_BYTELIST_GEN</d> =
+  <a s=144>prove</a>(<t>`<a s=171>!</a><v>s</v> (<v>loc</v>:N <a s=25>word</a>) (<v>l</v>:((8)<a s=25>word</a>)<a s=210>list</a>) (<v>l'</v>:((8)<a s=25>word</a>)<a s=210>list</a>).
+      <a s=211>LENGTH</a> (<a s=239>APPEND</a> <v>l</v> <v>l'</v>) <m c=3>&lt;</m> 2 <a s=187>EXP</a> <a s=193>dimindex</a>(:N)
+      <a s=194>==&gt;</a> <a s=39>read</a> (<a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> <v>l</v>))
+        (<a s=172>write</a> (<a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> (<a s=239>APPEND</a> <v>l</v> <v>l'</v>))) (<a s=239>APPEND</a> <v>l</v> <v>l'</v>) <v>s</v>) = <v>l</v>`</t>,
+    <a s=197>REPEAT</a> <a s=212>GEN_TAC</a> <a s=46>THEN</a>
+    <a s=127>MAP_EVERY</a> <a s=213>SPEC_TAC</a> [
+      <t>`loc:N <a s=25>word</a>`</t>,<t>`loc:N <a s=25>word</a>`</t>;<t>`s:N <a s=25>word</a>-&gt;(8)<a s=25>word</a>`</t>,<t>`s:N <a s=25>word</a>-&gt;(8)<a s=25>word</a>`</t>;
+      <t>`l:((8)<a s=25>word</a>)<a s=210>list</a>`</t>,<t>`l:((8)<a s=25>word</a>)<a s=210>list</a>`</t>] <a s=46>THEN</a>
+    <a s=201>MATCH_MP_TAC</a> <a s=214>list_INDUCT</a> <a s=46>THEN</a>
+    <a s=215>CONJ_TAC</a> <a s=62>THENL</a> [
+      <a s=56>REWRITE_TAC</a>[<a s=240>APPEND</a>;<a s=216>LENGTH</a>;<a s=217>READ_COMPONENT_COMPOSE</a>;<a s=218>bytelist_clauses</a>];
+
+      <a s=197>REPEAT</a> <a s=212>GEN_TAC</a> <a s=46>THEN</a> <a s=198>STRIP_TAC</a> <a s=46>THEN</a>
+      <a s=56>REWRITE_TAC</a>[<a s=240>APPEND</a>;<a s=216>LENGTH</a>;<a s=218>bytelist_clauses</a>] <a s=46>THEN</a>
+      <a s=197>REPEAT</a> <a s=212>GEN_TAC</a> <a s=46>THEN</a>
+      <a s=241>GEN_REWRITE_TAC</a> (<a s=225>ONCE_DEPTH_CONV</a> <a s=242>o</a> <a s=243>LAND_CONV</a>) [<a s=180>ARITH_RULE</a><t>`<a s=181>SUC</a> n=1<m c=5>+</m>n`</t>] <a s=46>THEN</a>
+      <a s=198>STRIP_TAC</a> <a s=46>THEN</a>
+      <a s=56>REWRITE_TAC</a>[<a s=219>CONS_11</a>] <a s=46>THEN</a>
+      <a s=215>CONJ_TAC</a> <a s=62>THENL</a> [
+        <a s=56>REWRITE_TAC</a>[<a s=220>element</a>;<a s=179>write</a>];
+
+        <a s=56>REWRITE_TAC</a>[<m c=10>WRITE_ELEMENT_BYTES8</m>] <a s=46>THEN</a>
+        <a s=44>IMP_REWRITE_TAC</a>[<a s=222>READ_WRITE_ORTHOGONAL_COMPONENTS</a>] <a s=46>THEN</a>
+        <a s=215>CONJ_TAC</a> <a s=62>THENL</a> [<a s=208>ASM_ARITH_TAC</a>; <a s=55>ALL_TAC</a>] <a s=46>THEN</a>
+        <a s=87>RULE_ASSUM_TAC</a>(<a s=67>REWRITE_RULE</a>[<a s=244>LENGTH_APPEND</a>]) <a s=46>THEN</a>
+        <a s=168>ONCE_REWRITE_TAC</a>[<a s=223>ORTHOGONAL_COMPONENTS_SYM</a>] <a s=46>THEN</a>
+        <a s=201>MATCH_MP_TAC</a> <a s=190>ORTHOGONAL_COMPONENTS_ELEMENT_BYTELIST</a> <a s=46>THEN</a>
+        <a s=208>ASM_ARITH_TAC</a>
+      ]
+    ]);;
+
+<k>let</k> <d s=245>READ_OVER_WRITE_APPEND_BYTELIST</d> =
+  <a s=88>CONV_RULE</a> (<a s=225>ONCE_DEPTH_CONV</a> <a s=226>DIMINDEX_CONV</a>)
+    (<a s=227>INST_TYPE</a> [<t>`:64`</t>,<t>`:N`</t>] <a s=238>READ_OVER_WRITE_APPEND_BYTELIST_GEN</a>);;
+
+<k>let</k> <d s=246>READ_OVER_WRITE_MEMORY_APPEND_BYTELIST_GEN</d> =
+  <a s=144>prove</a>(<t>`<a s=171>!</a><v>mem</v>:(S,N <a s=25>word</a>-&gt;<a s=35>byte</a>)<a s=37>component</a>.
+      <a s=229>valid_component</a> <v>mem</v>
+      <a s=194>==&gt;</a> <a s=171>!</a><v>s</v> (<v>loc</v>:N <a s=25>word</a>) (<v>l</v>:((8)<a s=25>word</a>)<a s=210>list</a>) (<v>l'</v>:((8)<a s=25>word</a>)<a s=210>list</a>).
+          <a s=211>LENGTH</a> (<a s=239>APPEND</a> <v>l</v> <v>l'</v>) <m c=3>&lt;</m> 2 <a s=187>EXP</a> <a s=193>dimindex</a>(:N)
+          <a s=194>==&gt;</a> <a s=39>read</a> (<v>mem</v> <a s=97>:&gt;</a> <a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> <v>l</v>))
+            (<a s=172>write</a> (<v>mem</v> <a s=97>:&gt;</a> <a s=196>bytelist</a> (<v>loc</v>,<a s=211>LENGTH</a> (<a s=239>APPEND</a> <v>l</v> <v>l'</v>)))
+              (<a s=239>APPEND</a> <v>l</v> <v>l'</v>) <v>s</v>) = <v>l</v>`</t>,
+  <a s=197>REPEAT</a> <a s=198>STRIP_TAC</a> <a s=46>THEN</a>
+  <a s=56>REWRITE_TAC</a>[<a s=230>component_compose</a>;<a s=231>read</a>;<a s=179>write</a>;<a s=232>o_THM</a>] <a s=46>THEN</a>
+  <a s=44>IMP_REWRITE_TAC</a>[<a s=233>READ_WRITE_VALID_COMPONENT</a>;
+                  <a s=238>READ_OVER_WRITE_APPEND_BYTELIST_GEN</a>]);;
+
+<k>let</k> <d s=247>READ_OVER_WRITE_MEMORY_APPEND_BYTELIST</d> =
+  <a s=88>CONV_RULE</a> (<a s=225>ONCE_DEPTH_CONV</a> <a s=226>DIMINDEX_CONV</a>)
+    (<a s=235>MATCH_MP</a>
+      (<a s=236>ISPEC</a> <t>`memory`</t> <a s=246>READ_OVER_WRITE_MEMORY_APPEND_BYTELIST_GEN</a>)
+      (<a s=237>VALID_COMPONENT_RULE</a> <t>`memory`</t>));;
+
+
+<k>let</k> <d s=248>prove_conj_of_eq_reads_unfold_rules</d> = ref [<a s=249>bytes_loaded</a>];;
+
+<c>(* An ad-hoc tactic for proving a goal
+    `read c1 s = .. /\ read c2 s = .. /\ ...`. This also accepts
+   a clause which is a predicate 'aligned_bytes_loaded'.
+   Clauses which cannot not be proven with this tactic will remain as a goal. *)</c>
+<k>let</k> <d s=250>PROVE_CONJ_OF_EQ_READS_TAC</d> execth =
+  <c>(* Given a goal `read c (updated state) = e`, EXPAND_RHS_TAC tries to find assumption
+     `e' = e`. If there are multiple such assumptions. find
+     `read c' s' = e` such that the 'root' state of updated state is s', and
+     and expands e as follows: `read c (updated state) = read c' s'`.
+     If e is a variable and there is `e' = e`, just use this regardless of s'. *)</c>
+  <k>let</k> EXPAND_RHS_TAC: tactic =
+    <c>(* t must be always `read ...` or a state variable *)</c>
+    <k>let</k> <k>rec</k> get_root_state t =
+      <k>if</k> <a s=28>is_comb</a> <a href="#L952">t</a> <k>then</k> <a href="#L952">get_root_state</a> (snd (<a s=30>dest_comb</a> <a href="#L952">t</a>))
+      <k>else</k> <k>if</k> <a s=125>is_var</a> <a href="#L952">t</a> <k>then</k> <a href="#L952">t</a>
+      <k>else</k> failwith (<g>"get_root_state: unknown form: "</g> ^ (<a s=48>string_of_term</a> <a href="#L952">t</a>)) <k>in</k>
+    <k>fun</k> (asl,w) -&gt;
+      <k>let</k> rhs_expr = <a s=8>rhs</a> <a href="#L956">w</a> <k>in</k>
+      <k>let</k> eqths = <a s=251>filter</a> (<k>fun</k> _,th -&gt; <k>let</k> c = <a s=9>concl</a> <a href="#L958">th</a> <k>in</k>
+        <a s=50>is_eq</a> <a href="#L958">c</a> &amp;&amp; <a s=8>rhs</a> <a href="#L958">c</a> = <a href="#L957">rhs_expr</a>) <a href="#L956">asl</a> <k>in</k>
+      <k>match</k> <a href="#L958">eqths</a> <k>with</k>
+      | [] -&gt; failwith <g>"PROVE_CONJ_OF_EQ_READS_TAC"</g>
+      | (_,eqth)::[] -&gt;       <a s=241>GEN_REWRITE_TAC</a> <a s=114>RAND_CONV</a> [<a s=69>GSYM</a> <a href="#L962">eqth</a>] (<a href="#L956">asl</a>,<a href="#L956">w</a>)
+      | eqths -&gt;
+        <k>let</k> state = <a href="#L952">get_root_state</a> (<a s=51>lhs</a> <a href="#L956">w</a>) <k>in</k>
+        <k>let</k> _,eqth = <a s=252>find</a> (<k>fun</k> _,th -&gt; <k>let</k> c = <a s=9>concl</a> <a href="#L965">th</a> <k>in</k>
+          <k>let</k> the_lhs = <a s=51>lhs</a> <a href="#L965">c</a> <k>in</k> snd (<a s=30>dest_comb</a> <a href="#L966">the_lhs</a>) = <a href="#L964">state</a>) <a href="#L963">eqths</a> <k>in</k>
+        <a s=241>GEN_REWRITE_TAC</a> <a s=114>RAND_CONV</a> [<a s=69>GSYM</a> eqth] (<a href="#L956">asl</a>,<a href="#L956">w</a>) <k>in</k>
+
+  <a s=197>REPEAT</a> <a s=215>CONJ_TAC</a> <a s=46>THEN</a>
+  <k>let</k> main_tac =
+    <c>(* for register updates *)</c>
+    (<a s=197>REPEAT</a> <a s=167>COMPONENT_READ_OVER_WRITE_LHS_TAC</a> <a s=46>THEN</a>
+      (<a s=147>REFL_TAC</a> <a s=82>ORELSE</a> (<a s=92>ASM_REWRITE_TAC</a>[] <a s=46>THEN</a> <a s=253>NO_TAC</a>))) <a s=82>ORELSE</a>
+    <c>(* for register updates, with rhses abbreviated *)</c>
+    (<a href="#L950">EXPAND_RHS_TAC</a> <a s=46>THEN</a> <a s=197>REPEAT</a> <a s=167>COMPONENT_READ_OVER_WRITE_LHS_TAC</a> <a s=46>THEN</a> <a s=147>REFL_TAC</a>)
+    <a s=82>ORELSE</a>
+    <c>(* for memory updates *)</c>
+    (<a s=92>ASM_REWRITE_TAC</a>(!<a s=248>prove_conj_of_eq_reads_unfold_rules</a>) <a s=46>THEN</a>
+      (<a href="#L950">EXPAND_RHS_TAC</a> <a s=46>THEN</a>
+       ((<a s=56>REWRITE_TAC</a>([<a s=244>LENGTH_APPEND</a>;fst <a href="#L944">execth</a>;
+                     <a s=254>PAIR_EQ</a>;<a s=70>BIGNUM_FROM_MEMORY_BYTES</a>] @
+                     !<a s=248>prove_conj_of_eq_reads_unfold_rules</a>) <a s=46>THEN</a>
+         <a s=197>REPEAT</a> <a s=215>CONJ_TAC</a> <a s=46>THEN</a> <a s=255>READ_OVER_WRITE_ORTHOGONAL_TAC</a>) <a s=82>ORELSE</a>
+        <c>(* sometimes the rewrites are not necessary.. *)</c>
+        <a s=255>READ_OVER_WRITE_ORTHOGONAL_TAC</a>))
+      <c>(* sometimes EXPAND_RHS_TAC is not necessary.. *)</c>
+      <a s=82>ORELSE</a>
+        (<a s=56>REWRITE_TAC</a>([<a s=244>LENGTH_APPEND</a>;fst <a href="#L944">execth</a>;
+                     <a s=254>PAIR_EQ</a>;<a s=70>BIGNUM_FROM_MEMORY_BYTES</a>] @
+                     !<a s=248>prove_conj_of_eq_reads_unfold_rules</a>) <a s=46>THEN</a>
+        <a s=197>REPEAT</a> <a s=215>CONJ_TAC</a> <a s=46>THEN</a> <a s=255>READ_OVER_WRITE_ORTHOGONAL_TAC</a>)) <a s=82>ORELSE</a>
+    <c>(* for aligned_bytes_loaded *)</c>
+    (<a s=92>ASM_REWRITE_TAC</a>(!<a s=248>prove_conj_of_eq_reads_unfold_rules</a>) <a s=46>THEN</a>
+      (<a s=201>MATCH_MP_TAC</a> <a s=247>READ_OVER_WRITE_MEMORY_APPEND_BYTELIST</a> <a s=82>ORELSE</a>
+      <a s=201>MATCH_MP_TAC</a> <a s=234>READ_OVER_WRITE_MEMORY_BYTELIST</a>) <a s=46>THEN</a>
+      <a s=56>REWRITE_TAC</a>([<a s=244>LENGTH_APPEND</a>;fst <a href="#L944">execth</a>] @ !<a s=248>prove_conj_of_eq_reads_unfold_rules</a>) <a s=46>THEN</a>
+      <a s=63>ARITH_TAC</a>) <k>in</k>
+  <a s=256>TRY</a> (<a href="#L970">main_tac</a> <a s=82>ORELSE</a> (<a s=201>MATCH_MP_TAC</a> <a s=257>EQ_SYM</a> <a s=46>THEN</a> <a href="#L970">main_tac</a>));;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Functions that create statements that are related to program equivalence. *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* mk_equiv_statement creates a term
+   `!pc pc2 &lt;other quantifiers&gt;.
+      assum ==&gt; ensures2 [opsem_const]
+        (\(s,s2). [bytes_loaded_pred] s (word pc) mc1 /\
+                  read [pc_component] s = word (pc+pc_ofs1) /\
+                  [bytes_loaded_pred] s2 (word pc2) mc2 /\
+                  read [pc_component] s2 = word (pc2+pc_ofs2) /\
+                  equiv_in (s,s2))
+        (\(s,s2). [bytes_loaded_pred] s (word pc) mc1 /\
+                  read [pc_component] s = word (pc+pc_ofs1_to) /\
+                  [bytes_loaded_pred] s2 (word pc2) mc2 /\
+                  read [pc_component] s2 = word (pc2+pc_ofs2_to) /\
+                  equiv_out (s,s2))
+        (\(s,s2) (s',s2'). maychange1 s s' /\ maychange2 s2 s2')
+        fnsteps1
+        fnsteps2`
+  equiv_in and equiv_out's first two universal quantifiers must be state_ty.
+
+  Enable equiv_print_log := true for debugging.
+
+  mc1_data and mc2_data are set to 'Some ...' if mc1 or mc2 has constant data
+  appended at the text section after mc1 and mc2.
+*)</c>
+<k>let</k> <d s=258>mk_equiv_statement_template</d>
+    <c>(* These inputs are architecture-specific *)</c>
+    (state_ty:hol_type) (opsem_const:term) (bytes_loaded_const:term)
+    (pc_reg_comp:term)
+
+    (assum:term) (equiv_in:thm) (equiv_out:thm)
+    (mc1:thm) (data1:thm option) (pc_ofs1:int) (pc_ofs1_to:int)
+    (maychange1:term)
+    (<m c=11>mc2</m>:thm) (data2:thm option) (pc_ofs2:int) (pc_ofs2_to:int)
+    (maychange2:term)
+    (fnsteps1:term) (fnsteps2:term):term =
+  <k>let</k> maychange_ty = <a s=15>itlist</a> <a s=263>mk_fun_ty</a> [state_ty;state_ty] <t>`:<a s=264>bool</a>`</t> <k>in</k>
+  <k>let</k> _ = List.map2 <a s=265>type_check</a>
+      [assum;maychange1;maychange2]
+      [<t>`:<a s=264>bool</a>`</t>;<a href="#L1039">maychange_ty</a>;<a href="#L1039">maychange_ty</a>] <k>in</k>
+  <k>let</k> _,pc_component_tys = <a s=266>dest_type</a> (<a s=21>type_of</a> pc_reg_comp) <k>in</k>
+  <k>let</k> pc_ty = <a s=267>last</a> pc_component_tys <k>in</k>
+  <k>let</k> pc_index_ty = <m c=0>dest_word_ty</m> <a href="#L1044">pc_ty</a> <k>in</k>
+  <k>let</k> word_pc = <a s=22>inst</a> [<a href="#L1045">pc_index_ty</a>,<t>`:A`</t>] <t>`<a s=23>word</a>:<a s=24>num</a>-&gt;A <a s=25>word</a>`</t> <k>in</k>
+
+  <k>let</k> quants_in,equiv_in_body = <a s=268>strip_forall</a> (<a s=9>concl</a> equiv_in) <k>in</k>
+  <k>let</k> quants_out,equiv_out_body = <a s=268>strip_forall</a> (<a s=9>concl</a> equiv_out) <k>in</k>
+  <k>let</k> _ = <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+    Printf.printf <g>"quants_in: %s\nquants_out: %s\n%!"</g>
+      (String.concat <g>", "</g> (List.map <a s=48>string_of_term</a> <a href="#L1048">quants_in</a>))
+      (String.concat <g>", "</g> (List.map <a s=48>string_of_term</a> <a href="#L1049">quants_out</a>)) <k>in</k>
+  <c>(* equiv_in and equiv_out's first two universal quantifiers must be states. *)</c>
+  <k>let</k> quants_in_states,quants_in = <a s=269>takedrop</a> 2 <a href="#L1055">quants_in</a> <k>in</k>
+  <k>let</k> quants_out_states,quants_out = <a s=269>takedrop</a> 2 <a href="#L1056">quants_out</a> <k>in</k>
+  <k>let</k> _ = List.map2 <a s=265>type_check</a>
+    (<a href="#L1055">quants_in_states</a> @ <a href="#L1056">quants_out_states</a>)
+    [state_ty;state_ty;state_ty;state_ty] <k>in</k>
+  <k>let</k> quants = <a s=121>union</a> <a href="#L1048">quants_in</a> <a href="#L1049">quants_out</a> <k>in</k>
+  <k>let</k> quants = [<t>`pc:<a s=24>num</a>`</t>;<t>`pc2:<a s=24>num</a>`</t>] @ <a href="#L1060">quants</a> <k>in</k>
+  <c>(* There might be more free variables in 'assum'. Let's add them too. *)</c>
+  <k>let</k> quants = <a href="#L1061">quants</a> @
+    (List.filter (<k>fun</k> t -&gt; not (<a s=120>mem</a> <a href="#L1064">t</a> <a href="#L1061">quants</a>)) (<a s=165>frees</a> assum)) <k>in</k>
+  <k>let</k> _ = <k>if</k> !<a s=1>equiv_print_log</a> <k>then</k>
+    Printf.printf <g>"quantifiers: %s\n%!"</g> (String.concat <g>", "</g>
+      (List.map <a s=48>string_of_term</a> <a href="#L1063">quants</a>)) <k>in</k>
+
+  <c>(* Now build 'ensures2' *)</c>
+  <k>let</k> mk_bytes_loaded (s:term) (pc_var:term) (mc:term) (data:term option) =
+    <k>let</k> _ = List.map2 <a s=265>type_check</a> [<a href="#L1070">s</a>;<a href="#L1070">pc_var</a>;<a href="#L1070">mc</a>] [state_ty;<t>`:<a s=24>num</a>`</t>;<t>`:((8)<a s=25>word</a>)<a s=210>list</a>`</t>] <k>in</k>
+    <k>let</k> mc_all = <k>if</k> <a href="#L1070">data</a> = None <k>then</k> <a href="#L1070">mc</a> <k>else</k>
+      <k>let</k> data = <a s=12>option_get</a> <a href="#L1070">data</a> <k>in</k>
+      <k>let</k> _ = <a s=265>type_check</a> <a href="#L1073">data</a> <t>`:((8)<a s=25>word</a>)<a s=210>list</a>`</t> <k>in</k>
+      <a s=38>list_mk_icomb</a> <g>"APPEND"</g> [<a href="#L1070">mc</a>;<a href="#L1073">data</a>]
+    <k>in</k>
+    <a s=53>list_mk_comb</a> (bytes_loaded_const,[<a href="#L1070">s</a>;<a s=32>mk_comb</a>(<a href="#L1046">word_pc</a>,<a href="#L1070">pc_var</a>);<a href="#L1072">mc_all</a>])
+  <k>in</k>
+  <k>let</k> mk_read_pc (s:term) (pc_var:term) (pc_ofs:int):term =
+    <k>let</k> _ = List.map2 <a s=265>type_check</a> [<a href="#L1079">s</a>;<a href="#L1079">pc_var</a>] [state_ty;<t>`:<a s=24>num</a>`</t>] <k>in</k>
+    <k>if</k> <a href="#L1079">pc_ofs</a> = 0 <k>then</k>
+      <a s=43>mk_eq</a> (<a s=38>list_mk_icomb</a> <g>"read"</g> [pc_reg_comp;<a href="#L1079">s</a>],
+             <a s=32>mk_comb</a>(<a href="#L1046">word_pc</a>,<a href="#L1079">pc_var</a>))
+    <k>else</k>
+      <a s=43>mk_eq</a> (<a s=38>list_mk_icomb</a> <g>"read"</g> [pc_reg_comp;<a href="#L1079">s</a>],
+             <a s=32>mk_comb</a>(<a href="#L1046">word_pc</a>,
+              <a s=14>mk_binary</a> <g>"+"</g> (<a href="#L1079">pc_var</a>,<a s=11>mk_small_numeral</a>(<a href="#L1079">pc_ofs</a>))))
+  <k>in</k>
+  <k>let</k> s = <a s=143>mk_var</a>(<g>"s"</g>,state_ty) <k>and</k> s2 = <a s=143>mk_var</a>(<g>"s2"</g>,state_ty) <k>in</k>
+  <k>let</k> spair = <a s=270>mk_pair</a>(<a href="#L1089">s</a>,<a href="#L1089">s2</a>) <k>in</k>
+  <k>let</k> pc = <t>`pc:<a s=24>num</a>`</t> <k>and</k> pc2 = <t>`pc2:<a s=24>num</a>`</t> <k>in</k>
+  <k>let</k> equiv_in_pred = fst (<a s=271>strip_comb</a> (fst (<a s=124>dest_eq</a> equiv_in_body))) <k>in</k>
+  <k>let</k> equiv_out_pred = fst (<a s=271>strip_comb</a> (fst (<a s=124>dest_eq</a> equiv_out_body))) <k>in</k>
+
+  <k>let</k> data1_name = <a s=272>option_map</a> (<k>fun</k> x -&gt; (<a s=51>lhs</a> (<a s=9>concl</a> <a href="#L1095">x</a>))) data1 <k>in</k>
+  <k>let</k> data2_name = <a s=272>option_map</a> (<k>fun</k> x -&gt; (<a s=51>lhs</a> (<a s=9>concl</a> <a href="#L1096">x</a>))) data2 <k>in</k>
+  <k>let</k> precond = <a s=273>mk_gabs</a> (<a href="#L1090">spair</a>,
+    (<a s=274>list_mk_conj</a> [
+      <a href="#L1070">mk_bytes_loaded</a> <a href="#L1089">s</a> <a href="#L1091">pc</a> (<a s=51>lhs</a> (<a s=9>concl</a> mc1)) <a href="#L1095">data1_name</a>;
+      <a href="#L1079">mk_read_pc</a> <a href="#L1089">s</a> <a href="#L1091">pc</a> pc_ofs1;
+      <a href="#L1070">mk_bytes_loaded</a> <a href="#L1089">s2</a> <a href="#L1091">pc2</a> (<a s=51>lhs</a> (<a s=9>concl</a> <m c=11>mc2</m>)) <a href="#L1096">data2_name</a>;
+      <a href="#L1079">mk_read_pc</a> <a href="#L1089">s2</a> <a href="#L1091">pc2</a> pc_ofs2;
+      <a s=53>list_mk_comb</a> (<a href="#L1092">equiv_in_pred</a>, (<a href="#L1090">spair</a>::<a href="#L1048">quants_in</a>))
+    ])) <k>in</k>
+  <k>let</k> postcond = <a s=273>mk_gabs</a> (<a href="#L1090">spair</a>,
+    (<a s=274>list_mk_conj</a> [
+      <a href="#L1070">mk_bytes_loaded</a> <a href="#L1089">s</a> <a href="#L1091">pc</a> (<a s=51>lhs</a> (<a s=9>concl</a> mc1)) <a href="#L1095">data1_name</a>;
+      <a href="#L1079">mk_read_pc</a> <a href="#L1089">s</a> <a href="#L1091">pc</a> pc_ofs1_to;
+      <a href="#L1070">mk_bytes_loaded</a> <a href="#L1089">s2</a> <a href="#L1091">pc2</a> (<a s=51>lhs</a> (<a s=9>concl</a> <m c=11>mc2</m>)) <a href="#L1096">data2_name</a>;
+      <a href="#L1079">mk_read_pc</a> <a href="#L1089">s2</a> <a href="#L1091">pc2</a> pc_ofs2_to;
+      <a s=53>list_mk_comb</a> (<a href="#L1093">equiv_out_pred</a>, (<a href="#L1090">spair</a>::<a href="#L1049">quants_out</a>))
+    ])) <k>in</k>
+  <k>let</k> s' = <a s=143>mk_var</a>(<g>"s'"</g>,state_ty) <k>and</k> s2' = <a s=143>mk_var</a>(<g>"s2'"</g>,state_ty) <k>in</k>
+  <k>let</k> maychange = <a s=275>list_mk_gabs</a> (
+    [<a href="#L1090">spair</a>;<a s=270>mk_pair</a>(<a href="#L1113">s'</a>,<a href="#L1113">s2'</a>)],
+    <a s=276>mk_conj</a>
+      (<a s=53>list_mk_comb</a> (maychange1,[<a href="#L1089">s</a>;<a href="#L1113">s'</a>]),
+       <a s=53>list_mk_comb</a> (maychange2,[<a href="#L1089">s2</a>;<a href="#L1113">s2'</a>]))) <k>in</k>
+
+  <k>let</k> _ = List.iter (<k>fun</k> t -&gt; Printf.printf <g>"\t%s\n"</g> (<a s=48>string_of_term</a> <a href="#L1120">t</a>))
+    [<a href="#L1097">precond</a>;<a href="#L1105">postcond</a>;<a href="#L1114">maychange</a>;fnsteps1;fnsteps2] <k>in</k>
+  <k>let</k> ensures2_pred = <a s=38>list_mk_icomb</a>
+      <g>"ensures2"</g>
+     [opsem_const;<a href="#L1097">precond</a>;<a href="#L1105">postcond</a>;<a href="#L1114">maychange</a>;fnsteps1;fnsteps2] <k>in</k>
+  <k>let</k> imp = <a s=277>mk_imp</a> (assum,<a href="#L1122">ensures2_pred</a>) <k>in</k>
+  <a s=278>list_mk_forall</a> (<a href="#L1063">quants</a>, <a href="#L1125">imp</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[542,""],[556,"maychange.ml.html"],[58,"../../hol-light/basics.ml.html"],[97,"../../hol-light/nums.ml.html"],[70,"../../hol-light/equal.ml.html"],[72,"../../hol-light/fusion.ml.html"],[62,"../../hol-light/calc_num.ml.html"],[546,"for_hollight.ml.html"],[112,"../../hol-light/tactics.ml.html"],[88,"../../hol-light/lib.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[28,"../../hol-light/Library/bitmatch.ml.html"],[101,"../../hol-light/printer.ml.html"],[536,"components.ml.html"],[31,"../../hol-light/Library/components.ml.html"],[81,"../../hol-light/impconv.ml.html"],[570,"words2.ml.html"],[534,"bignum.ml.html"],[109,"../../hol-light/simp.ml.html"],[85,"../../hol-light/int.ml.html"],[57,"../../hol-light/arith.ml.html"],[60,"../../hol-light/bool.ml.html"],[66,"../../hol-light/class.ml.html"],[557,"misc.ml.html"],[105,"../../hol-light/realax.ml.html"],[559,"overlap.ml.html"],[564,"relational.ml.html"],[128,"../arm/proofs/arm.ml.html"],[1192,"../x86/proofs/x86.ml.html"],[82,"../../hol-light/ind_defs.ml.html"],[87,"../../hol-light/iterate.ml.html"],[37,"../../hol-light/Library/grouptheory.ml.html"],[52,"../../hol-light/Library/ringtheory.ml.html"],[48,"../../hol-light/Library/products.ml.html"],[39,"../../hol-light/Library/isum.ml.html"],[74,"../../hol-light/help.ml.html"],[65,"../../hol-light/cart.ml.html"],[83,"../../hol-light/ind_types.ml.html"],[89,"../../hol-light/lists.ml.html"],[386,"../arm/proofs/equiv.ml.html"],[115,"../../hol-light/trivia.ml.html"],[69,"../../hol-light/drule.ml.html"],[535,"code_loading.ml.html"],[98,"../../hol-light/pair.ml.html"],[114,"../../hol-light/theorems.ml.html"],[522,"../arm/tutorial/rel_equivtac.ml.html"],[524,"../arm/tutorial/rel_reordertac.ml.html"],[1198,"../x86/tutorial/rel_equivtac.ml.html"],[1199,"../x86/tutorial/rel_reordertac.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[1,30,1],[2,15,0],[3,121,15],[2,49,1],[4,242,29],[4,240,28],[5,26,2],[6,492,52],[7,1473,39],[4,238,27],[8,23,2],[9,936,120],[3,126,16],[10,118,23],[10,205,36],[10,48,12],[3,116,14],[11,407,68],[12,284,29],[6,234,19],[6,377,39],[11,535,956],[4,62,38],[11,397,1034],[11,2165,981],[3,311,34],[6,251,23],[6,247,21],[6,285,30],[13,160,32],[6,269,27],[3,220,23],[14,1831,342],[11,419,1036],[11,422,1039],[15,61,64],[3,229,24],[15,76,51],[11,3836,1009],[11,423,1040],[9,900,114],[6,657,72],[16,18,5],[17,10,0],[9,134,8],[14,2986,282],[13,749,71],[8,32,6],[6,652,71],[5,24,1],[8,25,4],[3,102,10],[18,14,98],[9,177,14],[19,666,55],[9,705,92],[3,160,19],[20,130,572],[21,146,271],[9,446,58],[9,134,9],[20,2190,493],[9,639,79],[9,244,31],[9,285,40],[19,644,46],[22,263,32],[5,373,43],[18,642,72],[18,494,62],[23,405,56],[11,571,99],[24,1684,152],[11,4630,600],[21,149,21],[21,894,143],[21,170,25],[21,71,6],[9,396,51],[9,392,50],[9,167,11],[10,210,37],[10,67,15],[22,152,16],[14,2292,235],[9,276,39],[5,344,40],[5,215,32],[7,219,22],[9,350,46],[19,675,59],[24,2081,187],[9,843,108],[9,171,12],[22,67,4],[15,121,54],[9,104,6],[20,84,567],[25,1773,258],[21,285,276],[20,78,565],[25,1767,256],[21,278,274],[20,122,571],[25,1764,255],[21,842,281],[20,105,570],[21,49,270],[11,2262,982],[14,1835,343],[1,450,2],[19,640,44],[5,139,22],[14,3581,304],[26,855,71],[10,128,25],[22,103,12],[1,488,3],[10,274,48],[10,282,50],[24,1337,120],[10,290,54],[6,423,43],[6,245,20],[10,26,6],[9,192,19],[6,319,35],[1,534,4],[1,536,5],[27,990,106],[1,564,6],[1,573,7],[1,580,8],[1,602,9],[9,671,85],[28,392,24],[29,5964,591],[28,395,25],[29,5967,592],[11,3360,488],[30,16,0],[6,257,24],[9,907,115],[22,328,41],[9,474,64],[9,366,47],[9,645,81],[9,249,32],[1,671,10],[5,22,0],[1,683,11],[1,714,12],[31,1992,204],[31,2849,315],[32,1177,141],[33,1623,174],[33,2174,215],[34,352,46],[34,667,97],[34,1071,155],[35,317,97],[6,410,41],[8,47,8],[6,295,32],[36,102,5],[1,786,13],[19,670,57],[14,3498,300],[1,791,14],[22,244,70],[15,79,52],[14,398,314],[14,1819,339],[14,1818,189],[15,133,29],[14,338,42],[14,325,39],[15,85,20],[20,2159,492],[4,69,36],[14,1479,163],[24,295,25],[7,1478,40],[21,1245,188],[21,1175,180],[21,219,272],[11,685,122],[11,53,7],[1,817,15],[20,75,564],[21,274,273],[37,15,106],[22,159,69],[15,268,63],[14,1730,337],[9,183,16],[9,688,89],[14,1909,196],[14,1729,183],[9,582,73],[14,186,20],[14,1555,167],[11,2167,336],[11,625,108],[26,172,15],[26,614,50],[20,2192,494],[1,831,16],[38,976,92],[39,43,153],[9,518,65],[9,466,61],[38,974,43],[9,538,67],[39,42,5],[15,129,28],[14,1732,184],[39,178,36],[14,397,50],[40,56,4],[14,261,28],[15,274,50],[1,860,17],[5,214,31],[37,388,66],[6,559,60],[1,864,18],[15,175,59],[15,120,26],[15,81,19],[41,24,2],[14,100,10],[1,876,19],[42,501,17],[22,286,35],[14,2646,265],[1,882,20],[39,35,151],[39,34,3],[19,662,53],[10,28,7],[5,145,23],[39,198,39],[1,914,21],[1,918,22],[1,931,23],[1,938,24],[43,20,0],[1,944,25],[10,215,38],[10,235,41],[9,174,13],[44,73,16],[14,3546,302],[9,180,15],[45,25,2],[1,1028,26],[46,35,1],[47,44,1],[48,36,1],[49,44,1],[6,649,69],[6,114,75],[24,2157,191],[6,154,7],[10,55,13],[3,332,44],[8,55,9],[44,121,25],[3,106,12],[8,24,3],[3,402,62],[22,101,11],[3,422,63],[22,100,10],[22,161,18],[22,247,30]];window.HOLDOC_SETS=[[19,20],[59,60],[99,100,101],[102,103,104],[105,106,107],[108,109],[137,138],[139,140],[154,155,156,157,158,159,160,161,162],[191,192],[170,221],[259,260,261,262]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

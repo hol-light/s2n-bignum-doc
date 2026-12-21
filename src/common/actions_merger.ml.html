@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/actions_merger.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/actions_merger.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/actions_merger.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (7)</summary><ul class="outline"><li class="k-value"><a href="#L6" title="get_ranges_base">get_ranges_base</a></li>
+<li class="k-value"><a href="#L21" title="get_ranges">get_ranges</a></li>
+<li class="k-value"><a href="#L42" title="split_actions1">split_actions1</a></li>
+<li class="k-value"><a href="#L75" title="split_actions2">split_actions2</a></li>
+<li class="k-value"><a href="#L110" title="merge_actions_base">merge_actions_base</a></li>
+<li class="k-value"><a href="#L152" title="merge_actions_combine">merge_actions_combine</a></li>
+<li class="k-value"><a href="#L167" title="merge_actions">merge_actions</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="../arm/proofs/equiv.ml.html">arm/proofs/equiv.ml</a></li><li><a href="misc.ml.html">common/misc.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="235"></pre><pre class="src"><c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* OCaml functions to merge diffs (called 'actions') that are used for       *)</c>
+<c>(* equivalence checking, specifically EQUIV_STEPS_TAC.                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <k>rec</k> <d s=0>get_ranges_base</d> (actions1,actions2) =
+  <k>match</k> <a href="#L6">actions1</a>,<a href="#L6">actions2</a> <k>with</k>
+  | [],[] -&gt; []
+  | [],(op2,lbeg2',lend2',_,_)::actions2' -&gt;
+    <a href="#L9">lend2'</a>::<a s=0>get_ranges_base</a> ([],<a href="#L9">actions2'</a>)
+  | (op1,_,_,lbeg2,lend2)::actions1',[] -&gt;
+    <a href="#L11">lend2</a>::<a s=0>get_ranges_base</a> (<a href="#L11">actions1'</a>,[])
+  | (_,_,_,lbeg2,lend2)::actions1', (_,lbeg2',lend2',_,_)::actions2' -&gt;
+    <k>if</k> <a href="#L13">lend2</a> &lt; <a href="#L13">lend2'</a> <k>then</k>
+      <a href="#L13">lend2</a>::<a s=0>get_ranges_base</a> (<a href="#L13">actions1'</a>,<a href="#L6">actions2</a>)
+    <k>else</k> <k>if</k> <a href="#L13">lend2'</a> &lt; <a href="#L13">lend2</a> <k>then</k>
+      <a href="#L13">lend2'</a>::<a s=0>get_ranges_base</a> (<a href="#L6">actions1</a>,<a href="#L13">actions2'</a>)
+    <k>else</k>
+      <a href="#L13">lend2</a>::<a s=0>get_ranges_base</a> (<a href="#L13">actions1'</a>,<a href="#L13">actions2'</a>);;
+
+<k>let</k> <d s=1>get_ranges</d> (actions1,actions2) =
+  <k>let</k> r = <a s=0>get_ranges_base</a> (<a href="#L21">actions1</a>,<a href="#L21">actions2</a>) <k>in</k>
+  <k>let</k> <k>rec</k> f r =
+    <k>match</k> <a href="#L23">r</a> <k>with</k>
+    | 0::t -&gt; <a href="#L23">f</a> <a href="#L25">t</a>
+    | h1::h2::t -&gt;
+      <k>if</k> <a href="#L26">h1</a> = <a href="#L26">h2</a> <k>then</k> <a href="#L23">f</a> (<a href="#L26">h1</a>::<a href="#L26">t</a>)
+      <k>else</k> <a href="#L26">h1</a>::<a href="#L23">f</a> (<a href="#L26">h2</a>::<a href="#L26">t</a>)
+    | t -&gt; <a href="#L29">t</a>
+    <k>in</k>
+  <a href="#L23">f</a> <a href="#L22">r</a>;;
+
+<k>assert</k> (<a s=1>get_ranges</a> ([<g>"equal"</g>,0,2,0,2;<g>"insert"</g>,2,2,2,4], [<g>"equal"</g>,0,4,0,4])
+  = [2;4]);;
+
+<k>assert</k> (<a s=1>get_ranges</a> ([<g>"equal"</g>,0,2,0,2], [<g>"insert"</g>,0,0,0,3;<g>"equal"</g>,0,2,3,5])
+  = [2]);;
+
+<k>assert</k> (<a s=1>get_ranges</a> ([<g>"delete"</g>,0,2,0,0;<g>"equal"</g>,2,4,0,2], [<g>"insert"</g>,0,0,0,3;<g>"equal"</g>,0,2,3,5])
+  = [2]);;
+
+<k>let</k> <k>rec</k> <d s=2>split_actions1</d> actions ranges =
+  <k>match</k> <a href="#L42">actions</a>,<a href="#L42">ranges</a> <k>with</k>
+  | [],[] -&gt; []
+  | [],_ -&gt; failwith <g>"ranges don't match"</g>
+  | (<g>"delete"</g>,lbeg1,lend1,lbeg2,lend2)::actions', _ -&gt;
+    <k>assert</k> (<a href="#L46">lbeg2</a> = <a href="#L46">lend2</a>);
+    (<g>"delete"</g>,<a href="#L46">lbeg1</a>,<a href="#L46">lend1</a>,<a href="#L46">lbeg2</a>,<a href="#L46">lend2</a>)::<a s=2>split_actions1</a> <a href="#L46">actions'</a> <a href="#L42">ranges</a>
+  | (op,lbeg1,lend1,lbeg2,lend2)::actions', r::ranges' -&gt;
+    <k>assert</k> (<a href="#L49">r</a> &lt;= <a href="#L49">lend2</a>);
+    <k>if</k> (<a href="#L49">r</a> = <a href="#L49">lend2</a>) <k>then</k>
+      (<a href="#L49">op</a>,<a href="#L49">lbeg1</a>,<a href="#L49">lend1</a>,<a href="#L49">lbeg2</a>,<a href="#L49">lend2</a>)::<a s=2>split_actions1</a> <a href="#L49">actions'</a> <a href="#L49">ranges'</a>
+    <k>else</k>
+      <k>let</k> len = <a href="#L49">r</a> - <a href="#L49">lbeg2</a> <k>in</k>
+      <k>begin</k> <k>match</k> <a href="#L49">op</a> <k>with</k>
+      | <g>"equal"</g> -&gt;
+        (<a href="#L49">op</a>,<a href="#L49">lbeg1</a>,<a href="#L49">lbeg1</a>+<a href="#L54">len</a>,<a href="#L49">lbeg2</a>,<a href="#L49">lbeg2</a>+<a href="#L54">len</a>)::
+        <a s=2>split_actions1</a> ((<a href="#L49">op</a>,<a href="#L49">lbeg1</a>+<a href="#L54">len</a>,<a href="#L49">lend1</a>,<a href="#L49">lbeg2</a>+<a href="#L54">len</a>,<a href="#L49">lend2</a>)::<a href="#L49">actions'</a>) <a href="#L49">ranges'</a>
+      | <g>"insert"</g> -&gt;
+        <k>assert</k> (<a href="#L49">lbeg1</a> = <a href="#L49">lend1</a>);
+        (<a href="#L49">op</a>,<a href="#L49">lbeg1</a>,<a href="#L49">lbeg1</a>,<a href="#L49">lbeg2</a>,<a href="#L49">lbeg2</a>+<a href="#L54">len</a>)::
+        <a s=2>split_actions1</a> ((<a href="#L49">op</a>,<a href="#L49">lbeg1</a>,<a href="#L49">lbeg1</a>,<a href="#L49">lbeg2</a>+<a href="#L54">len</a>,<a href="#L49">lend2</a>)::<a href="#L49">actions'</a>) <a href="#L49">ranges'</a>
+      | _ -&gt; failwith <g>"unknown case"</g>
+      <k>end</k>;;
+
+<k>assert</k> (<a s=2>split_actions1</a> [<g>"equal"</g>,0,3,0,3] [1;3] =
+  [(<g>"equal"</g>, 0, 1, 0, 1); (<g>"equal"</g>, 1, 3, 1, 3)]);;
+
+<k>assert</k> (<a s=2>split_actions1</a> [<g>"insert"</g>,0,0,0,3] [1;3] =
+  [(<g>"insert"</g>, 0, 0, 0, 1); (<g>"insert"</g>, 0, 0, 1, 3)]);;
+
+<k>assert</k> (<a s=2>split_actions1</a> [<g>"delete"</g>,0,3,0,0;<g>"equal"</g>,3,5,0,2] [1;2] =
+  [(<g>"delete"</g>, 0, 3, 0, 0); (<g>"equal"</g>, 3, 4, 0, 1); (<g>"equal"</g>, 4, 5, 1, 2)]);;
+
+<k>let</k> <k>rec</k> <d s=3>split_actions2</d> actions ranges =
+  <k>match</k> <a href="#L75">actions</a>,<a href="#L75">ranges</a> <k>with</k>
+  | [],[] -&gt; []
+  | [],_ -&gt; failwith <g>"ranges don't match"</g>
+  | (<g>"insert"</g>,lbeg2,lend2,lbeg3,lend3)::actions', _ -&gt;
+    <k>assert</k> (<a href="#L79">lbeg2</a> = <a href="#L79">lend2</a>);
+    (<g>"insert"</g>,<a href="#L79">lbeg2</a>,<a href="#L79">lend2</a>,<a href="#L79">lbeg3</a>,<a href="#L79">lend3</a>)::<a s=3>split_actions2</a> <a href="#L79">actions'</a> <a href="#L75">ranges</a>
+  | (op,lbeg2,lend2,lbeg3,lend3)::actions', r::ranges' -&gt;
+    <k>assert</k> (<a href="#L82">r</a> &lt;= <a href="#L82">lend2</a>);
+    <k>if</k> (<a href="#L82">r</a> = <a href="#L82">lbeg2</a>) <k>then</k> <a s=3>split_actions2</a> <a href="#L75">actions</a> <a href="#L82">ranges'</a>
+    <k>else</k> <k>if</k> (<a href="#L82">r</a> = <a href="#L82">lend2</a>) <k>then</k>
+      (<a href="#L82">op</a>,<a href="#L82">lbeg2</a>,<a href="#L82">lend2</a>,<a href="#L82">lbeg3</a>,<a href="#L82">lend3</a>)::<a s=3>split_actions2</a> <a href="#L82">actions'</a> <a href="#L82">ranges'</a>
+    <k>else</k>
+      <k>let</k> len = <a href="#L82">r</a> - <a href="#L82">lbeg2</a> <k>in</k>
+      <k>begin</k> <k>match</k> <a href="#L82">op</a> <k>with</k>
+      | <g>"equal"</g> -&gt;
+        (<a href="#L82">op</a>,<a href="#L82">lbeg2</a>,<a href="#L82">lbeg2</a>+<a href="#L88">len</a>,<a href="#L82">lbeg3</a>,<a href="#L82">lbeg3</a>+<a href="#L88">len</a>)::
+        <a s=3>split_actions2</a> ((<a href="#L82">op</a>,<a href="#L82">lbeg2</a>+<a href="#L88">len</a>,<a href="#L82">lend2</a>,<a href="#L82">lbeg3</a>+<a href="#L88">len</a>,<a href="#L82">lend3</a>)::<a href="#L82">actions'</a>) <a href="#L82">ranges'</a>
+      | <g>"delete"</g> -&gt;
+        <k>assert</k> (<a href="#L82">lbeg3</a> = <a href="#L82">lend3</a>);
+        (<a href="#L82">op</a>,<a href="#L82">lbeg2</a>,<a href="#L82">lbeg2</a>+<a href="#L88">len</a>,<a href="#L82">lbeg3</a>,<a href="#L82">lbeg3</a>)::
+        <a s=3>split_actions2</a> ((<a href="#L82">op</a>,<a href="#L82">lbeg2</a>+<a href="#L88">len</a>,<a href="#L82">lend2</a>,<a href="#L82">lbeg3</a>,<a href="#L82">lend3</a>)::<a href="#L82">actions'</a>) <a href="#L82">ranges'</a>
+      | _ -&gt; failwith <g>"unknown case"</g>
+      <k>end</k>;;
+
+<k>assert</k> (<a s=3>split_actions2</a> [<g>"equal"</g>,0,3,0,3] [1;3] =
+  [(<g>"equal"</g>, 0, 1, 0, 1); (<g>"equal"</g>, 1, 3, 1, 3)]);;
+
+<k>assert</k> (<a s=3>split_actions2</a> [<g>"delete"</g>,0,3,0,0] [1;3] =
+  [(<g>"delete"</g>, 0, 1, 0, 0); (<g>"delete"</g>, 1, 3, 0, 0)]);;
+
+<k>assert</k> (<a s=3>split_actions2</a> [(<g>"equal"</g>, 1, 2, 3, 4)] [1;2] =
+  [(<g>"equal"</g>, 1, 2, 3, 4)]);;
+
+
+<k>let</k> <k>rec</k> <d s=4>merge_actions_base</d>
+    ((actions1:(string*int*int*int*int) list),
+     (actions2:(string*int*int*int*int) list))
+    (file1_lastofs,file2_lastofs) =
+  <k>match</k> <a href="#L111">actions1</a>, <a href="#L112">actions2</a> <k>with</k>
+  | (op1,lbeg1,lend1,lbeg2,lend2)::actions1',
+    (op2,lbeg2',lend2',lbeg3,lend3)::actions2' -&gt;
+    <k>assert</k> (<a href="#L115">lbeg2</a> = <a href="#L116">lbeg2'</a>);
+    <k>assert</k> (<a href="#L113">file1_lastofs</a> &lt;= <a href="#L115">lend1</a> &amp;&amp; <a href="#L113">file2_lastofs</a> &lt;= <a href="#L116">lend3</a>);
+    <k>if</k> <a href="#L115">op1</a> = <g>"delete"</g> <k>then</k> <k>begin</k>
+      <k>assert</k> (<a href="#L115">lbeg2</a> = <a href="#L115">lend2</a>);
+      (<a href="#L115">op1</a>,<a href="#L115">lbeg1</a>,<a href="#L115">lend1</a>,<a href="#L116">lbeg3</a>,<a href="#L116">lbeg3</a>)::<a s=4>merge_actions_base</a> (<a href="#L115">actions1'</a>,<a href="#L112">actions2</a>) (<a href="#L115">lend1</a>,<a href="#L116">lend3</a>)
+    <k>end</k>
+    <k>else</k> <k>if</k> <a href="#L116">op2</a> = <g>"insert"</g> <k>then</k> <k>begin</k>
+      <k>assert</k> (<a href="#L116">lbeg2'</a> = <a href="#L116">lend2'</a>);
+      (<a href="#L116">op2</a>,<a href="#L115">lbeg1</a>,<a href="#L115">lbeg1</a>,<a href="#L116">lbeg3</a>,<a href="#L116">lend3</a>)::<a s=4>merge_actions_base</a> (<a href="#L111">actions1</a>,<a href="#L116">actions2'</a>) (<a href="#L115">lend1</a>,<a href="#L116">lend3</a>)
+    <k>end</k>
+    <k>else</k> <k>begin</k>
+      <k>assert</k> (<a href="#L115">lend2</a> = <a href="#L116">lend2'</a>);
+      <k>begin</k> <k>match</k> <a href="#L115">op1</a>,<a href="#L116">op2</a> <k>with</k>
+      | <g>"equal"</g>,<g>"equal"</g> -&gt;
+        (<g>"equal"</g>,<a href="#L115">lbeg1</a>,<a href="#L115">lend1</a>,<a href="#L116">lbeg3</a>,<a href="#L116">lend3</a>)::<a s=4>merge_actions_base</a> (<a href="#L115">actions1'</a>,<a href="#L116">actions2'</a>) (<a href="#L115">lend1</a>,<a href="#L116">lend3</a>)
+      | <g>"insert"</g>,<g>"equal"</g> -&gt;
+        <k>assert</k> (<a href="#L115">lbeg1</a> = <a href="#L115">lend1</a>);
+        (<g>"insert"</g>,<a href="#L115">lbeg1</a>,<a href="#L115">lend1</a>,<a href="#L116">lbeg3</a>,<a href="#L116">lend3</a>)::<a s=4>merge_actions_base</a> (<a href="#L115">actions1'</a>,<a href="#L116">actions2'</a>) (<a href="#L115">lend1</a>,<a href="#L116">lend3</a>)
+      | <g>"equal"</g>,<g>"delete"</g> -&gt;
+        <k>assert</k> (<a href="#L116">lbeg3</a> = <a href="#L116">lend3</a>);
+        (<g>"delete"</g>,<a href="#L115">lbeg1</a>,<a href="#L115">lend1</a>,<a href="#L116">lbeg3</a>,<a href="#L116">lend3</a>)::<a s=4>merge_actions_base</a> (<a href="#L115">actions1'</a>,<a href="#L116">actions2'</a>) (<a href="#L115">lend1</a>,<a href="#L116">lend3</a>)
+      | <g>"insert"</g>,<g>"delete"</g> -&gt;
+        <a s=4>merge_actions_base</a> (<a href="#L115">actions1'</a>,<a href="#L116">actions2'</a>) (<a href="#L113">file1_lastofs</a>,<a href="#L113">file2_lastofs</a>)
+      | _ -&gt; failwith (Printf.sprintf <g>"unknown op: %s,%s"</g> <a href="#L115">op1</a> <a href="#L116">op2</a>)
+      <k>end</k>
+    <k>end</k>
+  | [],(<g>"insert"</g>,lbeg2',lend2',lbeg3,lend3)::actions2' -&gt;
+    (<g>"insert"</g>,<a href="#L113">file1_lastofs</a>,<a href="#L113">file1_lastofs</a>,<a href="#L143">lbeg3</a>,<a href="#L143">lend3</a>)::
+    <a s=4>merge_actions_base</a> ([], <a href="#L143">actions2'</a>) (<a href="#L113">file1_lastofs</a>,<a href="#L143">lend3</a>)
+  | (<g>"delete"</g>,lbeg1,lend1,lbeg2,lend2)::actions1',[] -&gt;
+    (<g>"delete"</g>,<a href="#L146">lbeg1</a>,<a href="#L146">lend1</a>,<a href="#L113">file2_lastofs</a>,<a href="#L113">file2_lastofs</a>)::
+    <a s=4>merge_actions_base</a> (<a href="#L146">actions1'</a>,[]) (<a href="#L146">lend1</a>,<a href="#L113">file2_lastofs</a>)
+  | [],[] -&gt; [];;
+
+<c>(* Combine fragmented operations *)</c>
+<k>let</k> <k>rec</k> <d s=5>merge_actions_combine</d> actions =
+  <k>match</k> <a href="#L152">actions</a> <k>with</k>
+  | [] -&gt; []
+  | a::[] -&gt; <a href="#L155">a</a>::[]
+  | (<g>"equal"</g>,lbeg1,lend1,lbeg2,lend2)::(<g>"equal"</g>,lbeg1',lend1',lbeg2',lend2')::t -&gt;
+    <k>assert</k> (<a href="#L156">lend1</a> = <a href="#L156">lbeg1'</a> &amp;&amp; <a href="#L156">lend2</a> = <a href="#L156">lbeg2'</a>);
+    <a s=5>merge_actions_combine</a> ((<g>"equal"</g>,<a href="#L156">lbeg1</a>,<a href="#L156">lend1'</a>,<a href="#L156">lbeg2</a>,<a href="#L156">lend2'</a>)::<a href="#L156">t</a>)
+  | (<g>"insert"</g>,lbeg1,lend1,lbeg2,lend2)::(<g>"insert"</g>,lbeg2',lend2',lbeg3,lend3)::t -&gt;
+    <k>assert</k> (<a href="#L159">lbeg1</a> = <a href="#L159">lend1</a> &amp;&amp; <a href="#L159">lbeg1</a> = <a href="#L159">lbeg2'</a> &amp;&amp; <a href="#L159">lbeg1</a> = <a href="#L159">lend2'</a>);
+    <k>assert</k> (<a href="#L159">lend2</a> = <a href="#L159">lbeg3</a>);
+    <a s=5>merge_actions_combine</a> ((<g>"insert"</g>,<a href="#L159">lbeg1</a>,<a href="#L159">lend1</a>,<a href="#L159">lbeg2</a>,<a href="#L159">lend3</a>)::<a href="#L159">t</a>)
+  | h1::t -&gt;
+    <a href="#L163">h1</a>::<a s=5>merge_actions_combine</a> <a href="#L163">t</a>;;
+
+<c>(* The main function. *)</c>
+<k>let</k> <d s=6>merge_actions</d> (actions1, actions2) =
+  <k>let</k> <k>rec</k> preproc actions =
+    <k>match</k> <a href="#L168">actions</a> <k>with</k>
+    | (<g>"replace"</g>,b,e,b2,e2)::actions' -&gt;
+      (<g>"delete"</g>,<a href="#L170">b</a>,<a href="#L170">e</a>,<a href="#L170">b2</a>,<a href="#L170">b2</a>)::(<g>"insert"</g>,<a href="#L170">e</a>,<a href="#L170">e</a>,<a href="#L170">b2</a>,<a href="#L170">e2</a>)::<a href="#L168">preproc</a> <a href="#L170">actions'</a>
+    | h::t -&gt; <a href="#L172">h</a>::<a href="#L168">preproc</a> <a href="#L172">t</a>
+    | [] -&gt; [] <k>in</k>
+  <k>let</k> actions1,actions2 = <a href="#L168">preproc</a> <a href="#L167">actions1</a>,<a href="#L168">preproc</a> <a href="#L174">actions2</a> <k>in</k>
+  <k>let</k> rs = <a s=1>get_ranges</a> (<a href="#L174">actions1</a>, <a href="#L167">actions2</a>) <k>in</k>
+  <k>let</k> actions1 = <a s=2>split_actions1</a> <a href="#L174">actions1</a> <a href="#L175">rs</a> <k>in</k>
+  <k>let</k> actions2 = <a s=3>split_actions2</a> <a href="#L167">actions2</a> <a href="#L175">rs</a> <k>in</k>
+  <k>let</k> res_base = <a s=4>merge_actions_base</a> (<a href="#L176">actions1</a>, <a href="#L177">actions2</a>) (0,0) <k>in</k>
+  <a s=5>merge_actions_combine</a> <a href="#L178">res_base</a>;;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"equal"</g>,0,2,0,2)],
+   [(<g>"equal"</g>,0,2,0,2)]) = [(<g>"equal"</g>,0,2,0,2)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"equal"</g>,0,2,0,2)],
+   [(<g>"insert"</g>,0,0,0,1);(<g>"equal"</g>,0,2,1,3)]) =
+  [(<g>"insert"</g>, 0, 0, 0, 1); (<g>"equal"</g>, 0, 2, 1, 3)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"equal"</g>,0,2,0,2)],
+   [(<g>"equal"</g>,0,2,0,2);(<g>"insert"</g>,2,2,2,4)]) =
+  [(<g>"equal"</g>, 0, 2, 0, 2); (<g>"insert"</g>, 2, 2, 2, 4)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"equal"</g>,0,2,0,2)],
+   [(<g>"equal"</g>,0,1,0,1);(<g>"insert"</g>,1,1,1,3);(<g>"equal"</g>,1,2,3,4)]) =
+  [(<g>"equal"</g>, 0, 1, 0, 1); (<g>"insert"</g>, 1, 1, 1, 3); (<g>"equal"</g>, 1, 2, 3, 4)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"equal"</g>,0,1,0,1);(<g>"insert"</g>,1,1,1,2)], [(<g>"equal"</g>,0,2,0,2)]) =
+  [(<g>"equal"</g>, 0, 1, 0, 1); (<g>"insert"</g>, 1, 1, 1, 2)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"insert"</g>,0,0,0,1)], [(<g>"equal"</g>,0,1,0,1);(<g>"insert"</g>,1,1,1,2)]) =
+   [(<g>"insert"</g>, 0, 0, 0, 2)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"insert"</g>,0,0,0,2)], [(<g>"equal"</g>,0,1,0,1);(<g>"insert"</g>,1,1,1,2);(<g>"equal"</g>,1,2,2,3)]) =
+   [(<g>"insert"</g>, 0, 0, 0, 3)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"equal"</g>,0,10,0,10);(<g>"insert"</g>,10,10,10,20);(<g>"equal"</g>,10,20,20,30)],
+   [(<g>"equal"</g>,0,30,0,30)]) =
+  ([(<g>"equal"</g>, 0, 10, 0, 10); (<g>"insert"</g>, 10, 10, 10, 20);
+   (<g>"equal"</g>, 10, 20, 20, 30)]));;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"equal"</g>, 0, 3, 0, 3);
+    (<g>"insert"</g>, 3, 3, 3, 5);
+    (<g>"equal"</g>, 3, 4, 5, 6);
+    (<g>"insert"</g>, 4, 4, 6, 8);
+    (<g>"equal"</g>, 4, 51, 8, 55)],
+   [(<g>"equal"</g>, 0, 1, 0, 1);
+    (<g>"insert"</g>, 1, 1, 1, 3);
+    (<g>"equal"</g>, 1, 55, 3, 57)]) =
+   [(<g>"equal"</g>, 0, 1, 0, 1); (<g>"insert"</g>, 1, 1, 1, 3); (<g>"equal"</g>, 1, 3, 3, 5);
+    (<g>"insert"</g>, 3, 3, 5, 7); (<g>"equal"</g>, 3, 4, 7, 8); (<g>"insert"</g>, 4, 4, 8, 10);
+    (<g>"equal"</g>, 4, 51, 10, 57)]);;
+
+<k>assert</k> (<a s=6>merge_actions</a>
+  ([(<g>"replace"</g>,0,2,0,3)], [(<g>"replace"</g>,0,3,0,4)]) =
+  [(<g>"delete"</g>, 0, 2, 0, 0); (<g>"insert"</g>, 2, 2, 0, 4)]);;
+
+
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[531,""]];window.HOLDOC_SYMBOLS=[[0,6,0],[0,21,1],[0,42,2],[0,75,3],[0,110,4],[0,152,5],[0,167,6]];window.HOLDOC_SETS=[];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+HOLDOC.shard("hy",[["HYP","HYP","value","hol-light/tactics.ml.html#L322","HOL Light: tactics.ml"],["hyp","Hol.hyp","value","hol-light/fusion.ml.html#L490","HOL Light: fusion.ml"],["HYP_TAC","HYP_TAC","value","hol-light/theorems.ml.html#L418","HOL Light: theorems.ml"]]);

@@ -1,0 +1,1 @@
+HOLDOC.shard("h8",[["h88","h88","definition","src/arm/proofs/mldsa_decompose_88.ml.html#L106","arm/proofs/mldsa_decompose_88.ml"],["h88","h88","constant","src/arm/proofs/mldsa_decompose_88.ml.html#L107","arm/proofs/mldsa_decompose_88.ml"],["H88_CORRECT","H88_CORRECT","theorem","src/arm/proofs/mldsa_decompose_88.ml.html#L231","arm/proofs/mldsa_decompose_88.ml"]]);

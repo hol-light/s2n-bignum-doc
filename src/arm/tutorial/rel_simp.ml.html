@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/rel_simp.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/rel_simp.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/rel_simp.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (5)</summary><ul class="outline"><li class="k-value"><a href="#L17" title="simp_mc">simp_mc</a></li>
+<li class="k-value"><a href="#L23" title="simp2_mc">simp2_mc</a></li>
+<li class="k-value"><a href="#L28" title="SIMP_EXEC">SIMP_EXEC</a></li>
+<li class="k-value"><a href="#L29" title="SIMP2_EXEC">SIMP2_EXEC</a></li>
+<li class="k-theorem"><a href="#L34" title="SIMP_EQUIV">SIMP_EQUIV</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/equiv.ml.html">arm/proofs/equiv.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="95"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+        An example that proves equivalence of two straight-line codes.
+******************************************************************************)</c>
+
+<c>(* Please copy this file to the root directory of
+   s2n-bignum, then follow the instructions. *)</c>
+
+<a s=0>needs</a> <a href="../proofs/equiv.ml.html"><g>"arm/proofs/equiv.ml"</g></a>;;
+
+<c>(* Prove that given x0 and x1 are equal, their final results are also equal. *)</c>
+
+<k>let</k> <d s=1>simp_mc</d> = <a s=2>define_assert_from_elf</a> <g>"simp_mc"</g> <g>"arm/tutorial/rel_simp.o"</g> [
+  0x91000400;       <c>(* arm_ADD X0 X0 (rvalue (word 1)) *)</c>
+  0x91000821;       <c>(* arm_ADD X1 X1 (rvalue (word 2)) *)</c>
+  0x91000c00        <c>(* arm_ADD X0 X0 (rvalue (word 3)) *)</c>
+];;
+
+<k>let</k> <d s=3>simp2_mc</d> = <a s=2>define_assert_from_elf</a> <g>"simp2_mc"</g> <g>"arm/tutorial/rel_simp2.o"</g> [
+  0x91001000;       <c>(* arm_ADD X0 X0 (rvalue (word 4)) *)</c>
+  0x91000821        <c>(* arm_ADD X1 X1 (rvalue (word 2)) *)</c>
+];;
+
+<k>let</k> <d s=4>SIMP_EXEC</d> = <a s=5>ARM_MK_EXEC_RULE</a> <a s=1>simp_mc</a>;;
+<k>let</k> <d s=6>SIMP2_EXEC</d> = <a s=5>ARM_MK_EXEC_RULE</a> <a s=3>simp2_mc</a>;;
+
+<c>(* For relational reasoning, we use predicates and tactics that are slightly
+   different from those for unary reasoning. *)</c>
+
+<k>let</k> <d s=7>SIMP_EQUIV</d> = <a s=8>prove</a>(
+  <t>`forall <v>pc1</v> <v>pc2</v> <v>a</v> <v>b</v>.
+    // Relational <a s=9>hoare</a> triple.
+    <a s=10>ensures2</a> <a s=11>arm</a>
+      // Precondition
+      (\(<v>s1</v>,<v>s2</v>). <a s=12>aligned_bytes_loaded</a> <v>s1</v> (<a s=13>word</a> <v>pc1</v>) simp_mc <a s=14>/\</a>
+                  <a s=15>read</a> PC <v>s1</v> = <a s=13>word</a> <v>pc1</v> <a s=14>/\</a>
+                  <a s=12>aligned_bytes_loaded</a> <v>s2</v> (<a s=13>word</a> <v>pc2</v>) simp2_mc <a s=14>/\</a>
+                  <a s=15>read</a> PC <v>s2</v> = <a s=13>word</a> <v>pc2</v> <a s=14>/\</a>
+                  // <a s=16>X0</a> and <a s=17>X1</a> start equal.
+                  <a s=15>read</a> <a s=16>X0</a> <v>s1</v> = <v>a</v> <a s=14>/\</a> <a s=15>read</a> <a s=16>X0</a> <v>s2</v> = <v>a</v> <a s=14>/\</a>
+                  <a s=15>read</a> <a s=17>X1</a> <v>s1</v> = <v>b</v> <a s=14>/\</a> <a s=15>read</a> <a s=17>X1</a> <v>s2</v> = <v>b</v>)
+      // Postcondition
+      (\(<v>s1</v>,<v>s2</v>). <a s=12>aligned_bytes_loaded</a> <v>s1</v> (<a s=13>word</a> <v>pc1</v>) simp_mc <a s=14>/\</a>
+                  <a s=15>read</a> PC <v>s1</v> = <a s=13>word</a> (<v>pc1</v> <m c=0>+</m> 12) <a s=14>/\</a>
+                  <a s=12>aligned_bytes_loaded</a> <v>s2</v> (<a s=13>word</a> <v>pc2</v>) simp2_mc <a s=14>/\</a>
+                  <a s=15>read</a> PC <v>s2</v> = <a s=13>word</a> (<v>pc2</v> <m c=0>+</m> 8) <a s=14>/\</a>
+                  // They finish with an equal value.
+                  (exists <v>k</v>. <a s=15>read</a> <a s=16>X0</a> <v>s1</v> = <v>k</v> <a s=14>/\</a> <a s=15>read</a> <a s=16>X0</a> <v>s2</v> = <v>k</v>) <a s=14>/\</a>
+                  (exists <v>k2</v>. <a s=15>read</a> <a s=17>X1</a> <v>s1</v> = <v>k2</v> <a s=14>/\</a> <a s=15>read</a> <a s=17>X1</a> <v>s2</v> = <v>k2</v>))
+      // State components that may change.
+      (\(<v>s1</v>,<v>s2</v>) (<v>s1'</v>,<v>s2'</v>).
+        // PC,<a s=16>X0</a>,<a s=17>X1</a> may change in the left program
+        <a s=20>MAYCHANGE</a> [PC;<a s=16>X0</a>;<a s=17>X1</a>] <v>s1</v> <v>s1'</v> <a s=14>/\</a>
+        // <a s=21>..</a> and in the right program as well.
+        <a s=20>MAYCHANGE</a> [PC;<a s=16>X0</a>;<a s=17>X1</a>] <v>s2</v> <v>s2'</v>)
+      // The number of small <a s=22>steps</a> of the 'left' program and 'right' program.
+      // 'ensures2' needs the number of small <a s=22>steps</a> taken to reach at the
+      // postcondition. Similarly, 'ensures_n' is <v>a</v> unary predicate similar to
+      // 'ensures' but takes the number of <a s=22>steps</a> too. 'ensures_n' will not
+      // appear in this example.
+      (\<v>s</v>. 3) (\<v>s</v>. 2)`</t>,
+
+  <a s=23>REPEAT</a> <a s=24>STRIP_TAC</a> <a s=25>THEN</a>
+  <c>(* Start symbolic execution of the two programs! The left program's initial
+     state is named as s0, and the right is s0'. *)</c>
+  <a s=26>ENSURES2_INIT_TAC</a> <g>"s0"</g> <g>"s0'"</g> <a s=25>THEN</a>
+
+  <c>(* Symbolically execute the left program only. *)</c>
+  <a s=27>ARM_N_STUTTER_LEFT_TAC</a> <a s=4>SIMP_EXEC</a> (1<a s=28>--</a>3) None <a s=25>THEN</a>
+  <c>(* Symbolically execute the right program only. "'" is the suffix of the
+     state name. *)</c>
+  <a s=29>ARM_N_STUTTER_RIGHT_TAC</a> <a s=6>SIMP2_EXEC</a> (1<a s=28>--</a>2) <g>"'"</g> None <a s=25>THEN</a>
+
+  <c>(* Let's prove the postcondition. *)</c>
+  <a s=30>REPEAT_N</a> 2 <a s=31>ENSURES_FINAL_STATE_TAC</a> <a s=25>THEN</a>
+  <a s=32>ASM_REWRITE_TAC</a>[] <a s=25>THEN</a>
+
+  <a s=33>CONJ_TAC</a> <a s=34>THENL</a> [
+    <c>(* ((?k. word_add a (word 4) = k)
+       Actually, simplification procedure in symbolic execution tactic already
+       folded 'word_add (word_add a (word 1)) (word 3)' into
+       'word_add a (word 4)'. *)</c>
+    <c>(* META_EXISTS_TAC is somewhat similar to eexists in Coq. *)</c>
+    <a s=33>CONJ_TAC</a> <a s=34>THENL</a> [
+      <a s=35>META_EXISTS_TAC</a> <a s=25>THEN</a> <a s=36>UNIFY_REFL_TAC</a>;
+      <a s=35>META_EXISTS_TAC</a> <a s=25>THEN</a> <a s=36>UNIFY_REFL_TAC</a>;
+    ];
+
+    <c>(* Maychange pair *)</c>
+    <a s=37>MONOTONE_MAYCHANGE_CONJ_TAC</a>
+  ]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[525,""],[370,"../proofs/decode.ml.html"],[128,"../proofs/arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[565,"../../common/relational2.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[60,"../../../hol-light/bool.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"../proofs/instruction.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[87,"../../../hol-light/iterate.ml.html"],[566,"../../common/relational_n.ml.html"],[386,"../proofs/equiv.ml.html"],[88,"../../../hol-light/lib.ml.html"],[557,"../../common/misc.ml.html"],[109,"../../../hol-light/simp.ml.html"],[86,"../../../hol-light/itab.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,17,0],[2,2162,75],[1,23,1],[1,28,2],[3,79,6],[1,29,3],[1,34,4],[4,907,115],[5,1211,208],[6,23,28],[3,138,84],[7,91,28],[8,535,956],[9,98,68],[10,76,51],[11,95,584],[11,96,585],[12,105,570],[13,49,270],[5,631,204],[14,19,341],[15,20,43],[4,183,16],[4,688,89],[4,134,8],[6,796,21],[16,896,37],[17,188,33],[16,908,38],[18,1419,127],[5,2327,165],[19,675,59],[4,538,67],[4,134,9],[4,733,96],[20,27,1],[6,817,23]];window.HOLDOC_SETS=[[18,19]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

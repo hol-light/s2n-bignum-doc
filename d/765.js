@@ -1,0 +1,1 @@
+HOLDOC.defs(765,[["module","Sail_hl_fresh_model","","tools/sail/proofs/fresh-model.ml:13"],["value","Sail_hl_fresh_model.new_definition","","tools/sail/proofs/fresh-model.ml:14"],["value","Sail_hl_fresh_model.REWRITE_RULE","","tools/sail/proofs/fresh-model.ml:28"]]);

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-bit.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-bit.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-bit.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (15)</summary><ul class="outline"><li class="k-value"><a href="#L23" title="sail_hl_bit_standard_new_definition">sail_hl_bit_standard_new_definition</a></li>
+<li class="k-value"><a href="#L24" title="sail_hl_bit_before">sail_hl_bit_before</a></li>
+<li class="k-module"><a href="#L25" title="Sail_hl_x86_bit_model">Sail_hl_x86_bit_model</a></li>
+<li class="k-value"><a href="#L26" title="Sail_hl_x86_bit_model.new_definition">new_definition</a></li>
+<li class="k-value"><a href="#L30" title="new_definition">new_definition</a></li>
+<li class="k-value"><a href="#L31" title="sail_hl_bit_definitions">sail_hl_bit_definitions</a></li>
+<li class="k-theorem"><a href="#L36" title="SAIL_HL_X86_BITELEMENT_WRITE">SAIL_HL_X86_BITELEMENT_WRITE</a></li>
+<li class="k-theorem"><a href="#L51" title="SAIL_HL_X86_BITELEMENT_COMPOSE_WRITE">SAIL_HL_X86_BITELEMENT_COMPOSE_WRITE</a></li>
+<li class="k-theorem"><a href="#L58" title="SAIL_HL_X86_WORD_NOT_BITVAL">SAIL_HL_X86_WORD_NOT_BITVAL</a></li>
+<li class="k-value"><a href="#L64" title="SAIL_HL_X86_BIT_CLOSE_TAC">SAIL_HL_X86_BIT_CLOSE_TAC</a></li>
+<li class="k-value"><a href="#L78" title="sail_hl_bit_constant">sail_hl_bit_constant</a></li>
+<li class="k-value"><a href="#L85" title="SAIL_HL_X86_BIT_EXACT_TAC">SAIL_HL_X86_BIT_EXACT_TAC</a></li>
+<li class="k-value"><a href="#L107" title="SAIL_HL_X86_BIT_EXACT_CLAIM">SAIL_HL_X86_BIT_EXACT_CLAIM</a></li>
+<li class="k-value"><a href="#L126" title="SAIL_HL_X86_BIT_DIFF_CLAIM">SAIL_HL_X86_BIT_DIFF_CLAIM</a></li>
+<li class="k-value"><a href="#L173" title="SAIL_HL_X86_BIT_CLAIMS">SAIL_HL_X86_BIT_CLAIMS</a></li></ul></details>
+<details open><summary>Loads (6)</summary><ul><li><a href="../generated/x86-bit.ml.html">tools/sail/generated/x86-bit.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../../../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li><li><a href="report.ml.html">tools/sail/proofs/report.ml</a></li><li><a href="x86-scalar-lemmas.ml.html">tools/sail/proofs/x86-scalar-lemmas.ml</a></li><li><a href="fresh-model.ml.html">tools/sail/proofs/fresh-model.ml</a></li><li class="missing">tools/sail/_build/x86-bit.ml</li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="185"></pre><pre class="src"><c>(* Bit test and modify on registers: BT, BTS, BTR and BTC at 32 and 64 bits.
+
+   Sail's BT, BTS, BTR and BTC (0F A3, AB, B3, BB) set CF to the selected
+   bit, change that bit for BTS, BTR and BTC, leave ZF unchanged and make
+   OF, SF, AF and PF undefined. s2n-bignum's relations also make ZF
+   undefined: the Intel manual keeps ZF unchanged, AMD makes it undefined,
+   and x86/proofs/x86.ml follows AMD. So shina permits a subset of what
+   s2n-bignum permits, and each form has two theorems:
+
+   - _EXACT: shina's relation is s2n-bignum's with ZF also kept. It holds
+     for every register pair, including equal registers, and every state.
+   - _DIFF: s2n-bignum permits a final state, ZF flipped and the other
+     flags kept, that shina rejects. It follows from _EXACT.
+
+   The destination is ModR/M.r/m (m) and the bit offset ModR/M.reg (d),
+   reduced modulo the operand size, as in s2n-bignum. Memory operands and
+   the immediate forms (0F BA) are not compared. *)</c>
+<a s=0>needs</a> <a href="../../../x86/proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="report.ml.html"><g>"tools/sail/proofs/report.ml"</g></a>;;
+<a s=0>needs</a> <a href="x86-scalar-lemmas.ml.html"><g>"tools/sail/proofs/x86-scalar-lemmas.ml"</g></a>;;
+<a s=0>needs</a> <a href="fresh-model.ml.html"><g>"tools/sail/proofs/fresh-model.ml"</g></a>;;
+
+<k>let</k> <d s=1>sail_hl_bit_standard_new_definition</d> = <m c=0>new_definition</m>;;
+<k>let</k> <d s=5>sail_hl_bit_before</d> = <a s=6>definitions</a> ();;
+<k>module</k> <d s=7>Sail_hl_x86_bit_model</d> = <k>struct</k>
+<k>let</k> <d s=8>new_definition</d> = <a s=9>Sail_hl_fresh_model</a>.<a s=10>new_definition</a>;;
+<a s=11>loadt</a> <g>"tools/sail/_build/x86-bit.ml"</g>;;
+<k>end</k>;;
+<k>open</k> <a s=7>Sail_hl_x86_bit_model</a>;;
+<k>let</k> <d s=4>new_definition</d> = <a s=1>sail_hl_bit_standard_new_definition</a>;;
+<k>let</k> <d s=12>sail_hl_bit_definitions</d> =
+  <a s=13>filter</a> (<k>fun</k> theorem -&gt; not(<a s=14>mem</a> <a href="#L32">theorem</a> <a s=5>sail_hl_bit_before</a>))
+    (<a s=6>definitions</a> ());;
+
+<c>(* Writing one bit of a word is inserting a one-bit word. *)</c>
+<k>let</k> <d s=15>SAIL_HL_X86_BITELEMENT_WRITE</d> = <a s=16>prove</a>
+ (<t>`<a s=17>!</a><v>i</v> <v>b</v> (<v>x</v>:N <a s=18>word</a>). <v>i</v> <m c=1>&lt;</m> <a s=22>dimindex</a>(:N) <a s=23>==&gt;</a>
+   <a s=24>write</a> (<a s=25>bitelement</a> <v>i</v>) <v>b</v> <v>x</v> = <a s=26>word_insert</a> <v>x</v> (<v>i</v>,1) (<a s=27>word</a>(<a s=28>bitval</a> <v>b</v>):<a s=29>1</a> <a s=18>word</a>)`</t>,
+  <a s=30>REPEAT</a> <a s=31>STRIP_TAC</a> <a s=32>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=34>bitelement</a>; <a s=35>write</a>] <a s=32>THEN</a>
+  <a s=36>BOOL_CASES_TAC</a> <t>`b:<a s=37>bool</a>`</t> <a s=32>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=38>BITVAL_CLAUSES</a>] <a s=32>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=39>WORD_EQ_BITS_ALT</a>] <a s=32>THEN</a> <a s=40>X_GEN_TAC</a> <t>`j:<a s=41>num</a>`</t> <a s=32>THEN</a> <a s=42>DISCH_TAC</a> <a s=32>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=43>BIT_WORD_OF_BITS</a>; <a s=44>IN_INSERT</a>; <a s=45>IN_DELETE</a>; <a s=46>IN_BITS_OF_WORD</a>;
+              <a s=47>BIT_WORD_INSERT</a>] <a s=32>THEN</a>
+  <a s=48>ASM_REWRITE_TAC</a>[] <a s=32>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=49>ARITH_RULE</a> <t>`i <m c=2>&lt;=</m> j <a s=52>/\</a> j <m c=1>&lt;</m> i <m c=3>+</m> 1 &lt;=&gt; j = i`</t>] <a s=32>THEN</a>
+  <a s=55>ASM_CASES_TAC</a> <t>`j:<a s=41>num</a> = i`</t> <a s=32>THEN</a>
+  <a s=48>ASM_REWRITE_TAC</a>[<a s=56>BIT_WORD_1</a>; <a s=57>BIT_WORD_0</a>; <a s=58>SUB_REFL</a>] <a s=32>THEN</a>
+  <a s=59>CONV_TAC</a> <a s=60>NUM_REDUCE_CONV</a> <a s=32>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=32>THEN</a>
+  <a s=61>SIMP_TAC</a>[<a s=49>ARITH_RULE</a> <t>`0 <m c=1>&lt;</m> 1`</t>; <a s=62>DIMINDEX_1</a>]);;
+
+<k>let</k> <d s=63>SAIL_HL_X86_BITELEMENT_COMPOSE_WRITE</d> = <a s=16>prove</a>
+ (<t>`<a s=17>!</a>(<v>c</v>:(S,N <a s=18>word</a>)<a s=64>component</a>) <v>i</v> <v>b</v> <v>s</v>. <v>i</v> <m c=1>&lt;</m> <a s=22>dimindex</a>(:N) <a s=23>==&gt;</a>
+   <a s=24>write</a> (<v>c</v> <a s=65>:&gt;</a> <a s=25>bitelement</a> <v>i</v>) <v>b</v> <v>s</v> =
+   <a s=24>write</a> <v>c</v> (<a s=26>word_insert</a> (<a s=66>read</a> <v>c</v> <v>s</v>) (<v>i</v>,1) (<a s=27>word</a>(<a s=28>bitval</a> <v>b</v>):<a s=29>1</a> <a s=18>word</a>)) <v>s</v>`</t>,
+  <a s=30>REPEAT</a> <a s=31>STRIP_TAC</a> <a s=32>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=67>WRITE_COMPONENT_COMPOSE</a>] <a s=32>THEN</a>
+  <a s=68>ASM_SIMP_TAC</a>[<a s=15>SAIL_HL_X86_BITELEMENT_WRITE</a>]);;
+
+<k>let</k> <d s=69>SAIL_HL_X86_WORD_NOT_BITVAL</d> = <a s=16>prove</a>
+ (<t>`<a s=17>!</a><v>b</v>. <a s=70>word_not</a> (<a s=27>word</a>(<a s=28>bitval</a> <v>b</v>):<a s=29>1</a> <a s=18>word</a>) = <a s=27>word</a>(<a s=28>bitval</a>(<a s=71>~</a><v>b</v>))`</t>,
+  <a s=72>GEN_TAC</a> <a s=32>THEN</a> <a s=36>BOOL_CASES_TAC</a> <t>`b:<a s=37>bool</a>`</t> <a s=32>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=38>BITVAL_CLAUSES</a>] <a s=32>THEN</a>
+  <a s=59>CONV_TAC</a> <a s=73>WORD_REDUCE_CONV</a>);;
+
+<c>(* Put two states, each an explicit chain of writes, in one order. *)</c>
+<k>let</k> <d s=74>SAIL_HL_X86_BIT_CLOSE_TAC</d> =
+  <a s=59>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=32>THEN</a>
+  <a s=61>SIMP_TAC</a>[<a s=63>SAIL_HL_X86_BITELEMENT_COMPOSE_WRITE</a>; <a s=77>DIMINDEX_64</a>; <a s=78>DIMINDEX_32</a>;
+           <a s=79>MOD_LT_EQ</a>; <a s=80>ARITH_EQ</a>] <a s=32>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=69>SAIL_HL_X86_WORD_NOT_BITVAL</a>; <a s=81>BIT_WORD_BITVAL</a>; <a s=62>DIMINDEX_1</a>;
+              <a s=38>BITVAL_CLAUSES</a>] <a s=32>THEN</a> <a s=59>CONV_TAC</a> <a s=60>NUM_REDUCE_CONV</a> <a s=32>THEN</a>
+  <a s=33>REWRITE_TAC</a> <a s=82>SAIL_HL_X86_GPR_SHORT_REWRITES</a> <a s=32>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=84>word_zx</a>; <a s=85>WORD_ZX_TRIVIAL</a>] <a s=32>THEN</a>
+  <a s=59>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=32>THEN</a>
+  <a s=59>CONV_TAC</a>(<a s=86>TOP_DEPTH_CONV</a> <a s=87>SAIL_HL_X86_SELF_WRITE_CONV</a>) <a s=32>THEN</a>
+  <a s=59>CONV_TAC</a>(<a s=86>TOP_DEPTH_CONV</a> <a s=88>SAIL_HL_X86_ORDER_WRITES_CONV</a>) <a s=32>THEN</a>
+  <a s=59>CONV_TAC</a>(<a s=86>TOP_DEPTH_CONV</a> <a s=89>COMPONENT_WRITE_OVER_WRITE_CONV</a>) <a s=32>THEN</a>
+  (<a s=90>REFL_TAC</a> <a s=91>ORELSE</a> <a s=92>PRINT_GOAL_TAC</a>);;
+
+<k>let</k> <d s=93>sail_hl_bit_constant</d> root =
+  <g>"sail_hl_"</g> ^ String.concat <g>"_5f"</g> (String.split_on_char '_' <a href="#L78">root</a>);;
+
+<c>(* shina's undefined OF, SF, AF and PF are four one-bit choices; s2n-bignum
+   has five Boolean choices, ZF among them. Given shina's choices, ZF is the
+   old one; given s2n-bignum's with ZF unchanged, the one-bit words are the
+   values of the Booleans. *)</c>
+<k>let</k> <d s=94>SAIL_HL_X86_BIT_EXACT_TAC</d> definitions instruction width =
+  <a s=95>SAIL_HL_X86_SCALAR_NORMALIZE</a> <a s=96>ALL_TAC</a> <a s=96>ALL_TAC</a> <a href="#L85">definitions</a> [<a href="#L85">width</a>] [] [<a href="#L85">instruction</a>] <a s=32>THEN</a>
+  <a s=97>EQ_TAC</a> <a s=98>THENL</a>
+  [<a s=99>DISCH_THEN</a>(<a s=100>X_CHOOSE_THEN</a> <t>`a:<a s=29>1</a> <a s=18>word</a>`</t> (<a s=100>X_CHOOSE_THEN</a> <t>`b:<a s=29>1</a> <a s=18>word</a>`</t>
+     (<a s=100>X_CHOOSE_THEN</a> <t>`c:<a s=29>1</a> <a s=18>word</a>`</t> (<a s=100>X_CHOOSE_THEN</a> <t>`e:<a s=29>1</a> <a s=18>word</a>`</t>
+       (<a s=101>SUBST1_TAC</a> <a s=102>o</a> <a s=103>SYM</a>))))) <a s=32>THEN</a>
+   <a s=104>CONJ_TAC</a> <a s=98>THENL</a>
+    [<a s=105>MAP_EVERY</a> <a s=106>EXISTS_TAC</a> [<t>`<a s=66>read</a> <a s=107>ZF</a> (s:x86state)`</t>; <t>`<a s=108>bit</a> 0 (b:<a s=29>1</a> <a s=18>word</a>)`</t>;
+       <t>`<a s=108>bit</a> 0 (e:<a s=29>1</a> <a s=18>word</a>)`</t>; <t>`<a s=108>bit</a> 0 (a:<a s=29>1</a> <a s=18>word</a>)`</t>; <t>`<a s=108>bit</a> 0 (c:<a s=29>1</a> <a s=18>word</a>)`</t>] <a s=32>THEN</a>
+     <a s=74>SAIL_HL_X86_BIT_CLOSE_TAC</a>;
+     <a s=59>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=32>THEN</a> <a s=90>REFL_TAC</a>];
+   <a s=99>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=109>MP_TAC</a>(<a s=110>CONJUNCT2</a> <a href="#L96">th</a>) <a s=32>THEN</a> <a s=109>MP_TAC</a>(<a s=111>CONJUNCT1</a> <a href="#L96">th</a>)) <a s=32>THEN</a>
+   <a s=99>DISCH_THEN</a>(<a s=100>X_CHOOSE_THEN</a> <t>`y1:<a s=37>bool</a>`</t> (<a s=100>X_CHOOSE_THEN</a> <t>`y2:<a s=37>bool</a>`</t>
+     (<a s=100>X_CHOOSE_THEN</a> <t>`y3:<a s=37>bool</a>`</t> (<a s=100>X_CHOOSE_THEN</a> <t>`y4:<a s=37>bool</a>`</t>
+       (<a s=100>X_CHOOSE_THEN</a> <t>`y5:<a s=37>bool</a>`</t> (<a s=112>SUBST_ALL_TAC</a> <a s=102>o</a> <a s=103>SYM</a>)))))) <a s=32>THEN</a>
+   <a s=42>DISCH_TAC</a> <a s=32>THEN</a>
+   <a s=113>RULE_ASSUM_TAC</a>(<a s=114>CONV_RULE</a>(<a s=75>DEPTH_CONV</a> <a s=76>COMPONENT_READ_OVER_WRITE_CONV</a>)) <a s=32>THEN</a>
+   <a s=48>ASM_REWRITE_TAC</a>[] <a s=32>THEN</a>
+   <a s=105>MAP_EVERY</a> <a s=106>EXISTS_TAC</a> [<t>`<a s=27>word</a>(<a s=28>bitval</a> y4):<a s=29>1</a> <a s=18>word</a>`</t>; <t>`<a s=27>word</a>(<a s=28>bitval</a> y2):<a s=29>1</a> <a s=18>word</a>`</t>;
+     <t>`<a s=27>word</a>(<a s=28>bitval</a> y5):<a s=29>1</a> <a s=18>word</a>`</t>; <t>`<a s=27>word</a>(<a s=28>bitval</a> y3):<a s=29>1</a> <a s=18>word</a>`</t>] <a s=32>THEN</a>
+   <a s=74>SAIL_HL_X86_BIT_CLOSE_TAC</a>];;
+
+<k>let</k> <d s=115>SAIL_HL_X86_BIT_EXACT_CLAIM</d> (operation,instruction) width =
+  <k>let</k> root = Printf.sprintf <g>"X86_%s%d_RR"</g> <a href="#L107">operation</a> <a href="#L107">width</a> <k>in</k>
+  <k>let</k> component = <a s=116>SAIL_HL_X86_GPR_COMPONENT</a> <a href="#L107">width</a> <k>false</k> <k>in</k>
+  <k>let</k> statement = <a s=117>parse_term</a>(Printf.sprintf
+    <g>"!d m:4 word. !s t:x86state. %s d m s t &lt;=&gt; \
+     (x86_%s %s %s s t /\\ read ZF t = read ZF s)"</g>
+    (<a s=93>sail_hl_bit_constant</a> <a href="#L108">root</a>) <a href="#L107">operation</a> (<a href="#L109">component</a> <g>"m"</g>) (<a href="#L109">component</a> <g>"d"</g>)) <k>in</k>
+  <k>let</k> name = <g>"SAIL_HL_"</g> ^ <a href="#L108">root</a> ^ <g>"_EXACT"</g> <k>in</k>
+  print_endline(<a href="#L114">name</a> ^ <g>" starting"</g>);
+  <k>let</k> started = Sys.time() <k>in</k>
+  <k>let</k> theorem = <a s=16>prove</a>(<a href="#L110">statement</a>,
+    <a s=30>REPEAT</a> <a s=72>GEN_TAC</a> <a s=32>THEN</a>
+    <a s=94>SAIL_HL_X86_BIT_EXACT_TAC</a> <a s=12>sail_hl_bit_definitions</a> <a href="#L107">instruction</a> <a href="#L107">width</a>) <k>in</k>
+  Printf.printf <g>"CPU: %.3fs\n%!"</g> (Sys.time() -. <a href="#L116">started</a>);
+  <a href="#L114">name</a>,<a href="#L117">theorem</a>;;
+
+<c>(* The counterexample: s2n-bignum may flip ZF and keep every other flag
+   as it was, with CF the tested bit and the tested bit changed as the
+   instruction does. By _EXACT, shina rejects it because it flips ZF. *)</c>
+<k>let</k> <d s=118>SAIL_HL_X86_BIT_DIFF_CLAIM</d> (operation,instruction) width exact =
+  <k>let</k> root = Printf.sprintf <g>"X86_%s%d_RR"</g> <a href="#L126">operation</a> <a href="#L126">width</a> <k>in</k>
+  <k>let</k> component = <a s=116>SAIL_HL_X86_GPR_COMPONENT</a> <a href="#L126">width</a> <k>false</k> <k>in</k>
+  <k>let</k> index = Printf.sprintf <g>"val(read %s s) MOD %d"</g> (<a href="#L128">component</a> <g>"d"</g>) <a href="#L126">width</a> <k>in</k>
+  <k>let</k> tested = Printf.sprintf <g>"bit (%s) (read %s s)"</g> <a href="#L129">index</a> (<a href="#L128">component</a> <g>"m"</g>) <k>in</k>
+  <k>let</k> before_cf = <k>match</k> <a href="#L126">operation</a> <k>with</k>
+    | <g>"BT"</g> -&gt; <g>"s"</g>
+    | <g>"BTS"</g> -&gt; Printf.sprintf <g>"write (%s :&gt; bitelement (%s)) T s"</g>
+        (<a href="#L128">component</a> <g>"m"</g>) <a href="#L129">index</a>
+    | <g>"BTR"</g> -&gt; Printf.sprintf <g>"write (%s :&gt; bitelement (%s)) F s"</g>
+        (<a href="#L128">component</a> <g>"m"</g>) <a href="#L129">index</a>
+    | _ -&gt; Printf.sprintf <g>"write (%s :&gt; bitelement (%s)) (~(%s)) s"</g>
+        (<a href="#L128">component</a> <g>"m"</g>) <a href="#L129">index</a> <a href="#L130">tested</a> <k>in</k>
+  <k>let</k> final = Printf.sprintf <g>"write ZF (~read ZF s) (write CF (%s) (%s))"</g>
+    <a href="#L130">tested</a> <a href="#L131">before_cf</a> <k>in</k>
+  <k>let</k> statement = <a s=117>parse_term</a>(Printf.sprintf
+    <g>"!d m:4 word. !s:x86state. x86_%s %s %s s (%s) /\\ ~(%s d m s (%s))"</g>
+    <a href="#L126">operation</a> (<a href="#L128">component</a> <g>"m"</g>) (<a href="#L128">component</a> <g>"d"</g>) <a href="#L139">final</a>
+    (<a s=93>sail_hl_bit_constant</a> <a href="#L127">root</a>) <a href="#L139">final</a>) <k>in</k>
+  <k>let</k> name = <g>"SAIL_HL_"</g> ^ <a href="#L127">root</a> ^ <g>"_DIFF"</g> <k>in</k>
+  print_endline(<a href="#L145">name</a> ^ <g>" starting"</g>);
+  <k>let</k> started = Sys.time() <k>in</k>
+  <k>let</k> theorem = <a s=16>prove</a>(<a href="#L141">statement</a>,
+    <a s=30>REPEAT</a> <a s=72>GEN_TAC</a> <a s=32>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a href="#L126">exact</a>] <a s=32>THEN</a>
+    <a s=104>CONJ_TAC</a> <a s=98>THENL</a>
+     [<a s=119>SAIL_HL_X86_REWRITE_TAC</a>[<a href="#L126">instruction</a>; <a s=120>assign</a>; <a s=121>SEQ</a>; <a s=122>ASSIGNS_THM</a>; <a s=123>LET_DEF</a>;
+        <a s=124>LET_END_DEF</a>; <a s=125>UNDEFINED_VALUES</a>; <a s=126>SEQ_ID</a>; <a s=127>ASSIGNS_SEQ</a>] <a s=32>THEN</a>
+      <a s=105>MAP_EVERY</a> <a s=106>EXISTS_TAC</a> [<t>`<a s=71>~</a><a s=66>read</a> <a s=107>ZF</a> (s:x86state)`</t>; <t>`<a s=66>read</a> <a s=128>SF</a> (s:x86state)`</t>;
+        <t>`<a s=66>read</a> <a s=129>PF</a> (s:x86state)`</t>; <t>`<a s=66>read</a> <a s=130>OF</a> (s:x86state)`</t>;
+        <t>`<a s=66>read</a> <a s=131>AF</a> (s:x86state)`</t>] <a s=32>THEN</a>
+      <a s=59>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=132>DIMINDEX_CONV</a>) <a s=32>THEN</a>
+      <a s=61>SIMP_TAC</a>[<a s=63>SAIL_HL_X86_BITELEMENT_COMPOSE_WRITE</a>; <a s=77>DIMINDEX_64</a>;
+               <a s=78>DIMINDEX_32</a>; <a s=79>MOD_LT_EQ</a>; <a s=80>ARITH_EQ</a>] <a s=32>THEN</a>
+      <a s=59>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=32>THEN</a>
+      <a s=33>REWRITE_TAC</a>[<a s=38>BITVAL_CLAUSES</a>; <a s=133>GPR8</a>; <a s=134>GPR16</a>; <a s=135>GPR32_Z</a>; <a s=136>GPR64</a>] <a s=32>THEN</a>
+      <a s=33>REWRITE_TAC</a> <a s=82>SAIL_HL_X86_GPR_SHORT_REWRITES</a> <a s=32>THEN</a>
+      <a s=33>REWRITE_TAC</a>[<a s=83>GSYM</a> <a s=84>word_zx</a>; <a s=85>WORD_ZX_TRIVIAL</a>] <a s=32>THEN</a>
+      <a s=59>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=32>THEN</a>
+      <a s=59>CONV_TAC</a>(<a s=86>TOP_DEPTH_CONV</a> <a s=87>SAIL_HL_X86_SELF_WRITE_CONV</a>) <a s=32>THEN</a>
+      <a s=59>CONV_TAC</a>(<a s=86>TOP_DEPTH_CONV</a> <a s=88>SAIL_HL_X86_ORDER_WRITES_CONV</a>) <a s=32>THEN</a>
+      (<a s=90>REFL_TAC</a> <a s=91>ORELSE</a> <a s=92>PRINT_GOAL_TAC</a>);
+      <a s=59>CONV_TAC</a>(<a s=75>DEPTH_CONV</a> <a s=76>COMPONENT_READ_OVER_WRITE_CONV</a>) <a s=32>THEN</a>
+      <a s=59>CONV_TAC</a> <m c=4>TAUT</m>]) <k>in</k>
+  Printf.printf <g>"CPU: %.3fs\n%!"</g> (Sys.time() -. <a href="#L147">started</a>);
+  <a href="#L145">name</a>,<a href="#L148">theorem</a>;;
+
+<k>let</k> <d s=139>SAIL_HL_X86_BIT_CLAIMS</d> =
+  List.concat_map (<k>fun</k> operation -&gt;
+    List.concat_map (<k>fun</k> width -&gt;
+      <k>let</k> exact_name,exact = <a s=115>SAIL_HL_X86_BIT_EXACT_CLAIM</a> <a href="#L174">operation</a> <a href="#L175">width</a> <k>in</k>
+      [<a s=118>SAIL_HL_X86_BIT_DIFF_CLAIM</a> <a href="#L174">operation</a> <a href="#L175">width</a> exact;
+       <a href="#L176">exact_name</a>,exact]) [64;32])
+    [<g>"BT"</g>,<a s=140>x86_BT</a>; <g>"BTS"</g>,<a s=141>x86_BTS</a>; <g>"BTR"</g>,<a s=142>x86_BTR</a>; <g>"BTC"</g>,<a s=143>x86_BTC</a>];;
+<k>if</k> <a s=144>length</a> <a s=139>SAIL_HL_X86_BIT_CLAIMS</a> &lt;&gt; 16 ||
+   <a s=144>length</a>(<a s=145>setify</a>(<a s=146>map</a> fst <a s=139>SAIL_HL_X86_BIT_CLAIMS</a>)) &lt;&gt; 16 <k>then</k>
+  failwith <g>"wrong bit claim inventory"</g>;;
+List.iter <a s=147>sail_hl_report</a> <a s=139>SAIL_HL_X86_BIT_CLAIMS</a>;;
+<a s=148>check_axioms</a> ();;
+print_endline <g>"SAIL_HOL_LIGHT_X86_BIT_PROOFS_OK"</g>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[781,""],[69,"../../../../hol-light/drule.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[765,"fresh-model.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[85,"../../../../hol-light/int.ml.html"],[105,"../../../../hol-light/realax.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[31,"../../../../hol-light/Library/components.ml.html"],[536,"../../../common/components.ml.html"],[115,"../../../../hol-light/trivia.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[66,"../../../../hol-light/class.ml.html"],[97,"../../../../hol-light/nums.ml.html"],[108,"../../../../hol-light/sets.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[785,"x86-gpr-lemmas.ml.html"],[772,"x86-arithmetic-lemmas.ml.html"],[795,"x86-scalar-lemmas.ml.html"],[1192,"../../../x86/proofs/x86.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[564,"../../../common/relational.ml.html"],[766,"report.ml.html"],[78,"../../../../hol-light/hol_lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,23,1],[2,575,19],[3,150,27],[1,30,4],[1,24,2],[4,587,66],[1,25,0],[1,26,3],[5,13,0],[5,14,1],[0,113,11],[1,31,5],[6,215,38],[6,274,48],[1,36,6],[7,907,115],[8,244,70],[9,397,1034],[10,78,565],[11,1767,256],[12,278,274],[13,15,106],[8,159,69],[14,79,52],[15,462,315],[9,4256,1011],[9,535,956],[9,216,951],[16,55,20],[7,183,16],[7,688,89],[7,134,8],[17,666,55],[15,461,60],[14,85,20],[18,163,17],[4,114,75],[9,218,30],[9,434,71],[7,472,62],[19,62,38],[7,432,57],[9,466,78],[20,202,36],[20,206,37],[9,462,77],[9,4261,578],[17,675,59],[10,2159,492],[10,75,564],[12,274,273],[8,98,68],[10,105,570],[12,49,270],[18,165,18],[9,872,154],[9,549,94],[12,857,134],[7,350,46],[21,1478,40],[17,732,73],[13,48,8],[1,51,7],[14,61,64],[14,121,54],[14,76,51],[14,133,29],[17,738,76],[1,58,8],[9,1908,977],[8,429,74],[7,518,65],[9,8260,913],[1,64,9],[22,215,32],[15,3498,300],[9,56,10],[9,55,9],[12,1109,170],[21,161,15],[9,877,155],[23,140,1],[22,373,43],[9,3550,497],[9,3578,502],[22,217,34],[24,88,5],[24,62,4],[15,3533,301],[7,366,47],[7,167,11],[7,843,108],[1,78,10],[1,85,11],[25,36,1],[7,177,14],[7,451,59],[7,134,9],[7,639,79],[7,642,80],[7,404,53],[6,28,7],[22,66,7],[7,538,67],[7,192,19],[7,474,64],[26,114,663],[9,430,952],[7,446,58],[8,136,14],[8,124,13],[7,407,54],[7,276,39],[22,344,40],[1,107,12],[23,306,4],[27,564,24],[1,126,13],[24,47,1],[28,105,13],[28,108,14],[28,143,22],[3,17,0],[3,20,1],[28,692,92],[28,34,2],[28,147,23],[26,116,664],[26,110,661],[26,118,665],[26,112,662],[13,388,66],[26,2851,421],[26,2857,422],[26,2866,424],[26,2874,426],[18,171,19],[18,371,52],[1,173,14],[26,933,255],[26,959,258],[26,950,257],[26,941,256],[6,210,37],[6,367,64],[6,48,12],[29,466,25],[30,111,2]];window.HOLDOC_SETS=[[2,3,4],[19,20,21],[50,51],[53,54],[137,138]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

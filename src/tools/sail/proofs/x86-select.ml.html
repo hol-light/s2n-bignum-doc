@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-select.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-select.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-select.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (16)</summary><ul class="outline"><li class="k-value"><a href="#L30" title="sail_hl_select_standard_new_definition">sail_hl_select_standard_new_definition</a></li>
+<li class="k-value"><a href="#L31" title="sail_hl_select_before">sail_hl_select_before</a></li>
+<li class="k-module"><a href="#L32" title="Sail_hl_x86_select_model">Sail_hl_x86_select_model</a></li>
+<li class="k-value"><a href="#L33" title="Sail_hl_x86_select_model.new_definition">new_definition</a></li>
+<li class="k-value"><a href="#L37" title="new_definition">new_definition</a></li>
+<li class="k-value"><a href="#L38" title="sail_hl_select_definitions">sail_hl_select_definitions</a></li>
+<li class="k-value"><a href="#L42" title="SAIL_HL_X86_SELECT_CONDITIONS">SAIL_HL_X86_SELECT_CONDITIONS</a></li>
+<li class="k-value"><a href="#L45" title="sail_hl_select_constant">sail_hl_select_constant</a></li>
+<li class="k-value"><a href="#L49" title="sail_hl_select_claim">sail_hl_select_claim</a></li>
+<li class="k-value"><a href="#L57" title="SAIL_HL_X86_CMOV_CLAIMS">SAIL_HL_X86_CMOV_CLAIMS</a></li>
+<li class="k-value"><a href="#L71" title="SAIL_HL_X86_SET_CLAIMS">SAIL_HL_X86_SET_CLAIMS</a></li>
+<li class="k-value"><a href="#L88" title="SAIL_HL_X86_EXTENSION_DESTINATION">SAIL_HL_X86_EXTENSION_DESTINATION</a></li>
+<li class="k-value"><a href="#L93" title="SAIL_HL_X86_EXTENSION_CLAIMS">SAIL_HL_X86_EXTENSION_CLAIMS</a></li>
+<li class="k-value"><a href="#L113" title="SAIL_HL_X86_MOVSXD_CLAIMS">SAIL_HL_X86_MOVSXD_CLAIMS</a></li>
+<li class="k-value"><a href="#L125" title="SAIL_HL_X86_BSWAP_CLAIMS">SAIL_HL_X86_BSWAP_CLAIMS</a></li>
+<li class="k-value"><a href="#L140" title="SAIL_HL_X86_SELECT_CLAIMS">SAIL_HL_X86_SELECT_CLAIMS</a></li></ul></details>
+<details open><summary>Loads (6)</summary><ul><li><a href="../generated/x86-select.ml.html">tools/sail/generated/x86-select.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../../../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li><li><a href="report.ml.html">tools/sail/proofs/report.ml</a></li><li><a href="x86-select-lemmas.ml.html">tools/sail/proofs/x86-select-lemmas.ml</a></li><li><a href="fresh-model.ml.html">tools/sail/proofs/fresh-model.ml</a></li><li class="missing">tools/sail/_build/x86-select.ml</li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="149"></pre><pre class="src"><c>(* Condition-code, extension and byte-swap instructions on registers.
+
+   Each claim compares the whole generated relation with s2n-bignum's
+   instruction, for every register, flag and remaining state. The root
+   fixes the opcode byte of dispatch_2byte_gpr, so each condition code
+   (CMOVcc, SETcc) and each BSWAP register is its own root, as docs/X86.md
+   explains; the branch keeps its ModR/M decoding and operand access.
+
+   - CMOVcc at 32 and 64 bits (the widths the s2n-bignum decoder accepts)
+     against x86_CMOV with the matching Condition_ constructor. The
+     32-bit form writes, and so zero-extends, its destination whether or
+     not the condition holds, as x86_CMOV does through GPR32_Z.
+   - SETcc on a REX or legacy byte register.
+   - MOVZX and MOVSX from a byte (REX or legacy) or word register to a
+     32- or 64-bit register. The 64-bit destination needs REX, so there is
+     no legacy 64-bit form.
+   - BSWAP of a 32- or 64-bit register: the low three bits come from the
+     opcode, REX.B is the parameter b.
+   - MOVSXD (63 /r) to a 64-bit register (REX.W) or a 32-bit one, from a
+     32-bit register, against x86_MOVSX. Its opcode branch in
+     decode_execute fetches ModR/M once per processor mode (and holds ARPL
+     for the others); the entry replaces the LongMode call (selected_call
+     0) and leaves the others as original code, dead under the assumption
+     cur_mode = LongMode. *)</c>
+<a s=0>needs</a> <a href="../../../x86/proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="report.ml.html"><g>"tools/sail/proofs/report.ml"</g></a>;;
+<a s=0>needs</a> <a href="x86-select-lemmas.ml.html"><g>"tools/sail/proofs/x86-select-lemmas.ml"</g></a>;;
+<a s=0>needs</a> <a href="fresh-model.ml.html"><g>"tools/sail/proofs/fresh-model.ml"</g></a>;;
+
+<k>let</k> <d s=1>sail_hl_select_standard_new_definition</d> = <m c=0>new_definition</m>;;
+<k>let</k> <d s=5>sail_hl_select_before</d> = <a s=6>definitions</a> ();;
+<k>module</k> <d s=7>Sail_hl_x86_select_model</d> = <k>struct</k>
+<k>let</k> <d s=8>new_definition</d> = <a s=9>Sail_hl_fresh_model</a>.<a s=10>new_definition</a>;;
+<a s=11>loadt</a> <g>"tools/sail/_build/x86-select.ml"</g>;;
+<k>end</k>;;
+<k>open</k> <a s=7>Sail_hl_x86_select_model</a>;;
+<k>let</k> <d s=4>new_definition</d> = <a s=1>sail_hl_select_standard_new_definition</a>;;
+<k>let</k> <d s=12>sail_hl_select_definitions</d> =
+  <a s=13>filter</a> (<k>fun</k> theorem -&gt; not(<a s=14>mem</a> <a href="#L39">theorem</a> <a s=5>sail_hl_select_before</a>))
+    (<a s=6>definitions</a> ());;
+
+<k>let</k> <d s=15>SAIL_HL_X86_SELECT_CONDITIONS</d> =
+  [<g>"O"</g>;<g>"NO"</g>;<g>"B"</g>;<g>"NB"</g>;<g>"Z"</g>;<g>"NZ"</g>;<g>"BE"</g>;<g>"NBE"</g>;<g>"S"</g>;<g>"NS"</g>;<g>"P"</g>;<g>"NP"</g>;<g>"L"</g>;<g>"NL"</g>;<g>"LE"</g>;<g>"NLE"</g>];;
+
+<k>let</k> <d s=16>sail_hl_select_constant</d> root =
+  <g>"sail_hl_"</g> ^ String.concat <g>"_5f"</g> (String.split_on_char '_' <a href="#L45">root</a>);;
+
+<c>(* Prove one statement and report its name and CPU time. *)</c>
+<k>let</k> <d s=17>sail_hl_select_claim</d> root statement tactic =
+  <k>let</k> name = <g>"SAIL_HL_"</g> ^ <a href="#L49">root</a> ^ <g>"_EQ"</g> <k>in</k>
+  print_endline(<a href="#L50">name</a> ^ <g>" starting"</g>);
+  <k>let</k> started = Sys.time() <k>in</k>
+  <k>let</k> theorem = <a s=18>prove</a>(<a s=19>parse_term</a> <a href="#L49">statement</a>, <a href="#L49">tactic</a>) <k>in</k>
+  Printf.printf <g>"CPU: %.3fs\n%!"</g> (Sys.time() -. <a href="#L52">started</a>);
+  <a href="#L50">name</a>,<a href="#L53">theorem</a>;;
+
+<k>let</k> <d s=20>SAIL_HL_X86_CMOV_CLAIMS</d> =
+  List.concat_map (<k>fun</k> condition -&gt;
+    <a s=21>map</a> (<k>fun</k> width -&gt;
+      <k>let</k> root = Printf.sprintf <g>"X86_CMOV%s%d_RR"</g> <a href="#L58">condition</a> <a href="#L59">width</a> <k>in</k>
+      <k>let</k> component = <a s=22>SAIL_HL_X86_GPR_COMPONENT</a> <a href="#L59">width</a> <k>false</k> <k>in</k>
+      <a s=17>sail_hl_select_claim</a> <a href="#L60">root</a> (Printf.sprintf
+        <g>"!d m:4 word. !s t:x86state. %s d m s t &lt;=&gt; \
+         x86_CMOV Condition_%s %s %s s t"</g>
+        (<a s=16>sail_hl_select_constant</a> <a href="#L60">root</a>) <a href="#L58">condition</a>
+        (<a href="#L61">component</a> <g>"d"</g>) (<a href="#L61">component</a> <g>"m"</g>))
+        (<a s=23>SAIL_HL_X86_SELECT_TAC</a> <a s=12>sail_hl_select_definitions</a> [<a href="#L59">width</a>] []
+          [<a s=24>x86_CMOV</a>; <a s=25>condition_semantics</a>])) [64;32])
+    <a s=15>SAIL_HL_X86_SELECT_CONDITIONS</a>;;
+
+<k>let</k> <d s=26>SAIL_HL_X86_SET_CLAIMS</d> =
+  List.concat_map (<k>fun</k> condition -&gt;
+    <a s=21>map</a> (<k>fun</k> legacy -&gt;
+      <k>let</k> root = Printf.sprintf <g>"X86_SET%s8%s_R"</g> <a href="#L72">condition</a>
+        (<k>if</k> <a href="#L73">legacy</a> <k>then</k> <g>"_LEGACY"</g> <k>else</k> <g>""</g>) <k>in</k>
+      <a s=17>sail_hl_select_claim</a> <a href="#L74">root</a> (Printf.sprintf
+        <g>"!m:%d word. !s t:x86state. %s m s t &lt;=&gt; \
+         x86_SET Condition_%s %s s t"</g>
+        (<k>if</k> <a href="#L73">legacy</a> <k>then</k> 3 <k>else</k> 4) (<a s=16>sail_hl_select_constant</a> <a href="#L74">root</a>) <a href="#L72">condition</a>
+        (<a s=22>SAIL_HL_X86_GPR_COMPONENT</a> 8 <a href="#L73">legacy</a> <g>"m"</g>))
+        (<a s=23>SAIL_HL_X86_SELECT_TAC</a> <a s=12>sail_hl_select_definitions</a> [8]
+          (<k>if</k> <a href="#L73">legacy</a> <k>then</k> [<g>"m"</g>] <k>else</k> []) [<a s=27>x86_SET</a>; <a s=25>condition_semantics</a>]))
+      [<k>false</k>;<k>true</k>])
+    <a s=15>SAIL_HL_X86_SELECT_CONDITIONS</a>;;
+
+<c>(* The destination field d of a legacy-encoded extension has three bits;
+   a no-REX 32-bit register is one of the first eight. *)</c>
+<k>let</k> <d s=28>SAIL_HL_X86_EXTENSION_DESTINATION</d> width legacy =
+  <k>let</k> index = <k>if</k> <a href="#L88">legacy</a> <k>then</k> <g>"(word_zx d:4 word)"</g> <k>else</k> <g>"d"</g> <k>in</k>
+  <k>if</k> <a href="#L88">width</a> = 64 <k>then</k> <g>"(registers :&gt; element "</g> ^ <a href="#L89">index</a> ^ <g>")"</g>
+  <k>else</k> <g>"(GPR32_Z(Gpr "</g> ^ <a href="#L89">index</a> ^ <g>" Lower_32))"</g>;;
+
+<k>let</k> <d s=29>SAIL_HL_X86_EXTENSION_CLAIMS</d> =
+  List.concat_map (<k>fun</k> (operation,instruction) -&gt;
+    <a s=21>map</a> (<k>fun</k> (source,legacy,width) -&gt;
+      <k>let</k> root = Printf.sprintf <g>"X86_%s%d_%d%s_RR"</g> <a href="#L94">operation</a> <a href="#L95">width</a> <a href="#L95">source</a>
+        (<k>if</k> <a href="#L95">legacy</a> <k>then</k> <g>"_LEGACY"</g> <k>else</k> <g>""</g>) <k>in</k>
+      <a s=17>sail_hl_select_claim</a> <a href="#L96">root</a> (Printf.sprintf
+        <g>"!d m:%d word. !s t:x86state. %s d m s t &lt;=&gt; x86_%s %s %s s t"</g>
+        (<k>if</k> <a href="#L95">legacy</a> <k>then</k> 3 <k>else</k> 4) (<a s=16>sail_hl_select_constant</a> <a href="#L96">root</a>) <a href="#L94">operation</a>
+        (<a s=28>SAIL_HL_X86_EXTENSION_DESTINATION</a> <a href="#L95">width</a> <a href="#L95">legacy</a>)
+        (<k>if</k> <a href="#L95">source</a> = 16 <k>then</k> <a s=22>SAIL_HL_X86_GPR_COMPONENT</a> 16 <k>false</k> <g>"m"</g>
+         <k>else</k> <a s=22>SAIL_HL_X86_GPR_COMPONENT</a> 8 <a href="#L95">legacy</a> <g>"m"</g>))
+        (<a s=23>SAIL_HL_X86_SELECT_TAC</a> <a s=12>sail_hl_select_definitions</a> [<a href="#L95">width</a>;<a href="#L95">source</a>]
+          (<k>if</k> <a href="#L95">legacy</a> <k>then</k> [<g>"m"</g>] <k>else</k> [])
+          (<a href="#L94">instruction</a> :: <a s=30>SAIL_HL_X86_SX_TRUNCATE</a>)))
+      [8,<k>false</k>,64; 8,<k>false</k>,32; 8,<k>true</k>,32; 16,<k>false</k>,64; 16,<k>false</k>,32])
+    [<g>"MOVZX"</g>,<a s=31>x86_MOVZX</a>; <g>"MOVSX"</g>,<a s=32>x86_MOVSX</a>];;
+
+<c>(* MOVSXD copies a 32-bit register with sign extension to 64 bits (REX.W)
+   or plainly to a 32-bit register. s2n-bignum decodes both as x86_MOVSX
+   with a 32-bit source. *)</c>
+<k>let</k> <d s=33>SAIL_HL_X86_MOVSXD_CLAIMS</d> =
+  <a s=21>map</a> (<k>fun</k> width -&gt;
+    <k>let</k> root = Printf.sprintf <g>"X86_MOVSXD%d_32_RR"</g> <a href="#L114">width</a> <k>in</k>
+    <a s=17>sail_hl_select_claim</a> <a href="#L115">root</a> (Printf.sprintf
+      <g>"!d m:4 word. !s t:x86state. %s d m s t &lt;=&gt; x86_MOVSX %s %s s t"</g>
+      (<a s=16>sail_hl_select_constant</a> <a href="#L115">root</a>)
+      (<a s=22>SAIL_HL_X86_GPR_COMPONENT</a> <a href="#L114">width</a> <k>false</k> <g>"d"</g>)
+      (<a s=22>SAIL_HL_X86_GPR_COMPONENT</a> 32 <k>false</k> <g>"m"</g>))
+      (<a s=23>SAIL_HL_X86_SELECT_TAC</a> <a s=12>sail_hl_select_definitions</a> [<a href="#L114">width</a>;32] []
+        [<a s=32>x86_MOVSX</a>; <a s=34>WORD_SX_TRIVIAL</a>]))
+    [64;32];;
+
+<k>let</k> <d s=35>SAIL_HL_X86_BSWAP_CLAIMS</d> =
+  List.concat_map (<k>fun</k> width -&gt;
+    <a s=21>map</a> (<k>fun</k> low -&gt;
+      <k>let</k> root = Printf.sprintf <g>"X86_BSWAP%d_R%d"</g> <a href="#L126">width</a> <a href="#L127">low</a> <k>in</k>
+      <k>let</k> register = Printf.sprintf <g>"(word_join (b:1 word) (word %d:3 word):4 word)"</g> <a href="#L127">low</a> <k>in</k>
+      <a s=17>sail_hl_select_claim</a> <a href="#L128">root</a> (Printf.sprintf
+        <g>"!b:1 word. !s t:x86state. %s b s t &lt;=&gt; x86_BSWAP %s s t"</g>
+        (<a s=16>sail_hl_select_constant</a> <a href="#L128">root</a>)
+        (<k>if</k> <a href="#L126">width</a> = 64 <k>then</k> <g>"(registers :&gt; element "</g> ^ <a href="#L129">register</a> ^ <g>")"</g>
+         <k>else</k> <g>"(GPR32_Z(Gpr "</g> ^ <a href="#L129">register</a> ^ <g>" Lower_32))"</g>))
+        (<a s=36>SAIL_HL_X86_SCALAR_TAC</a> <a s=12>sail_hl_select_definitions</a> [<a href="#L126">width</a>] []
+          (<a s=37>x86_BSWAP</a> :: <a s=38>SAIL_HL_X86_BSWAP_FACTS</a>)))
+      (0<a s=39>--</a>7))
+    [64;32];;
+
+<k>let</k> <d s=40>SAIL_HL_X86_SELECT_CLAIMS</d> =
+  <a s=20>SAIL_HL_X86_CMOV_CLAIMS</a> @ <a s=26>SAIL_HL_X86_SET_CLAIMS</a> @
+  <a s=29>SAIL_HL_X86_EXTENSION_CLAIMS</a> @ <a s=33>SAIL_HL_X86_MOVSXD_CLAIMS</a> @
+  <a s=35>SAIL_HL_X86_BSWAP_CLAIMS</a>;;
+<k>if</k> <a s=41>length</a> <a s=40>SAIL_HL_X86_SELECT_CLAIMS</a> &lt;&gt; 92 ||
+   <a s=41>length</a>(<a s=42>setify</a>(<a s=21>map</a> fst <a s=40>SAIL_HL_X86_SELECT_CLAIMS</a>)) &lt;&gt; 92 <k>then</k>
+  failwith <g>"wrong select claim inventory"</g>;;
+List.iter <a s=43>sail_hl_report</a> <a s=40>SAIL_HL_X86_SELECT_CLAIMS</a>;;
+<a s=44>check_axioms</a> ();;
+print_endline <g>"SAIL_HOL_LIGHT_X86_SELECT_PROOFS_OK"</g>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[797,""],[69,"../../../../hol-light/drule.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[765,"fresh-model.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[785,"x86-gpr-lemmas.ml.html"],[796,"x86-select-lemmas.ml.html"],[1192,"../../../x86/proofs/x86.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[795,"x86-scalar-lemmas.ml.html"],[766,"report.ml.html"],[78,"../../../../hol-light/hol_lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,30,1],[2,575,19],[3,150,27],[1,37,4],[1,31,2],[4,587,66],[1,32,0],[1,33,3],[5,13,0],[5,14,1],[0,113,11],[1,38,5],[6,215,38],[6,274,48],[1,42,6],[1,45,7],[1,49,8],[7,907,115],[8,564,24],[1,57,9],[6,48,12],[9,306,4],[10,71,5],[11,981,262],[11,437,209],[1,71,10],[11,1671,325],[1,88,11],[1,93,12],[10,52,3],[11,1217,285],[11,1211,284],[1,113,13],[12,3707,521],[1,125,14],[13,75,3],[11,914,254],[10,27,2],[6,188,33],[1,140,15],[6,210,37],[6,367,64],[14,466,25],[15,111,2]];window.HOLDOC_SETS=[[2,3,4]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

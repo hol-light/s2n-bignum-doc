@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/utils/keccak_spec.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/utils/keccak_spec.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/utils/keccak_spec.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (9)</summary><ul class="outline"><li class="k-definition"><a href="#L25" title="round_constants">round_constants</a></li>
+<li class="k-constant"><a href="#L26" title="round_constants">round_constants</a></li>
+<li class="k-definition"><a href="#L54" title="keccak_round">keccak_round</a></li>
+<li class="k-constant"><a href="#L55" title="keccak_round">keccak_round</a></li>
+<li class="k-definition"><a href="#L169" title="keccak">keccak</a></li>
+<li class="k-constant"><a href="#L170" title="keccak">keccak</a></li>
+<li class="k-theorem"><a href="#L177" title="LENGTH_KECCAK">LENGTH_KECCAK</a></li>
+<li class="k-theorem"><a href="#L183" title="LENGTH_EQ_25">LENGTH_EQ_25</a></li>
+<li class="k-value"><a href="#L204" title="KECCAK_BITBLAST_TAC">KECCAK_BITBLAST_TAC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../../../../hol-light/Library/words.ml.html">Library/words.ml</a></li></ul></details>
+<details><summary>Loaded by (8)</summary><ul><li><a href="../sha3_keccak2_f1600.ml.html">arm/proofs/sha3_keccak2_f1600.ml</a></li><li><a href="../sha3_keccak2_f1600_alt.ml.html">arm/proofs/sha3_keccak2_f1600_alt.ml</a></li><li><a href="../sha3_keccak4_f1600.ml.html">arm/proofs/sha3_keccak4_f1600.ml</a></li><li><a href="../sha3_keccak4_f1600_alt.ml.html">arm/proofs/sha3_keccak4_f1600_alt.ml</a></li><li><a href="../sha3_keccak4_f1600_alt2.ml.html">arm/proofs/sha3_keccak4_f1600_alt2.ml</a></li><li><a href="../sha3_keccak_f1600.ml.html">arm/proofs/sha3_keccak_f1600.ml</a></li><li><a href="../sha3_keccak_f1600_alt.ml.html">arm/proofs/sha3_keccak_f1600_alt.ml</a></li><li><a href="../sha3_keccak_f1600_alt2.ml.html">arm/proofs/sha3_keccak_f1600_alt2.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="278"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Specification of Keccac (https://keccak.team/keccak_specs_summary.html).  *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="../../../../hol-light/Library/words.ml.html"><g>"Library/words.ml"</g></a>;;
+
+<c>(*** Some abbreviations on top of the word library ***)</c>
+
+<a s=1>parse_as_prefix</a> <g>"~~"</g>;;
+<a s=2>override_interface</a>(<g>"~~"</g>,<t>`<a s=3>word_not</a>:N <a s=4>word</a>-&gt;N <a s=4>word</a>`</t>);;
+<a s=5>parse_as_infix</a>(<g>"&amp;&amp;"</g>,(13,<g>"right"</g>));;
+<a s=2>override_interface</a>(<g>"&amp;&amp;"</g>,<t>`<a s=6>word_and</a>:N <a s=4>word</a>-&gt;N <a s=4>word</a>-&gt;N <a s=4>word</a>`</t>);;
+<a s=5>parse_as_infix</a>(<g>"||"</g>,(13,<g>"right"</g>));;
+<a s=2>override_interface</a>(<g>"^^"</g>,<t>`<a s=7>word_xor</a>:N <a s=4>word</a>-&gt;N <a s=4>word</a>-&gt;N <a s=4>word</a>`</t>);;
+<a s=5>parse_as_infix</a>(<g>"^^"</g>,(13,<g>"right"</g>));;
+<a s=2>override_interface</a>(<g>"||"</g>,<t>`<a s=8>word_or</a>:N <a s=4>word</a>-&gt;N <a s=4>word</a>-&gt;N <a s=4>word</a>`</t>);;
+
+<c>(*** Keccak round constants RC[i] for i = 0..23 ***)</c>
+
+<k>let</k> <d s=9>round_constants</d> = <a s=10>define</a>
+ <t>`<d s=11>round_constants</d>:<a s=12>int64</a> <a s=13>list</a> =
+   [<a s=14>word</a> 0x0000000000000001;
+    <a s=14>word</a> 0x0000000000008082;
+    <a s=14>word</a> 0x800000000000808a;
+    <a s=14>word</a> 0x8000000080008000;
+    <a s=14>word</a> 0x000000000000808b;
+    <a s=14>word</a> 0x0000000080000001;
+    <a s=14>word</a> 0x8000000080008081;
+    <a s=14>word</a> 0x8000000000008009;
+    <a s=14>word</a> 0x000000000000008a;
+    <a s=14>word</a> 0x0000000000000088;
+    <a s=14>word</a> 0x0000000080008009;
+    <a s=14>word</a> 0x000000008000000a;
+    <a s=14>word</a> 0x000000008000808b;
+    <a s=14>word</a> 0x800000000000008b;
+    <a s=14>word</a> 0x8000000000008089;
+    <a s=14>word</a> 0x8000000000008003;
+    <a s=14>word</a> 0x8000000000008002;
+    <a s=14>word</a> 0x8000000000000080;
+    <a s=14>word</a> 0x000000000000800a;
+    <a s=14>word</a> 0x800000008000000a;
+    <a s=14>word</a> 0x8000000080008081;
+    <a s=14>word</a> 0x8000000000008080;
+    <a s=14>word</a> 0x0000000080000001;
+    <a s=14>word</a> 0x8000000080008008]`</t>;;
+
+<c>(*** An individual round, with input and output lists in row-major order ***)</c>
+
+<k>let</k> <d s=15>keccak_round</d> = <a s=10>define</a>
+ <t>`(<d s=16>keccak_round</d>:<a s=12>int64</a> -&gt; <a s=12>int64</a> <a s=13>list</a>-&gt;<a s=12>int64</a> <a s=13>list</a>) RCi Alist =
+  let A00 = <a s=17>EL</a>  0 Alist
+  and A10 = <a s=17>EL</a>  1 Alist
+  and A20 = <a s=17>EL</a>  2 Alist
+  and A30 = <a s=17>EL</a>  3 Alist
+  and A40 = <a s=17>EL</a>  4 Alist
+  and A01 = <a s=17>EL</a>  5 Alist
+  and A11 = <a s=17>EL</a>  6 Alist
+  and A21 = <a s=17>EL</a>  7 Alist
+  and A31 = <a s=17>EL</a>  8 Alist
+  and A41 = <a s=17>EL</a>  9 Alist
+  and A02 = <a s=17>EL</a> 10 Alist
+  and A12 = <a s=17>EL</a> 11 Alist
+  and A22 = <a s=17>EL</a> 12 Alist
+  and A32 = <a s=17>EL</a> 13 Alist
+  and A42 = <a s=17>EL</a> 14 Alist
+  and A03 = <a s=17>EL</a> 15 Alist
+  and A13 = <a s=17>EL</a> 16 Alist
+  and A23 = <a s=17>EL</a> 17 Alist
+  and A33 = <a s=17>EL</a> 18 Alist
+  and A43 = <a s=17>EL</a> 19 Alist
+  and A04 = <a s=17>EL</a> 20 Alist
+  and A14 = <a s=17>EL</a> 21 Alist
+  and A24 = <a s=17>EL</a> 22 Alist
+  and A34 = <a s=17>EL</a> 23 Alist
+  and A44 = <a s=17>EL</a> 24 Alist in
+  let C0 = A00 ^^ A01 ^^ A02 ^^ A03 ^^ A04
+  and C1 = A10 ^^ A11 ^^ A12 ^^ A13 ^^ A14
+  and C2 = A20 ^^ A21 ^^ A22 ^^ A23 ^^ A24
+  and C3 = A30 ^^ A31 ^^ A32 ^^ A33 ^^ A34
+  and C4 = A40 ^^ A41 ^^ A42 ^^ A43 ^^ A44 in
+  let <a s=18>D0</a> = C4 ^^ <a s=19>word_rol</a> C1 1
+  and <a s=20>D1</a> = C0 ^^ <a s=19>word_rol</a> C2 1
+  and <a s=21>D2</a> = C1 ^^ <a s=19>word_rol</a> C3 1
+  and <a s=22>D3</a> = C2 ^^ <a s=19>word_rol</a> C4 1
+  and <a s=23>D4</a> = C3 ^^ <a s=19>word_rol</a> C0 1 in
+  let At00 = A00 ^^ <a s=18>D0</a>
+  and At01 = A01 ^^ <a s=18>D0</a>
+  and At02 = A02 ^^ <a s=18>D0</a>
+  and At03 = A03 ^^ <a s=18>D0</a>
+  and At04 = A04 ^^ <a s=18>D0</a>
+  and At10 = A10 ^^ <a s=20>D1</a>
+  and At11 = A11 ^^ <a s=20>D1</a>
+  and At12 = A12 ^^ <a s=20>D1</a>
+  and At13 = A13 ^^ <a s=20>D1</a>
+  and At14 = A14 ^^ <a s=20>D1</a>
+  and At20 = A20 ^^ <a s=21>D2</a>
+  and At21 = A21 ^^ <a s=21>D2</a>
+  and At22 = A22 ^^ <a s=21>D2</a>
+  and At23 = A23 ^^ <a s=21>D2</a>
+  and At24 = A24 ^^ <a s=21>D2</a>
+  and At30 = A30 ^^ <a s=22>D3</a>
+  and At31 = A31 ^^ <a s=22>D3</a>
+  and At32 = A32 ^^ <a s=22>D3</a>
+  and At33 = A33 ^^ <a s=22>D3</a>
+  and At34 = A34 ^^ <a s=22>D3</a>
+  and At40 = A40 ^^ <a s=23>D4</a>
+  and At41 = A41 ^^ <a s=23>D4</a>
+  and At42 = A42 ^^ <a s=23>D4</a>
+  and At43 = A43 ^^ <a s=23>D4</a>
+  and At44 = A44 ^^ <a s=23>D4</a> in
+  let B00 = <a s=19>word_rol</a> At00  0
+  and B01 = <a s=19>word_rol</a> At30 28
+  and B02 = <a s=19>word_rol</a> At10  1
+  and B03 = <a s=19>word_rol</a> At40 27
+  and B04 = <a s=19>word_rol</a> At20 62
+  and B10 = <a s=19>word_rol</a> At11 44
+  and B11 = <a s=19>word_rol</a> At41 20
+  and B12 = <a s=19>word_rol</a> At21  6
+  and B13 = <a s=19>word_rol</a> At01 36
+  and B14 = <a s=19>word_rol</a> At31 55
+  and B20 = <a s=19>word_rol</a> At22 43
+  and B21 = <a s=19>word_rol</a> At02  3
+  and B22 = <a s=19>word_rol</a> At32 25
+  and B23 = <a s=19>word_rol</a> At12 10
+  and B24 = <a s=19>word_rol</a> At42 39
+  and B30 = <a s=19>word_rol</a> At33 21
+  and B31 = <a s=19>word_rol</a> At13 45
+  and B32 = <a s=19>word_rol</a> At43  8
+  and B33 = <a s=19>word_rol</a> At23 15
+  and B34 = <a s=19>word_rol</a> At03 41
+  and B40 = <a s=19>word_rol</a> At44 14
+  and B41 = <a s=19>word_rol</a> At24 61
+  and B42 = <a s=19>word_rol</a> At04 18
+  and B43 = <a s=19>word_rol</a> At34 56
+  and B44 = <a s=19>word_rol</a> At14  2 in
+  [(B00 ^^ (~~B10 &amp;&amp; B20)) ^^ RCi;
+   B10 ^^ (~~B20 &amp;&amp; B30);
+   B20 ^^ (~~B30 &amp;&amp; B40);
+   B30 ^^ (~~B40 &amp;&amp; B00);
+   B40 ^^ (~~B00 &amp;&amp; B10);
+   B01 ^^ (~~B11 &amp;&amp; B21);
+   B11 ^^ (~~B21 &amp;&amp; B31);
+   B21 ^^ (~~B31 &amp;&amp; B41);
+   B31 ^^ (~~B41 &amp;&amp; B01);
+   B41 ^^ (~~B01 &amp;&amp; B11);
+   B02 ^^ (~~B12 &amp;&amp; B22);
+   B12 ^^ (~~B22 &amp;&amp; B32);
+   B22 ^^ (~~B32 &amp;&amp; B42);
+   B32 ^^ (~~B42 &amp;&amp; B02);
+   B42 ^^ (~~B02 &amp;&amp; B12);
+   B03 ^^ (~~B13 &amp;&amp; B23);
+   B13 ^^ (~~B23 &amp;&amp; B33);
+   B23 ^^ (~~B33 &amp;&amp; B43);
+   B33 ^^ (~~B43 &amp;&amp; B03);
+   B43 ^^ (~~B03 &amp;&amp; B13);
+   B04 ^^ (~~B14 &amp;&amp; B24);
+   B14 ^^ (~~B24 &amp;&amp; B34);
+   B24 ^^ (~~B34 &amp;&amp; B44);
+   B34 ^^ (~~B44 &amp;&amp; B04);
+   B44 ^^ (~~B04 &amp;&amp; B14)]`</t>;;
+
+<c>(*** Hence a recursive definition of n rounds starting from l ***)</c>
+
+<k>let</k> <d s=24>keccak</d> = <a s=10>define</a>
+ <t>`<d s=25>keccak</d> 0 l = l <a s=26>/\</a>
+  <a s=25>keccak</a> (n <m c=0>+</m> 1) l = <a s=16>keccak_round</a> (<a s=17>EL</a> n <a s=11>round_constants</a>) (<a s=25>keccak</a> n l)`</t>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* A few lemmas that are useful when reasoning about Keccak.                 *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=29>LENGTH_KECCAK</d> = <a s=30>prove</a>
+ (<t>`<a s=31>!</a><v>A</v> <v>i</v>. <a s=32>LENGTH</a> <v>A</v> = 25 <a s=33>==&gt;</a> <a s=32>LENGTH</a>(<a s=25>keccak</a> <v>i</v> <v>A</v>) = 25`</t>,
+  <a s=34>REWRITE_TAC</a>[<a s=35>RIGHT_FORALL_IMP_THM</a>] <a s=36>THEN</a> <a s=37>GEN_TAC</a> <a s=36>THEN</a> <a s=38>DISCH_TAC</a> <a s=36>THEN</a>
+  <a s=39>INDUCT_TAC</a> <a s=36>THEN</a> <a s=40>ASM_REWRITE_TAC</a>[<a s=24>keccak</a>; <a s=41>ADD1</a>; <a s=15>keccak_round</a>] <a s=36>THEN</a>
+  <a s=42>REPEAT</a> <a s=43>LET_TAC</a> <a s=36>THEN</a> <a s=44>CONV_TAC</a>(<a s=45>LAND_CONV</a> <a s=46>LENGTH_CONV</a>) <a s=36>THEN</a> <a s=47>REFL_TAC</a>);;
+
+<k>let</k> <d s=48>LENGTH_EQ_25</d> = <a s=30>prove</a>
+ (<t>`<a s=31>!</a><v>l</v>:A <a s=13>list</a>.
+        <a s=32>LENGTH</a> <v>l</v> = 25 &lt;=&gt;
+        <v>l</v> = [<a s=17>EL</a> 0 <v>l</v>; <a s=17>EL</a> 1 <v>l</v>; <a s=17>EL</a> 2 <v>l</v>; <a s=17>EL</a> 3 <v>l</v>; <a s=17>EL</a> 4 <v>l</v>;
+             <a s=17>EL</a> 5 <v>l</v>; <a s=17>EL</a> 6 <v>l</v>; <a s=17>EL</a> 7 <v>l</v>; <a s=17>EL</a> 8 <v>l</v>; <a s=17>EL</a> 9 <v>l</v>;
+             <a s=17>EL</a> 10 <v>l</v>; <a s=17>EL</a> 11 <v>l</v>; <a s=17>EL</a> 12 <v>l</v>; <a s=17>EL</a> 13 <v>l</v>; <a s=17>EL</a> 14 <v>l</v>;
+             <a s=17>EL</a> 15 <v>l</v>; <a s=17>EL</a> 16 <v>l</v>; <a s=17>EL</a> 17 <v>l</v>; <a s=17>EL</a> 18 <v>l</v>; <a s=17>EL</a> 19 <v>l</v>;
+             <a s=17>EL</a> 20 <v>l</v>; <a s=17>EL</a> 21 <v>l</v>; <a s=17>EL</a> 22 <v>l</v>; <a s=17>EL</a> 23 <v>l</v>; <a s=17>EL</a> 24 <v>l</v>]`</t>,
+  <a s=37>GEN_TAC</a> <a s=36>THEN</a> <a s=49>EQ_TAC</a> <a s=50>THENL</a>
+   [<a s=44>CONV_TAC</a>(<a s=45>LAND_CONV</a>(<a s=51>TOP_DEPTH_CONV</a> <a s=52>num_CONV</a>)) <a s=36>THEN</a>
+    <a s=34>REWRITE_TAC</a>[<a s=53>LENGTH_EQ_CONS</a>; <a s=54>LENGTH_EQ_NIL</a>] <a s=36>THEN</a>
+    <a s=55>STRIP_TAC</a> <a s=36>THEN</a> <a s=40>ASM_REWRITE_TAC</a>[<a s=56>CONS_11</a>] <a s=36>THEN</a>
+    <a s=44>CONV_TAC</a>(<a s=57>ONCE_DEPTH_CONV</a> <a s=58>EL_CONV</a>) <a s=36>THEN</a> <a s=34>REWRITE_TAC</a>[];
+    <a s=59>DISCH_THEN</a> <a s=60>SUBST1_TAC</a> <a s=36>THEN</a> <a s=34>REWRITE_TAC</a>[<a s=61>LENGTH</a>] <a s=36>THEN</a> <a s=62>ARITH_TAC</a>]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Some custom normalization for logical equivalence and conjunction, which  *)</c>
+<c>(* is enough to handle the shallow differences in various ways of expressing *)</c>
+<c>(* Keccak-related operations, to avoid the overkill of using a SAT solver.   *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=63>KECCAK_BITBLAST_TAC</d> =
+  <k>let</k> IFF_NOT_CONV =
+    <k>let</k> pth = <m c=1>TAUT</m>
+     <t>`((<a s=66>~</a>p &lt;=&gt; q) &lt;=&gt; <a s=66>~</a>(p &lt;=&gt; q)) <a s=26>/\</a>
+      ((p &lt;=&gt; <a s=66>~</a>q) &lt;=&gt; <a s=66>~</a>(p &lt;=&gt; q))`</t> <k>in</k>
+    <a s=67>GEN_REWRITE_CONV</a> <a s=68>REDEPTH_CONV</a> [<a href="#L206">pth</a>; <a s=69>NOT_CLAUSES</a>; <a s=70>EQ_CLAUSES</a>] <k>in</k>
+  <k>let</k> [conv_e;conv_l;conv_r; conv_1e;conv_1r;
+       conv_e1;conv_l1;conv_r1; conv_ee; conv_11; conv_t] =
+    <a s=71>map</a> (<k>fun</k> tm -&gt; <a s=67>GEN_REWRITE_CONV</a> <a s=72>I</a> [<m c=1>TAUT</m> <a href="#L212">tm</a>])
+   [<t>`((p &lt;=&gt; q1) &lt;=&gt; (p &lt;=&gt; q2)) = (q1 &lt;=&gt; q2)`</t>;
+    <t>`((p1 &lt;=&gt; q1) &lt;=&gt; (p2 &lt;=&gt; q2)) = (p1 &lt;=&gt; (q1 &lt;=&gt; (p2 &lt;=&gt; q2)))`</t>;
+    <t>`((p1 &lt;=&gt; q1) &lt;=&gt; (p2 &lt;=&gt; q2)) = (p2 &lt;=&gt; (p1 &lt;=&gt; q1) &lt;=&gt; q2)`</t>;
+    <t>`(p &lt;=&gt; (p &lt;=&gt; q2)) = q2`</t>;
+    <t>`(p &lt;=&gt; (p2 &lt;=&gt; q2)) = (p2 &lt;=&gt; (p &lt;=&gt; q2))`</t>;
+    <t>`((p &lt;=&gt; q1) &lt;=&gt; p) = q1`</t>;
+    <t>`((p1 &lt;=&gt; q1) &lt;=&gt; p) = (p1 &lt;=&gt; (q1 &lt;=&gt; p))`</t>;
+    <t>`((p1 &lt;=&gt; q1) &lt;=&gt; p) = (p &lt;=&gt; (p1 &lt;=&gt; q1))`</t>;
+    <t>`(p &lt;=&gt; p) &lt;=&gt; <a s=73>T</a>`</t>;
+    <t>`(p &lt;=&gt; q) &lt;=&gt; (q &lt;=&gt; p)`</t>;
+    <t>`(p &lt;=&gt; <a s=73>T</a>) &lt;=&gt; p`</t>] <k>in</k>
+  <k>let</k> <k>rec</k> IFF_MERGE_CONV tm =
+    <k>match</k> <a href="#L224">tm</a> <k>with</k>
+      Comb(Comb(e,Comb(Comb(Const(<g>"="</g>,_),p1),q1)),
+           Comb(Comb(Const(<g>"="</g>,_),p2),q2)) -&gt;
+          <k>if</k> <a href="#L226">p1</a> = <a href="#L227">p2</a> <k>then</k> (<a href="#L210">conv_e</a> <a s=74>THENC</a> <a href="#L224">IFF_MERGE_CONV</a>) <a href="#L224">tm</a>
+          <k>else</k> <k>if</k> <a href="#L226">p1</a> &lt; <a href="#L227">p2</a> <k>then</k> (<a href="#L210">conv_l</a> <a s=74>THENC</a> IFF_RAND_CONV) <a href="#L224">tm</a>
+          <k>else</k> (<a href="#L210">conv_r</a> <a s=74>THENC</a> IFF_RAND_CONV) <a href="#L224">tm</a>
+    | Comb(Comb(e,p),Comb(Comb(Const(<g>"="</g>,_),p2),q2)) -&gt;
+          <k>if</k> <a href="#L231">p</a> = <a href="#L231">p2</a> <k>then</k> <a href="#L210">conv_1e</a> <a href="#L224">tm</a>
+          <k>else</k> <k>if</k> <a href="#L231">p</a> &lt; <a href="#L231">p2</a> <k>then</k> <a s=75>REFL</a> <a href="#L224">tm</a>
+          <k>else</k> (<a href="#L210">conv_1r</a> <a s=74>THENC</a> IFF_RAND_CONV) <a href="#L224">tm</a>
+    | Comb(Comb(e,Comb(Comb(Const(<g>"="</g>,_),p1),q1)),p) -&gt;
+          <k>if</k> <a href="#L235">p</a> = <a href="#L235">p1</a> <k>then</k> <a href="#L211">conv_e1</a> <a href="#L224">tm</a>
+          <k>else</k> <k>if</k> <a href="#L235">p1</a> &lt; <a href="#L235">p</a> <k>then</k> (<a href="#L211">conv_l1</a> <a s=74>THENC</a> IFF_RAND_CONV) <a href="#L224">tm</a>
+          <k>else</k> (<a href="#L211">conv_r1</a> <a s=74>THENC</a> IFF_RAND_CONV) <a href="#L224">tm</a>
+    | Comb(Comb(e,p),q) -&gt;
+          <k>if</k> <a href="#L239">p</a> = <a href="#L239">q</a> <k>then</k> <a href="#L211">conv_ee</a> <a href="#L224">tm</a>
+          <k>else</k> <k>if</k> <a href="#L239">p</a> &lt; <a href="#L239">q</a> <k>then</k> <a s=75>REFL</a> <a href="#L224">tm</a>
+          <k>else</k> <a href="#L211">conv_11</a> <a href="#L224">tm</a>
+    | _ -&gt; <a s=75>REFL</a> <a href="#L224">tm</a>
+  <k>and</k> IFF_RAND_CONV tm =
+    <k>let</k> th = <a s=76>RAND_CONV</a> <a href="#L224">IFF_MERGE_CONV</a> <a href="#L244">tm</a> <k>in</k>
+    <a s=77>CONV_RULE</a>(<a s=76>RAND_CONV</a>(<a s=78>TRY_CONV</a> <a href="#L211">conv_t</a>)) <a href="#L245">th</a> <k>in</k>
+  <k>let</k> <k>rec</k> IFF_CANON_CONV tm =
+    <k>match</k> <a href="#L247">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"="</g>,Tyapp(<g>"fun"</g>,[Tyapp(<g>"bool"</g>,[]);_])),l),r) -&gt;
+          (<a s=79>BINOP_CONV</a> <a href="#L247">IFF_CANON_CONV</a> <a s=74>THENC</a> <a href="#L224">IFF_MERGE_CONV</a>) <a href="#L247">tm</a>
+    | _ -&gt; <a s=75>REFL</a> <a href="#L247">tm</a> <k>in</k>
+  <k>let</k> <k>rec</k> IFF_ATOM_CONV conv tm =
+    <k>match</k> <a href="#L252">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"="</g>,Tyapp(<g>"fun"</g>,[Tyapp(<g>"bool"</g>,[]);_])),l),r) -&gt;
+        <a s=79>BINOP_CONV</a> (<a href="#L252">IFF_ATOM_CONV</a> <a href="#L252">conv</a>) <a href="#L252">tm</a>
+    | _ -&gt; <a href="#L252">conv</a> <a href="#L252">tm</a> <k>in</k>
+  <k>let</k> <k>rec</k> AND_ATOM_CONV conv tm =
+    <k>match</k> <a href="#L257">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"/\\"</g>,_),l),r) -&gt;
+        <a s=79>BINOP_CONV</a> (<a href="#L257">AND_ATOM_CONV</a> <a href="#L257">conv</a>) <a href="#L257">tm</a>
+    | _ -&gt; <a href="#L257">conv</a> <a href="#L257">tm</a> <k>in</k>
+  <k>let</k> <k>rec</k> IFF_NORM_CONV tm =
+    <k>match</k> <a href="#L262">tm</a> <k>with</k>
+        Comb(Comb(Const(<g>"/\\"</g>,_),l),r) -&gt;
+          <k>let</k> th = <a href="#L257">AND_ATOM_CONV</a> <a href="#L262">IFF_NORM_CONV</a> <a href="#L262">tm</a> <k>in</k>
+          <a s=77>CONV_RULE</a> (<a s=76>RAND_CONV</a> <a s=80>CONJ_CANON_CONV</a>) <a href="#L265">th</a>
+      | Comb(Comb(Const(<g>"="</g>,Tyapp(<g>"fun"</g>,[Tyapp(<g>"bool"</g>,[]);_])),l),r) -&gt;
+          <k>let</k> th = <a href="#L252">IFF_ATOM_CONV</a> <a href="#L262">IFF_NORM_CONV</a> <a href="#L262">tm</a> <k>in</k>
+          <a s=77>CONV_RULE</a> (<a s=76>RAND_CONV</a> <a href="#L247">IFF_CANON_CONV</a>) <a href="#L268">th</a>
+      | Comb(Const(<g>"~"</g>,_),l) -&gt; <a s=76>RAND_CONV</a> <a href="#L262">IFF_NORM_CONV</a> <a href="#L262">tm</a>
+      | _ -&gt; <a s=75>REFL</a> <a href="#L262">tm</a> <k>in</k>
+  <a s=81>POP_ASSUM_LIST</a>(<a s=82>K</a> <a s=83>ALL_TAC</a>) <a s=36>THEN</a>
+  <a s=34>REWRITE_TAC</a>[<a s=84>WORD_RULE</a> <t>`<a s=85>word_add</a> x x = <a s=86>word_shl</a> x 1`</t>] <a s=36>THEN</a>
+  <a s=87>MEMOIZED_BITBLAST_THEN</a>(<a s=82>K</a> <a s=83>ALL_TAC</a>) <a s=36>THEN</a>
+  <a s=44>CONV_TAC</a>(<a href="#L257">AND_ATOM_CONV</a>
+   (<a s=79>BINOP_CONV</a>(<a href="#L205">IFF_NOT_CONV</a> <a s=74>THENC</a> <a href="#L262">IFF_NORM_CONV</a>) <a s=74>THENC</a>
+    <a s=67>GEN_REWRITE_CONV</a> <a s=72>I</a> [<a s=88>REFL_CLAUSE</a>])) <a s=36>THEN</a>
+  <a s=34>REWRITE_TAC</a>[] <a s=36>THEN</a> <a s=89>NO_TAC</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[101,"../../../../hol-light/printer.ml.html"],[100,"../../../../hol-light/preterm.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[501,""],[68,"../../../../hol-light/define.ml.html"],[83,"../../../../hol-light/ind_types.ml.html"],[89,"../../../../hol-light/lists.ml.html"],[387,"../instruction.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[85,"../../../../hol-light/int.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[114,"../../../../hol-light/theorems.ml.html"],[97,"../../../../hol-light/nums.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[66,"../../../../hol-light/class.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[64,"../../../../hol-light/canon.ml.html"],[570,"../../../common/words2.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,78,16],[2,53,7],[3,1908,977],[3,397,1034],[1,85,20],[3,1957,978],[3,2125,980],[3,2074,979],[4,25,0],[5,960,40],[4,26,6],[3,422,1039],[6,976,92],[3,535,956],[4,54,1],[4,55,7],[7,104,165],[8,295,690],[3,2954,995],[8,296,691],[8,297,692],[8,298,693],[8,299,694],[4,169,2],[4,170,8],[9,98,68],[10,105,570],[11,49,270],[4,177,3],[12,907,115],[9,244,70],[7,43,153],[9,159,69],[13,666,55],[14,329,53],[12,134,8],[12,518,65],[12,432,57],[15,165,21],[13,675,59],[11,137,19],[12,183,16],[16,505,58],[12,350,46],[17,145,23],[7,752,137],[12,366,47],[4,183,4],[12,451,59],[12,134,9],[17,217,34],[18,1499,44],[7,214,43],[7,210,42],[12,688,89],[7,178,36],[17,214,31],[7,781,138],[12,639,79],[12,404,53],[7,42,5],[10,2190,493],[4,204,5],[19,171,19],[19,371,52],[9,429,74],[13,621,39],[17,216,33],[19,188,21],[14,135,22],[20,48,12],[20,20,3],[9,77,67],[17,101,14],[21,498,53],[17,139,22],[17,344,40],[17,127,20],[17,195,29],[22,82,3],[12,267,36],[20,22,4],[12,177,14],[3,3360,488],[3,2165,981],[3,2624,991],[23,553,52],[14,21,1],[12,174,13]];window.HOLDOC_SETS=[[27,28],[64,65]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

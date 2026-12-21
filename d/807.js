@@ -1,0 +1,1 @@
+HOLDOC.defs(807,[["value","mk_noibt_subroutine_safe_spec","","tools/x86_safety_spec_generator.ml:11"],["value","generate_four_variants_of_x86_safety_specs","","tools/x86_safety_spec_generator.ml:140"]]);

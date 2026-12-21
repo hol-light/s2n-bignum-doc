@@ -1,0 +1,1 @@
+HOLDOC.shard("_g",[["_GUARDED_PATTERN","_GUARDED_PATTERN","definition","hol-light/pair.ml.html#L35","HOL Light: pair.ml"],["_GUARDED_PATTERN","_GUARDED_PATTERN","constant","hol-light/pair.ml.html#L36","HOL Light: pair.ml"]]);

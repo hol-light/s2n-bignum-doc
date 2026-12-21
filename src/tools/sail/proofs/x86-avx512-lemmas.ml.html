@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-avx512-lemmas.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-avx512-lemmas.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-avx512-lemmas.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (12)</summary><ul class="outline"><li class="k-theorem"><a href="#L10" title="SAIL_HL_X86_AVX512_COND_TF">SAIL_HL_X86_AVX512_COND_TF</a></li>
+<li class="k-value"><a href="#L20" title="SAIL_HL_X86_AVX512_MASK_CHAIN">SAIL_HL_X86_AVX512_MASK_CHAIN</a></li>
+<li class="k-theorem"><a href="#L50" title="SAIL_HL_X86_AVX512_IS_NONZERO">SAIL_HL_X86_AVX512_IS_NONZERO</a></li>
+<li class="k-theorem"><a href="#L70" title="SAIL_HL_X86_AVX512_ZERO_FLAG">SAIL_HL_X86_AVX512_ZERO_FLAG</a></li>
+<li class="k-theorem"><a href="#L76" title="SAIL_HL_X86_AVX512_SX_NOT_BITVAL">SAIL_HL_X86_AVX512_SX_NOT_BITVAL</a></li>
+<li class="k-value"><a href="#L88" title="SAIL_HL_X86_AVX512_ALL_ONES">SAIL_HL_X86_AVX512_ALL_ONES</a></li>
+<li class="k-theorem"><a href="#L98" title="SAIL_HL_X86_AVX512_SELECTOR_BITS">SAIL_HL_X86_AVX512_SELECTOR_BITS</a></li>
+<li class="k-value"><a href="#L104" title="SAIL_HL_X86_AVX512_MASK_REWRITES">SAIL_HL_X86_AVX512_MASK_REWRITES</a></li>
+<li class="k-value"><a href="#L120" title="SAIL_HL_X86_AVX512_MASKED_TAC">SAIL_HL_X86_AVX512_MASKED_TAC</a></li>
+<li class="k-theorem"><a href="#L140" title="SAIL_HL_X86_AVX512_REGISTER_NUMBER">SAIL_HL_X86_AVX512_REGISTER_NUMBER</a></li>
+<li class="k-value"><a href="#L152" title="SAIL_HL_X86_AVX512_MASKED_CLAIM_WITH">SAIL_HL_X86_AVX512_MASKED_CLAIM_WITH</a></li>
+<li class="k-value"><a href="#L183" title="SAIL_HL_X86_AVX512_MASKED_CLAIM">SAIL_HL_X86_AVX512_MASKED_CLAIM</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="x86-vector-lemmas.ml.html">tools/sail/proofs/x86-vector-lemmas.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="../generated/x86-avx512.ml.html">tools/sail/generated/x86-avx512.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="x86-avx512.ml.html">tools/sail/proofs/x86-avx512.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="187"></pre><pre class="src"><c>(* Shared lemmas and tactic for the AVX-512 (EVEX) masked-instruction
+   agreement proofs: opmask expansion chains, the opmask-selector test,
+   all-ones numerals, SAIL_HL_X86_AVX512_MASKED_TAC (case split on the
+   opmask selector and zeroing flag, then the vector tactic and a
+   propositional check per bit), and the claim functions that state each
+   masked form. Needs the x86 base, x86-vector-lemmas.ml, and the
+   generated model to be loaded by the driver. *)</c>
+<a s=0>needs</a> <a href="x86-vector-lemmas.ml.html"><g>"tools/sail/proofs/x86-vector-lemmas.ml"</g></a>;;
+
+<k>let</k> <d s=1>SAIL_HL_X86_AVX512_COND_TF</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>p</v>. (if <v>p</v> then <a s=4>T</a> else <a s=5>F</a>) &lt;=&gt; <v>p</v>`</t>,
+  <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=8>COND_CASES_TAC</a> <a s=7>THEN</a> <a s=9>ASM_REWRITE_TAC</a>[]);;
+
+<c>(* x86's expansion of an opmask (one mask bit per element of esize bits) is
+   the chain of word_insert's that the Sail model builds, with each element
+   all ones or all zeros. [mask_chain_theorem (bits,esize)] proves, for
+   k:64 word, that
+     word_of_bits {i | i &lt; bits /\ bit (i DIV esize) k}
+   equals that chain. *)</c>
+<k>let</k> <d s=10>SAIL_HL_X86_AVX512_MASK_CHAIN</d> =
+  <k>let</k> proof_of =
+    <a s=11>REWRITE_TAC</a>[<a s=12>WORD_EQ_BITS_ALT</a>; <a s=13>BIT_WORD_OF_BITS</a>; <a s=14>IN_ELIM_THM</a>;
+                <a s=15>SAIL_HL_X86_BIT_COND</a>; <a s=16>BIT_WORD_INSERT</a>; <a s=17>BIT_WORD_NOT</a>;
+                <a s=18>BIT_WORD_0</a>] <a s=7>THEN</a>
+    <a s=19>CONV_TAC</a>(<a s=20>DEPTH_CONV</a> <a s=21>DIMINDEX_CONV</a>) <a s=7>THEN</a> <a s=19>CONV_TAC</a> <a s=22>NUM_REDUCE_CONV</a> <a s=7>THEN</a>
+    <a s=19>CONV_TAC</a> <a s=23>EXPAND_CASES_CONV</a> <a s=7>THEN</a> <a s=19>CONV_TAC</a> <a s=22>NUM_REDUCE_CONV</a> <a s=7>THEN</a>
+    <a s=11>REWRITE_TAC</a>[<a s=17>BIT_WORD_NOT</a>; <a s=18>BIT_WORD_0</a>; <a s=1>SAIL_HL_X86_AVX512_COND_TF</a>] <a s=7>THEN</a>
+    <a s=11>REWRITE_TAC</a>[] <k>in</k>
+  <k>fun</k> (bits,esize) -&gt;
+    <k>let</k> n = <a href="#L29">bits</a> / <a href="#L29">esize</a> <k>in</k>
+    <k>let</k> sb = string_of_int <a href="#L29">bits</a> <k>and</k> se = string_of_int <a href="#L29">esize</a> <k>in</k>
+    <k>let</k> element j =
+      <g>"(if bit "</g> ^ string_of_int <a href="#L32">j</a> ^ <g>" k then word_not (word 0:"</g> ^ <a href="#L31">se</a> ^
+      <g>" word) else word 0:"</g> ^ <a href="#L31">se</a> ^ <g>" word)"</g> <k>in</k>
+    <k>let</k> <k>rec</k> chain j =
+      <k>if</k> <a href="#L35">j</a> = 0 <k>then</k>
+        <g>"(word_insert (word 0:"</g> ^ <a href="#L31">sb</a> ^ <g>" word) (0,"</g> ^ <a href="#L31">se</a> ^ <g>") "</g> ^
+        <a href="#L32">element</a> 0 ^ <g>":"</g> ^ <a href="#L31">sb</a> ^ <g>" word)"</g>
+      <k>else</k>
+        <g>"(word_insert "</g> ^ <a href="#L35">chain</a> (<a href="#L35">j</a> - 1) ^ <g>" ("</g> ^
+        string_of_int (<a href="#L35">j</a> * <a href="#L29">esize</a>) ^ <g>","</g> ^ <a href="#L31">se</a> ^ <g>") "</g> ^ <a href="#L32">element</a> <a href="#L35">j</a> ^
+        <g>":"</g> ^ <a href="#L31">sb</a> ^ <g>" word)"</g> <k>in</k>
+    <k>let</k> statement = <a s=24>parse_term</a>
+      (<g>"!k:64 word. (word_of_bits {i | i &lt; "</g> ^ <a href="#L31">sb</a> ^ <g>" /\\ bit (i DIV "</g> ^
+       <a href="#L31">se</a> ^ <g>") k}:"</g> ^ <a href="#L31">sb</a> ^ <g>" word) = "</g> ^ <a href="#L35">chain</a> (<a href="#L30">n</a> - 1)) <k>in</k>
+    <a s=2>prove</a>(<a href="#L43">statement</a>, <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a href="#L21">proof_of</a>);;
+
+<c>(* The Sail or_reduce/is_nonzero chain applied to the three-bit opmask
+   selector, as it appears in the unfolded roots. *)</c>
+<k>let</k> <d s=25>SAIL_HL_X86_AVX512_IS_NONZERO</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>x</v>:3 <a s=26>word</a>.
+  (<a s=27>word</a> (<a s=28>bitval</a> (<a s=29>bit</a> 0
+   (let v3 = <a s=30>word_zx</a> <v>x</v>:512 <a s=26>word</a> in
+    let v4 = <a s=31>word_or</a> v3 (<a s=32>word_ushr</a> v3 1) in
+    let v5 = <a s=31>word_or</a> v4 (<a s=32>word_ushr</a> v4 2) in
+    let v6 = <a s=31>word_or</a> v5 (<a s=32>word_ushr</a> v5 4) in
+    let v7 = <a s=31>word_or</a> v6 (<a s=32>word_ushr</a> v6 8) in
+    let v8 = <a s=31>word_or</a> v7 (<a s=32>word_ushr</a> v7 16) in
+    let v9 = <a s=31>word_or</a> v8 (<a s=32>word_ushr</a> v8 32) in
+    let v10 = <a s=31>word_or</a> v9 (<a s=32>word_ushr</a> v9 64) in
+    let v11 = <a s=31>word_or</a> v10 (<a s=32>word_ushr</a> v10 128) in
+    let v12 = <a s=31>word_or</a> v11 (<a s=32>word_ushr</a> v11 256) in
+    <a s=27>word</a> (<a s=28>bitval</a> (<a s=29>bit</a> 0 v12)):<a s=33>1</a> <a s=26>word</a>)))) =
+  (<a s=27>word</a> (<a s=28>bitval</a> (<a s=34>~</a>(<v>x</v> = <a s=27>word</a> 0))):<a s=33>1</a> <a s=26>word</a>)`</t>,
+  <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=19>CONV_TAC</a>(<a s=35>TOP_DEPTH_CONV</a> <a s=36>let_CONV</a>) <a s=7>THEN</a>
+  <a s=11>REWRITE_TAC</a>[<a s=37>BITVAL_CLAUSES</a>; <a s=18>BIT_WORD_0</a>] <a s=7>THEN</a>
+  <a s=11>REWRITE_TAC</a>[<a s=38>bitval</a>] <a s=7>THEN</a> <a s=39>BITBLAST_TAC</a>);;
+
+<c>(* The decoder's zeroing flag is a one-bit word. *)</c>
+<k>let</k> <d s=40>SAIL_HL_X86_AVX512_ZERO_FLAG</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>z</v>:<a s=33>1</a> <a s=26>word</a>. <v>z</v> = <a s=27>word</a> 1 &lt;=&gt; <a s=29>bit</a> 0 <v>z</v>`</t>,
+  <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=39>BITBLAST_TAC</a>);;
+
+<c>(* Sail's blend and writemask sign-extend a one-bit selector, here the
+   negation of a Boolean. *)</c>
+<k>let</k> <d s=41>SAIL_HL_X86_AVX512_SX_NOT_BITVAL</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>b</v>. <a s=42>word_sx</a> (<a s=43>word_not</a> (<a s=27>word</a> (<a s=28>bitval</a> <v>b</v>):<a s=33>1</a> <a s=26>word</a>)):N <a s=26>word</a> =
+       if <v>b</v> then <a s=27>word</a> 0 else <a s=43>word_not</a> (<a s=27>word</a> 0)`</t>,
+  <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=44>ASM_CASES_TAC</a> <t>`b:<a s=45>bool</a>`</t> <a s=7>THEN</a> <a s=9>ASM_REWRITE_TAC</a>[<a s=37>BITVAL_CLAUSES</a>] <a s=46>THENL</a>
+   [<a s=47>SUBGOAL_THEN</a> <t>`<a s=43>word_not</a> (<a s=27>word</a> 1:<a s=33>1</a> <a s=26>word</a>) = <a s=27>word</a> 0`</t> <a s=48>SUBST1_TAC</a> <a s=46>THENL</a>
+     [<a s=19>CONV_TAC</a> <a s=49>WORD_REDUCE_CONV</a>; <a s=11>REWRITE_TAC</a>[<a s=50>WORD_SX_0</a>]];
+    <a s=11>REWRITE_TAC</a>[<a s=12>WORD_EQ_BITS_ALT</a>; <a s=51>BIT_WORD_SX</a>; <a s=17>BIT_WORD_NOT</a>; <a s=18>BIT_WORD_0</a>;
+                <a s=52>DIMINDEX_1</a>] <a s=7>THEN</a>
+    <a s=53>REPEAT</a> <a s=54>STRIP_TAC</a> <a s=7>THEN</a> <a s=55>ASM_ARITH_TAC</a>]);;
+
+<c>(* All-ones words of 8 to 512 bits, as numerals: WORD_REDUCE_CONV evaluates
+   word_not (word 0) to these, and BIT_WORD_NOT would not see them. *)</c>
+<k>let</k> <d s=56>SAIL_HL_X86_AVX512_ALL_ONES</d> =
+  <a s=57>map</a> (<k>fun</k> w -&gt;
+        <k>let</k> ones = <a s=58>string_of_num</a> (<a s=59>power_num</a> <m c=0>num_2</m> (<a s=62>Num</a>.<a s=63>num_of_int</a> <a href="#L89">w</a>) <a s=64>-/</a> <m c=1>num_1</m>) <k>in</k>
+        <a s=2>prove</a>(<a s=24>parse_term</a> (<g>"word "</g> ^ <a href="#L90">ones</a> ^ <g>":"</g> ^ string_of_int <a href="#L89">w</a> ^
+                          <g>" word = word_not (word 0)"</g>),
+              <a s=19>CONV_TAC</a> <a s=49>WORD_REDUCE_CONV</a>))
+      [8; 16; 32; 64; 128; 256; 512];;
+
+<c>(* The decoder's opmask selector is nonzero exactly when one of its three
+   bits is set. *)</c>
+<k>let</k> <d s=67>SAIL_HL_X86_AVX512_SELECTOR_BITS</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>a</v>:3 <a s=26>word</a>. <v>a</v> = <a s=27>word</a> 0 &lt;=&gt; forall <v>i</v>. <v>i</v> <m c=2>&lt;</m> 3 <a s=71>==&gt;</a> <a s=34>~</a><a s=29>bit</a> <v>i</v> <v>a</v>`</t>,
+  <a s=6>GEN_TAC</a> <a s=7>THEN</a>
+  <a s=11>REWRITE_TAC</a>[<a s=12>WORD_EQ_BITS_ALT</a>; <a s=18>BIT_WORD_0</a>; <a s=72>DIMINDEX_3</a>]);;
+
+<c>(* Bit-level rewrites for Sail's opmask expression. *)</c>
+<k>let</k> <d s=73>SAIL_HL_X86_AVX512_MASK_REWRITES</d> =
+  [<a s=41>SAIL_HL_X86_AVX512_SX_NOT_BITVAL</a>] @ <a s=56>SAIL_HL_X86_AVX512_ALL_ONES</a> @
+  [<a s=37>BITVAL_CLAUSES</a>; <a s=18>BIT_WORD_0</a>];;
+
+<c>(* Prove  !d n m a z s t. root d n m a z s t &lt;=&gt; x86 instruction ... s t
+   where the x86 side's masking is the decoder's
+     if a = word 0 then Unmasked
+     else if z = word 1 then Zero_mask a else Merge_mask a.
+   [chains] are SAIL_HL_X86_AVX512_MASK_CHAIN instances for the vector
+   length and element size; [extra] and [definitions] are as for
+   SAIL_HL_X86_VECTOR_TAC_WITH. The opmask-selector case a = 0 is solved
+   with a substituted, so Sail's opmask test evaluates; for a &lt;&gt; 0 the
+   test is rewritten by SAIL_HL_X86_AVX512_IS_NONZERO. The zeroing flag is
+   split only when a &lt;&gt; 0. Each case fails loudly if it does not close.
+   [finish] runs on the propositional bit identities before TAUT (use
+   ALL_TAC for none); VPERMQV uses it to drop additions of 0. *)</c>
+<k>let</k> <d s=74>SAIL_HL_X86_AVX512_MASKED_TAC</d> finish chains extra definitions =
+  <k>let</k> body assumptions =
+    <a s=75>SAIL_HL_X86_VECTOR_TAC_WITH</a>
+      (<a href="#L121">assumptions</a> @ <a href="#L120">chains</a> @ <a s=73>SAIL_HL_X86_AVX512_MASK_REWRITES</a> @ <a href="#L120">extra</a>)
+      (<a href="#L121">assumptions</a> @ <a s=25>SAIL_HL_X86_AVX512_IS_NONZERO</a> :: <a href="#L120">definitions</a>) <a s=7>THEN</a>
+    <c>(* What is left, if anything, is one propositional identity per bit,
+       between the Sail blend and x86's mask expression. *)</c>
+    <a s=11>REWRITE_TAC</a>[<a s=1>SAIL_HL_X86_AVX512_COND_TF</a>] <a s=7>THEN</a> <a href="#L120">finish</a> <a s=7>THEN</a>
+    <a s=53>REPEAT</a> <a s=76>CONJ_TAC</a> <a s=7>THEN</a> <a s=19>CONV_TAC</a> <m c=3>TAUT</m> <k>in</k>
+  <a s=53>REPEAT</a> <a s=6>GEN_TAC</a> <a s=7>THEN</a>
+  <a s=44>ASM_CASES_TAC</a> <t>`a:3 <a s=26>word</a> = <a s=27>word</a> 0`</t> <a s=46>THENL</a>
+   [<a s=9>ASM_REWRITE_TAC</a>[] <a s=7>THEN</a> <a href="#L121">body</a> [];
+    <a s=11>REWRITE_TAC</a>[<a s=40>SAIL_HL_X86_AVX512_ZERO_FLAG</a>] <a s=7>THEN</a>
+    <a s=44>ASM_CASES_TAC</a> <t>`<a s=29>bit</a> 0 (z:<a s=33>1</a> <a s=26>word</a>)`</t> <a s=7>THEN</a> <a s=9>ASM_REWRITE_TAC</a>[] <a s=7>THEN</a>
+    <a s=79>ASSUM_LIST</a>(<k>fun</k> facts -&gt;
+      <k>let</k> nonzero = <a s=80>find</a> (<k>fun</k> th -&gt; <a s=81>concl</a> <a href="#L135">th</a> = <t>`<a s=34>~</a>(a:3 <a s=26>word</a> = <a s=27>word</a> 0)`</t>) <a href="#L134">facts</a> <k>in</k>
+      <a href="#L121">body</a> (<a s=82>REWRITE_RULE</a>[<a s=67>SAIL_HL_X86_AVX512_SELECTOR_BITS</a>] <a href="#L135">nonzero</a> :: <a href="#L134">facts</a>))];;
+
+<c>(* The generated roots assemble a register index from the bit fields of the
+   five-bit register number; it is that number again. *)</c>
+<k>let</k> <d s=83>SAIL_HL_X86_AVX512_REGISTER_NUMBER</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a><v>d</v>:5 <a s=26>word</a>.
+    <a s=84>word_add</a>
+      (<a s=84>word_add</a> (<a s=85>word_mul</a> (<a s=30>word_zx</a> (<a s=27>word</a>(<a s=28>bitval</a>(<a s=29>bit</a> 4 <v>d</v>)):<a s=33>1</a> <a s=26>word</a>):5 <a s=26>word</a>) (<a s=27>word</a> 16))
+                (<a s=85>word_mul</a> (<a s=30>word_zx</a> (<a s=27>word</a>(<a s=28>bitval</a>(<a s=29>bit</a> 3 <v>d</v>)):<a s=33>1</a> <a s=26>word</a>):5 <a s=26>word</a>) (<a s=27>word</a> 8)))
+      (<a s=30>word_zx</a> (<a s=86>word_subword</a> <v>d</v> (0,3):3 <a s=26>word</a>):5 <a s=26>word</a>) = <v>d</v>`</t>,
+  <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=39>BITBLAST_TAC</a>);;
+
+<c>(* The statement of one form: the generated root applied to its fields is
+   s2n-bignum's relation applied to the SIMD views of the three registers,
+   with the decoder's masking. [esize] is the element size in bits that
+   the instruction's opmask applies to. *)</c>
+<k>let</k> <d s=87>SAIL_HL_X86_AVX512_MASKED_CLAIM_WITH</d> (root_name, root, relation, definitions, bits, esize, fields, operands, extra, finish) =
+  <c>(* [fields] are (name, type) pairs in the root's parameter order, before
+     the opmask selector a and zeroing flag z. In [operands], "!text" is
+     used verbatim and any other name is that vector register's view. *)</c>
+  <k>let</k> operand r =
+    <k>match</k> <a href="#L152">bits</a> <k>with</k>
+    | 128 -&gt; <g>"(SIMD128 (Simdreg "</g> ^ <a href="#L156">r</a> ^ <g>" Lower_128))"</g>
+    | 256 -&gt; <g>"(SIMD256 (Simdreg "</g> ^ <a href="#L156">r</a> ^ <g>" Lower_256))"</g>
+    | 512 -&gt; <g>"(SIMD512 (Simdreg "</g> ^ <a href="#L156">r</a> ^ <g>" Full_512))"</g>
+    | _ -&gt; failwith <g>"vector length"</g> <k>in</k>
+  <k>let</k> operand_text = String.concat <g>" "</g>
+    (<a s=57>map</a> (<k>fun</k> opd -&gt; <k>if</k> String.sub <a href="#L163">opd</a> 0 1 = <g>"!"</g> <k>then</k> String.sub <a href="#L163">opd</a> 1 (String.length <a href="#L163">opd</a> - 1)
+                   <k>else</k> <a href="#L156">operand</a> <a href="#L163">opd</a>) <a href="#L152">operands</a>) <k>in</k>
+  <k>let</k> statement = <a s=24>parse_term</a>
+    (<g>"!"</g> ^ String.concat <g>" "</g> (<a s=57>map</a> (<k>fun</k> (n,ty) -&gt; <g>"("</g> ^ <a href="#L166">n</a> ^ <g>":"</g> ^ <a href="#L166">ty</a> ^ <g>")"</g>) <a href="#L152">fields</a>) ^
+     <g>". !a:3 word. !z:1 word. !s t:x86state. "</g> ^ <a href="#L152">root_name</a> ^ <g>" "</g> ^
+     String.concat <g>" "</g> (<a s=57>map</a> fst <a href="#L152">fields</a>) ^ <g>" a z s t &lt;=&gt; "</g> ^ <a href="#L152">relation</a> ^ <g>" "</g> ^
+     <a href="#L162">operand_text</a> ^
+     <g>" (if a = word 0 then Unmasked \
+        else if z = word 1 then Zero_mask a else Merge_mask a) s t"</g>) <k>in</k>
+  <k>let</k> started = Sys.time() <k>in</k>
+  print_endline(<g>"Starting complete-state proof: "</g> ^ <a href="#L152">root_name</a>);
+  <k>let</k> theorem = <a s=2>prove</a>(<a href="#L165">statement</a>,
+    <a s=74>SAIL_HL_X86_AVX512_MASKED_TAC</a> <a href="#L152">finish</a>
+      [<a s=10>SAIL_HL_X86_AVX512_MASK_CHAIN</a> (<a href="#L152">bits</a>, <a href="#L152">esize</a>)]
+      ([<a s=88>COMPONENT_COMPOSE_ASSOC</a>; <a s=89>READ_ZEROTOP_128</a>; <a s=90>WRITE_ZEROTOP_128</a>;
+       <a s=91>READ_ZEROTOP_256</a>; <a s=92>WRITE_ZEROTOP_256</a>; <a s=93>GSYM</a> <a s=94>WORD_IWORD</a>;
+       <a s=95>SAIL_HL_X86_REGISTER_INDEX</a>; <a s=83>SAIL_HL_X86_AVX512_REGISTER_NUMBER</a>] @ <a href="#L152">extra</a>)
+      (<a href="#L152">root</a> :: <a href="#L152">definitions</a>)) <k>in</k>
+  Printf.printf <g>"CPU: %.3fs\n%!"</g> (Sys.time() -. <a href="#L172">started</a>);
+  <a href="#L174">theorem</a>;;
+<k>let</k> <d s=96>SAIL_HL_X86_AVX512_MASKED_CLAIM</d> (root_name, root, relation, definitions, bits, esize) =
+  <a s=87>SAIL_HL_X86_AVX512_MASKED_CLAIM_WITH</a>
+    (<a href="#L183">root_name</a>, <a href="#L183">root</a>, <a href="#L183">relation</a>, <a href="#L183">definitions</a>, <a href="#L183">bits</a>, <a href="#L183">esize</a>,
+     [<g>"d"</g>,<g>"5 word"</g>; <g>"n"</g>,<g>"5 word"</g>; <g>"m"</g>,<g>"5 word"</g>], [<g>"d"</g>; <g>"n"</g>; <g>"m"</g>], [], <a s=97>ALL_TAC</a>);;
+
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[777,""],[112,"../../../../hol-light/tactics.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[66,"../../../../hol-light/class.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[108,"../../../../hol-light/sets.ml.html"],[802,"x86-vector-lemmas.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[115,"../../../../hol-light/trivia.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[85,"../../../../hol-light/int.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[59,"../../../../hol-light/bignum_zarith.ml.html"],[45,"../../../../hol-light/Library/pocklington.ml.html"],[105,"../../../../hol-light/realax.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[31,"../../../../hol-light/Library/components.ml.html"],[536,"../../../common/components.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,10,0],[2,907,115],[3,244,70],[3,77,67],[3,426,73],[2,518,65],[2,134,8],[4,405,56],[5,675,59],[1,20,1],[5,666,55],[6,434,71],[6,466,78],[7,63,4],[8,104,4],[6,4261,578],[6,1910,295],[6,549,94],[2,350,46],[9,215,32],[10,388,66],[11,1478,40],[11,1511,45],[12,564,24],[1,50,2],[6,397,1034],[6,535,956],[6,216,951],[6,430,952],[6,3551,1004],[6,2074,979],[6,2745,992],[13,55,20],[3,429,74],[9,217,34],[14,486,57],[6,218,30],[6,215,29],[6,8941,939],[1,70,3],[1,76,4],[6,3684,1005],[6,1908,977],[4,165,18],[15,114,75],[2,134,9],[2,705,92],[2,404,53],[6,8260,913],[6,3703,520],[6,5347,713],[10,48,8],[2,183,16],[2,688,89],[16,2192,494],[1,88,5],[17,48,12],[18,88,28],[18,114,33],[17,397,70],[19,12,2],[18,9,0],[18,12,3],[18,128,37],[17,396,69],[19,11,1],[1,98,6],[16,78,565],[20,1767,256],[21,278,274],[3,159,69],[10,446,70],[1,104,7],[1,120,8],[8,736,52],[2,538,67],[4,171,19],[4,371,52],[2,264,35],[17,235,41],[15,492,52],[5,644,46],[1,140,9],[6,2165,981],[6,2474,984],[6,3900,1010],[1,152,10],[22,125,27],[23,1418,154],[23,1422,155],[23,1448,159],[23,1452,160],[9,373,43],[6,972,170],[8,31,2],[1,183,11],[2,177,14]];window.HOLDOC_SETS=[[60,61],[65,66],[68,69,70],[77,78]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

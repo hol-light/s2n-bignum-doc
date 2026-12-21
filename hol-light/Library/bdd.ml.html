@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: Library/bdd.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">HOL Light: Library/bdd.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/Library/bdd.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (28)</summary><ul class="outline"><li class="k-value"><a href="#L11" title="tfst">tfst</a></li>
+<li class="k-value"><a href="#L12" title="tsnd">tsnd</a></li>
+<li class="k-value"><a href="#L18" title="var_of_num">var_of_num</a></li>
+<li class="k-value"><a href="#L20" title="num_of_var">num_of_var</a></li>
+<li class="k-value"><a href="#L26" title="mk_vtable">mk_vtable</a></li>
+<li class="k-value"><a href="#L35" title="BDD_1">BDD_1</a></li>
+<li class="k-value"><a href="#L36" title="BDD_0">BDD_0</a></li>
+<li class="k-value"><a href="#L38" title="btm_of_int">btm_of_int</a></li>
+<li class="k-value"><a href="#L46" title="lookup_triple">lookup_triple</a></li>
+<li class="k-value"><a href="#L59" title="bdd_expand">bdd_expand</a></li>
+<li class="k-value"><a href="#L65" title="BDD_EXPAND">BDD_EXPAND</a></li>
+<li class="k-value"><a href="#L93" title="BDD_LOOKUP">BDD_LOOKUP</a></li>
+<li class="k-value"><a href="#L122" title="mk_utable">mk_utable</a></li>
+<li class="k-value"><a href="#L131" title="bdd_and">bdd_and</a></li>
+<li class="k-value"><a href="#L239" title="mk_ctable">mk_ctable</a></li>
+<li class="k-value"><a href="#L248" title="BDD_TRUE">BDD_TRUE</a></li>
+<li class="k-value"><a href="#L250" title="BDD_FALSE">BDD_FALSE</a></li>
+<li class="k-value"><a href="#L252" title="BDD_VAR">BDD_VAR</a></li>
+<li class="k-value"><a href="#L264" title="BDD_NEG">BDD_NEG</a></li>
+<li class="k-value"><a href="#L276" title="BDD_AND">BDD_AND</a></li>
+<li class="k-value"><a href="#L294" title="BDD_OR">BDD_OR</a></li>
+<li class="k-value"><a href="#L303" title="BDD_IMP">BDD_IMP</a></li>
+<li class="k-value"><a href="#L312" title="BDD_IFF">BDD_IFF</a></li>
+<li class="k-value"><a href="#L322" title="BDD_OF_TERM">BDD_OF_TERM</a></li>
+<li class="k-value"><a href="#L342" title="BDD_EXISTS">BDD_EXISTS</a></li>
+<li class="k-value"><a href="#L382" title="bdd_stats">bdd_stats</a></li>
+<li class="k-value"><a href="#L394" title="BDD_TAUT">BDD_TAUT</a></li>
+<li class="k-value"><a href="#L406" title="BDD_DEFTAUT">BDD_DEFTAUT</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (1)</summary><ul><li><a href="words.ml.html">HOL Light: Library/words.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="451"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* Binary decision diagrams with complement edges, as a HOL derived rule.    *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The style of implementation follows Brace, Rudell and Bryant's paper      *)</c>
+<c>(* "Efficient implementation of a BDD package" (DAC 1990). It's based on the *)</c>
+<c>(* hol90 implementation in "Binary Decision Diagrams as a HOL Derived Rule", *)</c>
+<c>(* but greatly simplified since HOL Light handles pointer-eq subterms more   *)</c>
+<c>(* efficiently and so we can avoid introducing any additional variables.     *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=0>tfst</d> (a,b,c) = <a href="#L11">a</a>;;
+<k>let</k> <d s=1>tsnd</d> (a,b,c) = <a href="#L12">b</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Handling of variable tables.                                              *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=2>var_of_num</d> varray n = Array.get <a href="#L18">varray</a> <a href="#L18">n</a>;;
+
+<k>let</k> <d s=3>num_of_var</d> (varray,vnext,vhash) v =
+  <k>try</k> Hashtbl.find <a href="#L20">vhash</a> <a href="#L20">v</a>
+  <k>with</k> Not_Found -&gt;
+      <k>let</k> n = !<a href="#L20">vnext</a> <k>in</k>
+      (<a href="#L20">vnext</a> := <a href="#L23">n</a> + 1; Array.set <a href="#L20">varray</a> <a href="#L23">n</a> <a href="#L20">v</a>; Hashtbl.add <a href="#L20">vhash</a> <a href="#L20">v</a> <a href="#L23">n</a>; <a href="#L23">n</a>);;
+
+<k>let</k> <d s=4>mk_vtable</d> n =
+  (Array.make (<a href="#L26">n</a>+1) <t>`<a s=5>T</a>`</t>,
+   ref 1,
+   (Hashtbl.create (<a href="#L26">n</a>+1) :(term,int)Hashtbl.t));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Handling of unique table.                                                 *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=6>BDD_1</d> = max_int;;
+<k>let</k> <d s=7>BDD_0</d> = -<a s=6>BDD_1</a>;;
+
+<k>let</k> <d s=8>btm_of_int</d> =
+  <k>let</k> true_tm = <t>`<a s=5>T</a>`</t> <k>in</k>
+  <k>let</k> <k>rec</k> btm_of_int uarray n =
+     <k>if</k> <a href="#L40">n</a> &lt; 0 <k>then</k> <a s=9>mk_neg</a>(<a href="#L40">btm_of_int</a> <a href="#L40">uarray</a> (-<a href="#L40">n</a>)) <k>else</k>
+     <k>if</k> <a href="#L40">n</a> = <a s=6>BDD_1</a> <k>then</k> <a href="#L39">true_tm</a> <k>else</k>
+     <a s=10>rand</a>(<a s=11>rator</a>(<a s=12>concl</a>(snd(<a s=13>apply</a> (!<a href="#L40">uarray</a>) <a href="#L40">n</a>)))) <k>in</k>
+  <a href="#L40">btm_of_int</a>;;
+
+<k>let</k> <d s=14>lookup_triple</d> varray (uarray,unext,uhash) ((v,y,n) <k>as</k> tr) =
+  <k>try</k> <a s=13>apply</a> (!<a href="#L46">uhash</a>) <a href="#L46">tr</a> <k>with</k> Not_Found -&gt;
+  <k>let</k> ytm = <a s=8>btm_of_int</a> <a href="#L46">uarray</a> <a href="#L46">y</a>
+  <k>and</k> ntm = <a s=8>btm_of_int</a> <a href="#L46">uarray</a> <a href="#L46">n</a>
+  <k>and</k> vtm = Array.get <a href="#L46">varray</a> <a href="#L46">v</a>
+  <k>and</k> m = !<a href="#L46">unext</a> <k>in</k>
+  <k>let</k> ltm = <a s=15>mk_cond</a>(<a href="#L50">vtm</a>,<a href="#L48">ytm</a>,<a href="#L49">ntm</a>) <k>in</k>
+  <k>let</k> dth = <a s=16>REFL</a> <a href="#L52">ltm</a> <k>in</k>
+  (<a href="#L46">unext</a> := <a href="#L51">m</a> + 1;
+   <a href="#L46">uarray</a> := (<a href="#L51">m</a> <a s=17>|-&gt;</a> (<a href="#L46">tr</a>,<a href="#L53">dth</a>)) (!<a href="#L46">uarray</a>);
+   <a href="#L46">uhash</a> := (<a href="#L46">tr</a> <a s=17>|-&gt;</a> <a href="#L51">m</a>) (!<a href="#L46">uhash</a>);
+   <a href="#L51">m</a>);;
+
+<k>let</k> <d s=18>bdd_expand</d> uarray b =
+  <k>if</k> <a href="#L59">b</a> &lt; 0 <k>then</k>
+    <k>let</k> (v,l,r) = fst(<a s=13>apply</a> (!<a href="#L59">uarray</a>) (-<a href="#L59">b</a>)) <k>in</k>
+    (<a href="#L61">v</a>,-<a href="#L61">l</a>,-<a href="#L61">r</a>)
+  <k>else</k> fst(<a s=13>apply</a> (!<a href="#L59">uarray</a>) <a href="#L59">b</a>);;
+
+<k>let</k> <d s=19>BDD_EXPAND</d> =
+  <k>let</k> pth1 = <m c=0>TAUT</m>
+    <t>`<a s=22>~</a>(if v then b1 else b2) &lt;=&gt; (if v then <a s=22>~</a>b1 else <a s=22>~</a>b2)`</t>
+  <k>and</k> pth2 = <m c=0>TAUT</m>
+    <t>`<a s=22>~</a>(if v then b1 else <a s=22>~</a>b2) &lt;=&gt; (if v then <a s=22>~</a>b1 else b2)`</t>
+  <k>and</k> pth3 = <m c=0>TAUT</m>
+    <t>`<a s=22>~</a>(if v then <a s=22>~</a>b1 else b2) &lt;=&gt; (if v then b1 else <a s=22>~</a>b2)`</t>
+  <k>and</k> pth4 = <m c=0>TAUT</m>
+    <t>`<a s=22>~</a>(if v then <a s=22>~</a>b1 else <a s=22>~</a>b2) &lt;=&gt; (if v then b1 else b2)`</t>
+  <k>and</k> neg_tm = <t>`<a s=22>~</a>`</t>
+  <k>and</k> v_tm = <t>`v:<a s=23>bool</a>`</t>
+  <k>and</k> b1_tm = <t>`b1:<a s=23>bool</a>`</t>
+  <k>and</k> b2_tm = <t>`b2:<a s=23>bool</a>`</t> <k>in</k>
+  <k>let</k> <k>rec</k> BDD_EXPAND uarray b =
+    <k>if</k> <a href="#L78">b</a> &lt; 0 <k>then</k>
+      <k>let</k> def = snd(<a s=13>apply</a> (!<a href="#L78">uarray</a>) (-<a href="#L78">b</a>)) <k>in</k>
+      <k>let</k> (v,(y,n)) = <a s=24>dest_cond</a>(<a s=10>rand</a>(<a s=12>concl</a> <a href="#L80">def</a>)) <k>in</k>
+      <k>let</k> pth =
+        <k>if</k> <a s=25>is_neg</a> <a href="#L81">y</a> <k>then</k>
+          <k>if</k> <a s=25>is_neg</a> <a href="#L81">n</a> <k>then</k> <a s=26>INST</a> [<a href="#L81">v</a>,<a href="#L75">v_tm</a>; <a s=10>rand</a> <a href="#L81">y</a>,<a href="#L76">b1_tm</a>; <a s=10>rand</a> <a href="#L81">n</a>,<a href="#L77">b2_tm</a>] <a href="#L72">pth4</a>
+          <k>else</k> <a s=26>INST</a> [<a href="#L81">v</a>,<a href="#L75">v_tm</a>; <a s=10>rand</a> <a href="#L81">y</a>,<a href="#L76">b1_tm</a>; <a href="#L81">n</a>,<a href="#L77">b2_tm</a>] <a href="#L70">pth3</a>
+        <k>else</k>
+          <k>if</k> <a s=25>is_neg</a> <a href="#L81">n</a> <k>then</k> <a s=26>INST</a> [<a href="#L81">v</a>,<a href="#L75">v_tm</a>; <a href="#L81">y</a>,<a href="#L76">b1_tm</a>; <a s=10>rand</a> <a href="#L81">n</a>,<a href="#L77">b2_tm</a>] <a href="#L68">pth2</a>
+          <k>else</k> <a s=26>INST</a> [<a href="#L81">v</a>,<a href="#L75">v_tm</a>; <a href="#L81">y</a>,<a href="#L76">b1_tm</a>; <a href="#L81">n</a>,<a href="#L77">b2_tm</a>] <a href="#L66">pth1</a> <k>in</k>
+      <a s=27>TRANS</a> (<a s=28>AP_TERM</a> <a href="#L74">neg_tm</a> <a href="#L80">def</a>) <a href="#L82">pth</a>
+    <k>else</k> snd(<a s=13>apply</a> (!<a href="#L78">uarray</a>) <a href="#L78">b</a>) <k>in</k>
+  <a href="#L78">BDD_EXPAND</a>;;
+
+<k>let</k> <d s=29>BDD_LOOKUP</d> =
+  <k>let</k> pth1 = <m c=0>TAUT</m> <t>`b &lt;=&gt; (if v then b else b)`</t>
+  <k>and</k> pth2 = <m c=0>TAUT</m>
+    <t>`(b &lt;=&gt; (if v then l else r))
+     <a s=30>==&gt;</a> (<a s=22>~</a>b &lt;=&gt; (if v then <a s=22>~</a>l else <a s=22>~</a>r))`</t>
+  <k>and</k> pth3 = <m c=0>TAUT</m>
+    <t>`(b &lt;=&gt; (if v then l else <a s=22>~</a>r))
+     <a s=30>==&gt;</a> (<a s=22>~</a>b &lt;=&gt; (if v then <a s=22>~</a>l else r))`</t>
+  <k>and</k> b_tm = <t>`b:<a s=23>bool</a>`</t>
+  <k>and</k> v_tm = <t>`v:<a s=23>bool</a>`</t>
+  <k>and</k> l_tm = <t>`l:<a s=23>bool</a>`</t>
+  <k>and</k> r_tm = <t>`r:<a s=23>bool</a>`</t> <k>in</k>
+  <k>let</k> <k>rec</k> BDD_LOOKUP varray utable (v,l,r) =
+    <k>if</k> <a href="#L105">l</a> = <a href="#L105">r</a> <k>then</k>
+      (<a s=26>INST</a> [<a s=2>var_of_num</a> <a href="#L105">varray</a> <a href="#L105">v</a>,<a href="#L102">v_tm</a>;<a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L105">utable</a>) <a href="#L105">l</a>,<a href="#L101">b_tm</a>] <a href="#L94">pth1</a>,
+       <a href="#L105">l</a>,0)
+    <k>else</k> <k>if</k> <a href="#L105">l</a> &lt; 0 <k>then</k>
+      <k>let</k> i = <a s=14>lookup_triple</a> <a href="#L105">varray</a> <a href="#L105">utable</a> (<a href="#L105">v</a>,-<a href="#L105">l</a>,-<a href="#L105">r</a>) <k>in</k>
+      <k>let</k> dth = snd(<a s=13>apply</a>(!(<a s=0>tfst</a> <a href="#L105">utable</a>)) <a href="#L110">i</a>) <k>in</k>
+      <k>let</k> (ctm,(vtm,(ltm,rtm))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L111">dth</a>)) <k>in</k>
+      <k>if</k> <a href="#L105">r</a> &lt; 0 <k>then</k>
+        (<a s=34>MP</a> (<a s=26>INST</a> [<a href="#L112">ctm</a>,<a href="#L101">b_tm</a>;<a href="#L112">vtm</a>,<a href="#L102">v_tm</a>;<a href="#L112">ltm</a>,<a href="#L103">l_tm</a>;<a href="#L112">rtm</a>,<a href="#L104">r_tm</a>] <a href="#L95">pth2</a>) <a href="#L111">dth</a>,-<a href="#L110">i</a>,<a href="#L110">i</a>)
+      <k>else</k>
+        (<a s=34>MP</a> (<a s=26>INST</a> [<a href="#L112">ctm</a>,<a href="#L101">b_tm</a>;<a href="#L112">vtm</a>,<a href="#L102">v_tm</a>;<a href="#L112">ltm</a>,<a href="#L103">l_tm</a>;<a s=10>rand</a> <a href="#L112">rtm</a>,<a href="#L104">r_tm</a>] <a href="#L98">pth3</a>) <a href="#L111">dth</a>,-<a href="#L110">i</a>,<a href="#L110">i</a>)
+    <k>else</k> <k>let</k> i = <a s=14>lookup_triple</a> <a href="#L105">varray</a> <a href="#L105">utable</a> (<a href="#L105">v</a>,<a href="#L105">l</a>,<a href="#L105">r</a>) <k>in</k>
+         <k>let</k> dth = snd(<a s=13>apply</a> (!(<a s=0>tfst</a> <a href="#L105">utable</a>)) <a href="#L117">i</a>) <k>in</k>
+         (<a href="#L118">dth</a>,<a href="#L117">i</a>,<a href="#L117">i</a>) <k>in</k>
+  <a href="#L105">BDD_LOOKUP</a>;;
+
+<k>let</k> <d s=35>mk_utable</d>() =
+  (ref(0 <a s=36>|=&gt;</a> ((0,0,0),<a s=37>TRUTH</a>)),
+   ref 1,
+   ref <a s=38>undefined</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Handling of computed table.                                               *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=39>bdd_and</d> =
+  <k>let</k> pth1 = <m c=0>TAUT</m> <t>`<a s=22>~</a><a s=5>T</a> <a s=40>/\</a> r1 &lt;=&gt; <a s=22>~</a><a s=5>T</a>`</t>
+  <k>and</k> pth2 = <m c=0>TAUT</m> <t>`l1 <a s=40>/\</a> <a s=5>T</a> &lt;=&gt; l1`</t>
+  <k>and</k> pth3 = <m c=0>TAUT</m> <t>`l1 <a s=40>/\</a> l1 &lt;=&gt; l1`</t>
+  <k>and</k> pth4 = <m c=0>TAUT</m> <t>`<a s=22>~</a>r1 <a s=40>/\</a> r1 &lt;=&gt; <a s=22>~</a><a s=5>T</a>`</t>
+  <k>and</k> pth5 = <m c=0>TAUT</m>
+    <t>`(b1 &lt;=&gt; (if v then l1 else r1))
+     <a s=30>==&gt;</a> (b2 &lt;=&gt; (if v then l2 else r2))
+         <a s=30>==&gt;</a> (b3 &lt;=&gt; (if v then l3 else r3))
+             <a s=30>==&gt;</a> (l1 <a s=40>/\</a> l2 &lt;=&gt; l3) <a s=30>==&gt;</a> (r1 <a s=40>/\</a> r2 &lt;=&gt; r3) <a s=30>==&gt;</a> (b1 <a s=40>/\</a> b2 &lt;=&gt; b3)`</t>
+  <k>and</k> pth6 = <m c=0>TAUT</m>
+   <t>`(b1 &lt;=&gt; (if v then l1 else r1))
+    <a s=30>==&gt;</a> (b3 &lt;=&gt; (if v then l3 else r3))
+        <a s=30>==&gt;</a> (l1 <a s=40>/\</a> b2 &lt;=&gt; l3) <a s=30>==&gt;</a> (r1 <a s=40>/\</a> b2 &lt;=&gt; r3) <a s=30>==&gt;</a> (b1 <a s=40>/\</a> b2 &lt;=&gt; b3)`</t>
+  <k>and</k> pth7 = <m c=0>TAUT</m>
+    <t>`(b2 &lt;=&gt; (if v then l2 else r2))
+     <a s=30>==&gt;</a> (b3 &lt;=&gt; (if v then l3 else r3))
+         <a s=30>==&gt;</a> (b1 <a s=40>/\</a> l2 &lt;=&gt; l3) <a s=30>==&gt;</a> (b1 <a s=40>/\</a> r2 &lt;=&gt; r3) <a s=30>==&gt;</a> (b1 <a s=40>/\</a> b2 &lt;=&gt; b3)`</t>
+  <k>and</k> pth8 = <m c=0>TAUT</m> <t>`l1 <a s=40>/\</a> r1 &lt;=&gt; r1 <a s=40>/\</a> l1`</t>
+  <k>and</k> b1_tm = <t>`b1:<a s=23>bool</a>`</t>
+  <k>and</k> b2_tm = <t>`b2:<a s=23>bool</a>`</t>
+  <k>and</k> b3_tm = <t>`b3:<a s=23>bool</a>`</t>
+  <k>and</k> l1_tm = <t>`l1:<a s=23>bool</a>`</t>
+  <k>and</k> l2_tm = <t>`l2:<a s=23>bool</a>`</t>
+  <k>and</k> l3_tm = <t>`l3:<a s=23>bool</a>`</t>
+  <k>and</k> r1_tm = <t>`r1:<a s=23>bool</a>`</t>
+  <k>and</k> r2_tm = <t>`r2:<a s=23>bool</a>`</t>
+  <k>and</k> r3_tm = <t>`r3:<a s=23>bool</a>`</t>
+  <k>and</k> v_tm = <t>`v:<a s=23>bool</a>`</t>
+  <k>and</k> lookup_pair (carray,cnext,chash) (l,r) =
+     <k>try</k> <k>let</k> i = <a s=13>apply</a> (!<a href="#L160">chash</a>) (<a href="#L160">l</a>,<a href="#L160">r</a>) <k>in</k> (fst(<a s=13>apply</a> (!<a href="#L160">carray</a>) <a href="#L161">i</a>),<a href="#L161">i</a>)
+     <k>with</k> Not_Found -&gt; failwith <g>"lookup_pair"</g> <k>in</k>
+  <k>let</k> <k>rec</k> bdd_and (varray,utable,((carray,cnext,chash) <k>as</k> ctable)) (l,r) =
+    <k>try</k> <a href="#L160">lookup_pair</a> <a href="#L163">ctable</a> (<a href="#L163">l</a>,<a href="#L163">r</a>) <k>with</k> Failure _ -&gt;
+    <k>let</k> (ans,thm,uargs,cargs) =
+      <k>if</k> <a href="#L163">l</a> = <a s=7>BDD_0</a> <k>then</k>
+       (<a s=7>BDD_0</a>,<a s=26>INST</a> [<a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">r</a>,<a href="#L156">r1_tm</a>] <a href="#L132">pth1</a>,[],[])
+      <k>else</k> <k>if</k> <a href="#L163">r</a> = <a s=6>BDD_1</a> <k>then</k>
+       (<a href="#L163">l</a>,<a s=26>INST</a> [<a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">l</a>,<a href="#L153">l1_tm</a>] <a href="#L133">pth2</a>,[],[])
+      <k>else</k> <k>if</k> <a href="#L163">l</a> = <a href="#L163">r</a> <k>then</k>
+       (<a href="#L163">l</a>,<a s=26>INST</a> [<a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">l</a>,<a href="#L153">l1_tm</a>] <a href="#L134">pth3</a>,[],[])
+      <k>else</k> <k>if</k> <a href="#L163">l</a> = -<a href="#L163">r</a> <k>then</k>
+       (<a s=7>BDD_0</a>,<a s=26>INST</a> [<a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">r</a>,<a href="#L156">r1_tm</a>] <a href="#L135">pth4</a>,[],[])
+      <k>else</k>
+        <k>let</k> (lv,ly,ln) = <a s=18>bdd_expand</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">l</a>
+        <k>and</k> (rv,ry,rn) = <a s=18>bdd_expand</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">r</a> <k>in</k>
+        <k>if</k> <a href="#L175">lv</a> = <a href="#L176">rv</a> <k>then</k>
+          <k>let</k> (thy,cy,jy) = bdd_ands (<a href="#L163">varray</a>,<a href="#L163">utable</a>,<a href="#L163">ctable</a>) (<a href="#L175">ly</a>,<a href="#L176">ry</a>) <k>in</k>
+          <k>let</k> (thn,cn,jn) = bdd_ands (<a href="#L163">varray</a>,<a href="#L163">utable</a>,<a href="#L163">ctable</a>) (<a href="#L175">ln</a>,<a href="#L176">rn</a>) <k>in</k>
+          <k>let</k> thl = <a s=19>BDD_EXPAND</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">l</a> <k>in</k>
+          <k>let</k> thr = <a s=19>BDD_EXPAND</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">r</a> <k>in</k>
+          <k>let</k> (thc,c,jc) = <a s=29>BDD_LOOKUP</a> <a href="#L163">varray</a> <a href="#L163">utable</a> (<a href="#L175">lv</a>,<a href="#L178">cy</a>,<a href="#L179">cn</a>) <k>in</k>
+          <k>let</k> (b1,(v1,(l1,r1))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L180">thl</a>)) <k>in</k>
+          <k>let</k> (b2,(v2,(l2,r2))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L181">thr</a>)) <k>in</k>
+          <k>let</k> (b3,(v3,(l3,r3))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L182">thc</a>)) <k>in</k>
+          <k>let</k> ith = <a s=26>INST</a> [(<a href="#L183">b1</a>,<a href="#L150">b1_tm</a>);(<a href="#L184">b2</a>,<a href="#L151">b2_tm</a>);(<a href="#L185">b3</a>,<a href="#L152">b3_tm</a>);
+                          (<a href="#L183">l1</a>,<a href="#L153">l1_tm</a>);(<a href="#L184">l2</a>,<a href="#L154">l2_tm</a>);(<a href="#L185">l3</a>,<a href="#L155">l3_tm</a>);
+                          (<a href="#L183">r1</a>,<a href="#L156">r1_tm</a>);(<a href="#L184">r2</a>,<a href="#L157">r2_tm</a>);(<a href="#L185">r3</a>,<a href="#L158">r3_tm</a>);(<a href="#L185">v3</a>,<a href="#L159">v_tm</a>)] <a href="#L136">pth5</a> <k>in</k>
+          <k>let</k> lis = [<a href="#L180">thl</a>; <a href="#L181">thr</a>; <a href="#L182">thc</a>; <a href="#L178">thy</a>; <a href="#L179">thn</a>] <k>in</k>
+          <k>let</k> xth = <a s=41>rev_itlist</a> (<a s=42>C</a> <a s=34>MP</a>) <a href="#L189">lis</a> <a href="#L186">ith</a> <k>in</k>
+          (<a href="#L182">c</a>,<a href="#L190">xth</a>,[abs(<a href="#L163">l</a>);abs(<a href="#L163">r</a>);<a href="#L182">jc</a>],[<a href="#L178">jy</a>;<a href="#L179">jn</a>])
+        <k>else</k> <k>if</k> <a href="#L175">lv</a> &gt; <a href="#L176">rv</a> <k>then</k>
+          <k>let</k> (thy,cy,jy) = bdd_ands (<a href="#L163">varray</a>,<a href="#L163">utable</a>,<a href="#L163">ctable</a>) (<a href="#L175">ly</a>,<a href="#L163">r</a>) <k>in</k>
+          <k>let</k> (thn,cn,jn) = bdd_ands (<a href="#L163">varray</a>,<a href="#L163">utable</a>,<a href="#L163">ctable</a>) (<a href="#L175">ln</a>,<a href="#L163">r</a>) <k>in</k>
+          <k>let</k> thl = <a s=19>BDD_EXPAND</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">l</a> <k>in</k>
+          <k>let</k> (thc,c,jc) = <a s=29>BDD_LOOKUP</a> <a href="#L163">varray</a> <a href="#L163">utable</a> (<a href="#L175">lv</a>,<a href="#L193">cy</a>,<a href="#L194">cn</a>) <k>in</k>
+          <k>let</k> (b1,(v1,(l1,r1))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L195">thl</a>)) <k>in</k>
+          <k>let</k> (b3,(v3,(l3,r3))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L196">thc</a>)) <k>in</k>
+          <k>let</k> b2 = <a s=10>rand</a>(<a s=10>rand</a>(<a s=11>rator</a>(<a s=12>concl</a> <a href="#L193">thy</a>))) <k>in</k>
+          <k>let</k> ith = <a s=26>INST</a> [(<a href="#L197">b1</a>,<a href="#L150">b1_tm</a>);(<a href="#L199">b2</a>,<a href="#L151">b2_tm</a>);(<a href="#L198">b3</a>,<a href="#L152">b3_tm</a>);
+                          (<a href="#L197">l1</a>,<a href="#L153">l1_tm</a>);(<a href="#L198">l3</a>,<a href="#L155">l3_tm</a>);
+                          (<a href="#L197">r1</a>,<a href="#L156">r1_tm</a>);(<a href="#L198">r3</a>,<a href="#L158">r3_tm</a>);(<a href="#L198">v3</a>,<a href="#L159">v_tm</a>)] <a href="#L141">pth6</a> <k>in</k>
+          <k>let</k> lis = [<a href="#L195">thl</a>; <a href="#L196">thc</a>; <a href="#L193">thy</a>; <a href="#L194">thn</a>] <k>in</k>
+          <k>let</k> xth = <a s=41>rev_itlist</a> (<a s=42>C</a> <a s=34>MP</a>) <a href="#L203">lis</a> <a href="#L200">ith</a> <k>in</k>
+          (<a href="#L196">c</a>,<a href="#L204">xth</a>,[abs(<a href="#L163">l</a>);<a href="#L196">jc</a>],[<a href="#L193">jy</a>;<a href="#L194">jn</a>])
+        <k>else</k>
+          <k>let</k> (thy,cy,jy) = bdd_ands (<a href="#L163">varray</a>,<a href="#L163">utable</a>,<a href="#L163">ctable</a>) (<a href="#L163">l</a>,<a href="#L176">ry</a>) <k>in</k>
+          <k>let</k> (thn,cn,jn) = bdd_ands (<a href="#L163">varray</a>,<a href="#L163">utable</a>,<a href="#L163">ctable</a>) (<a href="#L163">l</a>,<a href="#L176">rn</a>) <k>in</k>
+          <k>let</k> thr = <a s=19>BDD_EXPAND</a> (<a s=0>tfst</a> <a href="#L163">utable</a>) <a href="#L163">r</a> <k>in</k>
+          <k>let</k> (thc,c,jc) = <a s=29>BDD_LOOKUP</a> <a href="#L163">varray</a> <a href="#L163">utable</a> (<a href="#L176">rv</a>,<a href="#L207">cy</a>,<a href="#L208">cn</a>) <k>in</k>
+          <k>let</k> (b2,(v2,(l2,r2))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L209">thr</a>)) <k>in</k>
+          <k>let</k> (b3,(v3,(l3,r3))) = (<a s=31>I</a> <a s=32>F_F</a> <a s=24>dest_cond</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L210">thc</a>)) <k>in</k>
+          <k>let</k> b1 = <a s=10>rand</a>(<a s=11>rator</a>(<a s=10>rand</a>(<a s=11>rator</a>(<a s=12>concl</a> <a href="#L207">thy</a>)))) <k>in</k>
+          <k>let</k> ith = <a s=26>INST</a> [(<a href="#L213">b1</a>,<a href="#L150">b1_tm</a>);(<a href="#L211">b2</a>,<a href="#L151">b2_tm</a>);(<a href="#L212">b3</a>,<a href="#L152">b3_tm</a>);
+                          (<a href="#L211">l2</a>,<a href="#L154">l2_tm</a>);(<a href="#L212">l3</a>,<a href="#L155">l3_tm</a>);
+                          (<a href="#L211">r2</a>,<a href="#L157">r2_tm</a>);(<a href="#L212">r3</a>,<a href="#L158">r3_tm</a>);(<a href="#L212">v3</a>,<a href="#L159">v_tm</a>)] <a href="#L145">pth7</a> <k>in</k>
+          <k>let</k> lis = [<a href="#L209">thr</a>; <a href="#L210">thc</a>; <a href="#L207">thy</a>; <a href="#L208">thn</a>] <k>in</k>
+          <k>let</k> xth = <a s=41>rev_itlist</a> (<a s=42>C</a> <a s=34>MP</a>) <a href="#L217">lis</a> <a href="#L214">ith</a> <k>in</k>
+          (<a href="#L210">c</a>,<a href="#L218">xth</a>,[abs(<a href="#L163">r</a>);<a href="#L210">jc</a>],[<a href="#L207">jy</a>;<a href="#L208">jn</a>]) <k>in</k>
+    <k>let</k> m = !<a href="#L163">cnext</a> <k>in</k>
+    (<a href="#L163">cnext</a> := <a href="#L220">m</a> + 1;
+     <a href="#L163">carray</a> := (<a href="#L220">m</a> <a s=17>|-&gt;</a> (<a href="#L165">ans</a>,(<a href="#L165">thm</a>,<a href="#L165">uargs</a>,<a href="#L165">cargs</a>))) (!<a href="#L163">carray</a>);
+     <a href="#L163">chash</a> := ((<a href="#L163">l</a>,<a href="#L163">r</a>) <a s=17>|-&gt;</a> <a href="#L220">m</a>) (!<a href="#L163">chash</a>);
+     (<a href="#L165">ans</a>,<a href="#L220">m</a>))
+
+  <k>and</k> bdd_ands (varray,utable,ctable) (l,r) =
+    <k>if</k> (<a href="#L226">l</a>:int) &lt;= <a href="#L226">r</a> <k>then</k>
+      <k>let</k> (ans,i) = <a href="#L163">bdd_and</a> (<a href="#L226">varray</a>,<a href="#L226">utable</a>,<a href="#L226">ctable</a>) (<a href="#L226">l</a>,<a href="#L226">r</a>) <k>in</k>
+      <k>let</k> th = <a s=0>tfst</a>(snd(<a s=13>apply</a> (!(<a s=0>tfst</a> <a href="#L226">ctable</a>)) <a href="#L228">i</a>)) <k>in</k>
+      (<a href="#L229">th</a>,<a href="#L228">ans</a>,<a href="#L228">i</a>)
+    <k>else</k>
+      <k>let</k> (ans,i) = <a href="#L163">bdd_and</a> (<a href="#L226">varray</a>,<a href="#L226">utable</a>,<a href="#L226">ctable</a>) (<a href="#L226">r</a>,<a href="#L226">l</a>) <k>in</k>
+      <k>let</k> th = <a s=0>tfst</a>(snd(<a s=13>apply</a> (!(<a s=0>tfst</a> <a href="#L226">ctable</a>)) <a href="#L232">i</a>)) <k>in</k>
+      <k>let</k> ((ltm,rtm),ctm) = (<a s=43>dest_conj</a> <a s=32>F_F</a> <a s=31>I</a>) (<a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L233">th</a>)) <k>in</k>
+      <k>let</k> eth = <a s=26>INST</a> [<a href="#L234">rtm</a>,<a href="#L153">l1_tm</a>; <a href="#L234">ltm</a>,<a href="#L156">r1_tm</a>] <a href="#L149">pth8</a> <k>in</k>
+      (<a s=27>TRANS</a> <a href="#L235">eth</a> <a href="#L233">th</a>,<a href="#L232">ans</a>,<a href="#L232">i</a>) <k>in</k>
+  <a href="#L163">bdd_and</a>;;
+
+<k>let</k> <d s=44>mk_ctable</d>() =
+  (ref <a s=38>undefined</a>,
+   ref 0,
+   ref <a s=38>undefined</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Basic BDD-constructing operations for the logical connectives.            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=45>BDD_TRUE</d> = (<a s=6>BDD_1</a>,<a s=16>REFL</a> <t>`<a s=5>T</a>`</t>);;
+
+<k>let</k> <d s=46>BDD_FALSE</d> = (<a s=7>BDD_0</a>,<m c=0>TAUT</m> <t>`<a s=47>F</a> &lt;=&gt; <a s=22>~</a><a s=5>T</a>`</t>);;
+
+<k>let</k> <d s=48>BDD_VAR</d> =
+  <k>let</k> pth = <m c=0>TAUT</m> <t>`(x &lt;=&gt; (if v then <a s=5>T</a> else <a s=22>~</a><a s=5>T</a>)) <a s=30>==&gt;</a> v = x`</t>
+  <k>and</k> x_tm = <t>`x:<a s=23>bool</a>`</t>
+  <k>and</k> v_tm = <t>`v:<a s=23>bool</a>`</t> <k>in</k>
+  <k>fun</k> (vtable,utable,ctable) tm -&gt;
+    <k>let</k> v = <a s=3>num_of_var</a> <a href="#L256">vtable</a> <a href="#L256">tm</a> <k>in</k>
+    <k>let</k> u = <a s=14>lookup_triple</a> (<a s=0>tfst</a> <a href="#L256">vtable</a>) <a href="#L256">utable</a> (<a href="#L257">v</a>,<a s=6>BDD_1</a>,<a s=7>BDD_0</a>) <k>in</k>
+    <k>let</k> ltm = <a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L256">utable</a>) <a href="#L258">u</a> <k>in</k>
+    <k>let</k> sth = <a s=26>INST</a> [<a href="#L259">ltm</a>,<a href="#L254">x_tm</a>; <a href="#L256">tm</a>,<a href="#L255">v_tm</a>] <a href="#L253">pth</a> <k>in</k>
+    <k>let</k> th = snd(<a s=13>apply</a> (!(<a s=0>tfst</a> <a href="#L256">utable</a>)) <a href="#L258">u</a>) <k>in</k>
+    (<a href="#L258">u</a>,<a s=34>MP</a> <a href="#L260">sth</a> <a href="#L261">th</a>);;
+
+<k>let</k> <d s=49>BDD_NEG</d> =
+  <k>let</k> neg_tm = <t>`<a s=22>~</a>`</t>
+  <k>and</k> x_tm = <t>`x:<a s=23>bool</a>`</t>
+  <k>and</k> pth = <m c=0>TAUT</m> <t>`<a s=22>~</a> <a s=22>~</a> x &lt;=&gt; x`</t> <k>in</k>
+  <k>fun</k> (vtable,utable,ctable) (i,fth) -&gt;
+    <k>if</k> <a href="#L268">i</a> &lt; 0 <k>then</k>
+      <k>let</k> utm = <a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L268">utable</a>) (-<a href="#L268">i</a>) <k>in</k>
+      <k>let</k> th = <a s=26>INST</a> [<a href="#L270">utm</a>,<a href="#L266">x_tm</a>] <a href="#L267">pth</a> <k>in</k>
+      (-<a href="#L268">i</a>,<a s=27>TRANS</a> (<a s=28>AP_TERM</a> <a href="#L265">neg_tm</a> <a href="#L268">fth</a>) <a href="#L271">th</a>)
+    <k>else</k>
+      (-<a href="#L268">i</a>,<a s=28>AP_TERM</a> <a href="#L265">neg_tm</a> <a href="#L268">fth</a>);;
+
+<k>let</k> <d s=50>BDD_AND</d> =
+  <k>let</k> and_tm = <t>`<a s=40>/\</a>`</t>
+  <k>and</k> t1_tm = <t>`t1:<a s=23>bool</a>`</t>
+  <k>and</k> t2_tm = <t>`t2:<a s=23>bool</a>`</t> <k>in</k>
+  <k>let</k> pth = <a s=51>SPECL</a> [<a href="#L278">t1_tm</a>; <a href="#L279">t2_tm</a>] <a s=52>CONJ_SYM</a> <k>in</k>
+  <k>fun</k> (vtable,utable,ctable) ((i1,th1),(i2,th2)) -&gt;
+    <k>if</k> <a href="#L281">i2</a> &lt; <a href="#L281">i1</a> <k>then</k>
+      <k>let</k> (i3,j) = <a s=39>bdd_and</a> (<a s=0>tfst</a> <a href="#L281">vtable</a>,<a href="#L281">utable</a>,<a href="#L281">ctable</a>) (<a href="#L281">i2</a>,<a href="#L281">i1</a>) <k>in</k>
+      <k>let</k> sth = <a s=26>INST</a> [<a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L281">utable</a>) <a href="#L281">i1</a>,<a href="#L278">t1_tm</a>;
+                      <a s=8>btm_of_int</a> (<a s=0>tfst</a> <a href="#L281">utable</a>) <a href="#L281">i2</a>,<a href="#L279">t2_tm</a>] <a href="#L280">pth</a>
+      <k>and</k> th = <a s=0>tfst</a>(snd(<a s=13>apply</a> (!(<a s=0>tfst</a> <a href="#L281">ctable</a>)) <a href="#L283">j</a>)) <k>in</k>
+      (<a href="#L283">i3</a>,<a s=27>TRANS</a> (MK_COMB(<a s=28>AP_TERM</a> <a href="#L277">and_tm</a> <a href="#L281">th1</a>,<a href="#L281">th2</a>))
+                (<a s=27>TRANS</a> <a href="#L284">sth</a> <a href="#L286">th</a>))
+    <k>else</k>
+      <k>let</k> (i3,j) = <a s=39>bdd_and</a> (<a s=0>tfst</a> <a href="#L281">vtable</a>,<a href="#L281">utable</a>,<a href="#L281">ctable</a>) (<a href="#L281">i1</a>,<a href="#L281">i2</a>) <k>in</k>
+      <k>let</k> th = <a s=0>tfst</a>(snd(<a s=13>apply</a> (!(<a s=0>tfst</a> <a href="#L281">ctable</a>)) <a href="#L290">j</a>)) <k>in</k>
+      (<a href="#L290">i3</a>,<a s=27>TRANS</a> (MK_COMB(<a s=28>AP_TERM</a> <a href="#L277">and_tm</a> <a href="#L281">th1</a>,<a href="#L281">th2</a>)) <a href="#L291">th</a>);;
+
+<k>let</k> <d s=53>BDD_OR</d> =
+  <k>let</k> pth = <m c=0>TAUT</m> <t>`<a s=22>~</a>(<a s=22>~</a>a <a s=40>/\</a> <a s=22>~</a>b) &lt;=&gt; a <a s=54>\/</a> b`</t> <k>in</k>
+  <k>let</k> rew = <a s=55>REWR_CONV</a> <a href="#L295">pth</a> <k>in</k>
+  <k>let</k> rewl = <a s=56>LAND_CONV</a> <a href="#L296">rew</a> <k>in</k>
+  <k>let</k> rule = <m c=1>CONV_RULE</m> <a href="#L297">rewl</a> <k>in</k>
+  <k>fun</k> tt (b1,b2) -&gt;
+    <k>let</k> (i,fth) = <a s=49>BDD_NEG</a> <a href="#L299">tt</a> (<a s=50>BDD_AND</a> <a href="#L299">tt</a> (<a s=49>BDD_NEG</a> <a href="#L299">tt</a> <a href="#L299">b1</a>,<a s=49>BDD_NEG</a> <a href="#L299">tt</a> <a href="#L299">b2</a>)) <k>in</k>
+    (<a href="#L300">i</a>,<a href="#L298">rule</a> <a href="#L300">fth</a>);;
+
+<k>let</k> <d s=59>BDD_IMP</d> =
+  <k>let</k> pth = <m c=0>TAUT</m> <t>`<a s=22>~</a>(a <a s=40>/\</a> <a s=22>~</a>b) &lt;=&gt; a <a s=30>==&gt;</a> b`</t> <k>in</k>
+  <k>let</k> rew = <a s=55>REWR_CONV</a> <a href="#L304">pth</a> <k>in</k>
+  <k>let</k> rewl = <a s=56>LAND_CONV</a> <a href="#L305">rew</a> <k>in</k>
+  <k>let</k> rule = <m c=1>CONV_RULE</m> <a href="#L306">rewl</a> <k>in</k>
+  <k>fun</k> tt (b1,b2) -&gt;
+    <k>let</k> (i,fth) = <a s=49>BDD_NEG</a> <a href="#L308">tt</a> (<a s=50>BDD_AND</a> <a href="#L308">tt</a> (<a href="#L308">b1</a>,<a s=49>BDD_NEG</a> <a href="#L308">tt</a> <a href="#L308">b2</a>)) <k>in</k>
+    (<a href="#L309">i</a>,<a href="#L307">rule</a> <a href="#L309">fth</a>);;
+
+<k>let</k> <d s=60>BDD_IFF</d> =
+  <k>let</k> pth = <m c=0>TAUT</m> <t>`<a s=22>~</a>(a <a s=40>/\</a> <a s=22>~</a>b) <a s=40>/\</a> <a s=22>~</a>(<a s=22>~</a>a <a s=40>/\</a> b) &lt;=&gt; (a &lt;=&gt; b)`</t> <k>in</k>
+  <k>let</k> rew = <a s=55>REWR_CONV</a> <a href="#L313">pth</a> <k>in</k>
+  <k>let</k> rewl = <a s=56>LAND_CONV</a> <a href="#L314">rew</a> <k>in</k>
+  <k>let</k> rule = <m c=1>CONV_RULE</m> <a href="#L315">rewl</a> <k>in</k>
+  <k>fun</k> tt (b1,b2) -&gt;
+    <k>let</k> (i,fth) = <a s=50>BDD_AND</a> <a href="#L317">tt</a> (<a s=49>BDD_NEG</a> <a href="#L317">tt</a> (<a s=50>BDD_AND</a> <a href="#L317">tt</a> (<a href="#L317">b1</a>,<a s=49>BDD_NEG</a> <a href="#L317">tt</a> <a href="#L317">b2</a>)),
+                            <a s=49>BDD_NEG</a> <a href="#L317">tt</a> (<a s=50>BDD_AND</a> <a href="#L317">tt</a> (<a s=49>BDD_NEG</a> <a href="#L317">tt</a> <a href="#L317">b1</a>,<a href="#L317">b2</a>))) <k>in</k>
+    (<a href="#L318">i</a>,<a href="#L316">rule</a> <a href="#L318">fth</a>);;
+
+<k>let</k> <k>rec</k> <d s=61>BDD_OF_TERM</d> defs tt tm =
+  <k>match</k> <a href="#L322">tm</a> <k>with</k>
+    Const(<g>"T"</g>,_) -&gt; <a s=45>BDD_TRUE</a>
+  | Const(<g>"F"</g>,_) -&gt; <a s=46>BDD_FALSE</a>
+  | Comb(Comb(Const(<g>"/\\"</g>,_),l),r) -&gt;
+        <a s=50>BDD_AND</a> <a href="#L322">tt</a> (<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L326">l</a>,<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L326">r</a>)
+  | Comb(Comb(Const(<g>"\\/"</g>,_),l),r) -&gt;
+        <a s=53>BDD_OR</a> <a href="#L322">tt</a> (<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L328">l</a>,<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L328">r</a>)
+  | Comb(Comb(Const(<g>"==&gt;"</g>,_),l),r) -&gt;
+        <a s=59>BDD_IMP</a> <a href="#L322">tt</a> (<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L330">l</a>,<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L330">r</a>)
+  | Comb(Comb(Const(<g>"="</g>,Tyapp(<g>"fun"</g>,[Tyapp(<g>"bool"</g>,[]);_])),l),r) -&gt;
+        <a s=60>BDD_IFF</a> <a href="#L322">tt</a> (<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L332">l</a>,<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> <a href="#L332">r</a>)
+  | Comb(Const(<g>"~"</g>,_),l) -&gt;
+        <a s=49>BDD_NEG</a> <a href="#L322">tt</a> (<a s=61>BDD_OF_TERM</a> <a href="#L322">defs</a> <a href="#L322">tt</a> (<a s=10>rand</a> <a href="#L322">tm</a>))
+  | _ -&gt; (<k>try</k> <a s=13>apply</a> <a href="#L322">defs</a> <a href="#L322">tm</a> <k>with</k> Failure _ -&gt; <a s=48>BDD_VAR</a> <a href="#L322">tt</a> <a href="#L322">tm</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Existential quantification of BDDs.                                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=62>BDD_EXISTS</d> =
+  <k>let</k> [rule_e;rule_d;rule_t;rule_f] =
+    <a s=63>map</a> (<k>fun</k> t -&gt; <a s=64>GEN_REWRITE_RULE</a> <a s=65>RAND_CONV</a> [<a s=66>MESON</a>[] <a href="#L344">t</a>])
+      [<t>`(<a s=67>?</a><v>p</v>. if <v>p</v> then q else r) &lt;=&gt; q <a s=54>\/</a> r`</t>;
+       <t>`(<a s=67>?</a><v>p</v>. if x then q <v>p</v> else r <v>p</v>) &lt;=&gt; (if x then (<a s=67>?</a><v>p</v>. q <v>p</v>) else (<a s=67>?</a><v>p</v>. r <v>p</v>))`</t>;
+       <t>`(<a s=67>?</a><v>p</v>:<a s=23>bool</a>. <a s=5>T</a>) &lt;=&gt; <a s=5>T</a>`</t>;
+       <t>`(<a s=67>?</a><v>p</v>:<a s=23>bool</a>. <a s=22>~</a><a s=5>T</a>) &lt;=&gt; <a s=22>~</a><a s=5>T</a>`</t>] <k>in</k>
+  <k>fun</k> (vtable,utable,ctable) x -&gt;
+    <k>let</k> etable = ref <a s=38>undefined</a> <k>in</k>
+    <k>let</k> xn = <a s=3>num_of_var</a> <a href="#L349">vtable</a> <a href="#L349">x</a> <k>in</k>
+    <k>let</k> <k>rec</k> BDD_EXISTS (n,th) =
+      <k>try</k> <a s=13>apply</a> (!<a href="#L350">etable</a>) <a href="#L352">n</a> <k>with</k> Failure _ -&gt;
+      <k>let</k> res =
+        <k>if</k> <a href="#L352">n</a> = <a s=7>BDD_0</a> <k>then</k>
+          (<a s=7>BDD_0</a>,<a href="#L343">rule_f</a> (<a s=68>MK_EXISTS</a> <a href="#L349">x</a> <a href="#L352">th</a>))
+        <k>else</k> <k>if</k> <a href="#L352">n</a> = <a s=6>BDD_1</a> <k>then</k>
+          (<a s=6>BDD_1</a>,<a href="#L343">rule_t</a> (<a s=68>MK_EXISTS</a> <a href="#L349">x</a> <a href="#L352">th</a>))
+        <k>else</k>
+          <k>let</k> v,nt,nf = <a s=18>bdd_expand</a> (<a s=0>tfst</a> <a href="#L349">utable</a>) <a href="#L352">n</a>
+          <k>and</k> eth = <a s=27>TRANS</a> <a href="#L352">th</a> (<a s=19>BDD_EXPAND</a> (<a s=0>tfst</a> <a href="#L349">utable</a>) <a href="#L352">n</a>) <k>in</k>
+          <k>let</k> _,(ntm,nfm) = <a s=24>dest_cond</a>(<a s=10>rand</a>(<a s=12>concl</a> <a href="#L361">eth</a>)) <k>in</k>
+          <k>if</k> <a href="#L360">v</a> = <a href="#L351">xn</a> <k>then</k>
+            <k>let</k> onum,oth = <a s=53>BDD_OR</a> (<a href="#L349">vtable</a>,<a href="#L349">utable</a>,<a href="#L349">ctable</a>)
+                                  ((nt,<a s=16>REFL</a> ntm),(nf,<a s=16>REFL</a> nfm)) <k>in</k>
+            <a href="#L364">onum</a>,<a s=27>TRANS</a> (<a href="#L343">rule_e</a> (<a s=68>MK_EXISTS</a> <a href="#L349">x</a> <a href="#L361">eth</a>)) oth
+          <k>else</k>
+            <k>let</k> lnum,lth = <a href="#L352">BDD_EXISTS</a> (nt,<a s=16>REFL</a> ntm)
+            <k>and</k> rnum,rth = <a href="#L352">BDD_EXISTS</a> (nf,<a s=16>REFL</a> nfm) <k>in</k>
+            <k>let</k> wth =
+              <a s=27>TRANS</a> (<a href="#L343">rule_d</a> (<a s=68>MK_EXISTS</a> <a href="#L349">x</a> <a href="#L361">eth</a>))
+                 (MK_COMB(<a s=28>AP_TERM</a> (<a s=11>rator</a>(<a s=11>rator</a>(<a s=10>rand</a>(<a s=12>concl</a> <a href="#L361">eth</a>)))) lth,rth)) <k>in</k>
+            <k>let</k> fth,wn,_ =  <a s=29>BDD_LOOKUP</a> (<a s=0>tfst</a> <a href="#L349">vtable</a>) <a href="#L349">utable</a> (<a href="#L360">v</a>,<a href="#L368">lnum</a>,<a href="#L369">rnum</a>) <k>in</k>
+            wn,<a s=27>TRANS</a> <a href="#L370">wth</a> (<a s=69>SYM</a> <a href="#L373">fth</a>) <k>in</k>
+      <a href="#L350">etable</a> := (<a href="#L352">n</a> <a s=17>|-&gt;</a> <a href="#L354">res</a>) (!<a href="#L350">etable</a>); <a href="#L354">res</a> <k>in</k>
+      <a href="#L352">BDD_EXISTS</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Provide some information on output when verbose = 1                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=70>bdd_stats</d> nd (vt,ct,ut) =
+  <k>let</k> d = <k>if</k> <a href="#L382">nd</a> = 0 <k>then</k> <g>""</g> <k>else</k> string_of_int <a href="#L382">nd</a>^<g>" definitions, "</g> <k>in</k>
+  <a s=71>remark</a>
+   (<g>"BDD with "</g>^<a href="#L383">d</a>^
+    string_of_int(!(<a s=1>tsnd</a> <a href="#L382">vt</a>)) ^ <g>" variables, "</g> ^
+    string_of_int(!(<a s=1>tsnd</a> <a href="#L382">ut</a>)) ^ <g>" nodes and "</g> ^
+    string_of_int(!(<a s=1>tsnd</a> <a href="#L382">ct</a>)) ^ <g>" cached results"</g>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Basic tautology prover                                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=72>BDD_TAUT</d> tm =
+  <k>let</k> vt = <a s=4>mk_vtable</a>(<a s=73>length</a>(<a s=74>atoms</a> <a href="#L394">tm</a>))
+  <k>and</k> ut = <a s=35>mk_utable</a>() <k>and</k> ct = <a s=44>mk_ctable</a>() <k>in</k>
+  <k>let</k> b = <a s=61>BDD_OF_TERM</a> <a s=38>undefined</a> (<a href="#L395">vt</a>,<a href="#L396">ut</a>,<a href="#L396">ct</a>) <a href="#L394">tm</a> <k>in</k>
+  <k>let</k> _ = <a s=70>bdd_stats</a> 0 (<a href="#L395">vt</a>,<a href="#L396">ct</a>,<a href="#L396">ut</a>) <k>in</k>
+  <a s=75>EQT_ELIM</a> (snd <a href="#L397">b</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* A version that treats an input p ==&gt; q specially, considering p           *)</c>
+<c>(* as a list of "definitions" (required to be left-to-right acyclic)         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=76>BDD_DEFTAUT</d> =
+  <k>let</k> bdd_def th =
+    <k>let</k> rule = <a s=27>TRANS</a> <a href="#L407">th</a> <k>in</k>
+    <k>fun</k> (i,fth) -&gt; (<a href="#L409">i</a>,<a href="#L408">rule</a> <a href="#L409">fth</a>) <k>in</k>
+  <k>let</k> <k>rec</k> bdd_of_defs defs tt ths =
+    <k>match</k> <a href="#L410">ths</a> <k>with</k>
+      [] -&gt; <a href="#L410">defs</a>
+    | th::oths -&gt;
+          <k>let</k> lv,rt = <a s=33>dest_eq</a>(<a s=12>concl</a> <a href="#L413">th</a>) <k>in</k>
+          <k>let</k> br = <a s=61>BDD_OF_TERM</a> <a href="#L410">defs</a> <a href="#L410">tt</a> rt <k>in</k>
+          <k>let</k> bl = <a href="#L407">bdd_def</a> <a href="#L413">th</a> <a href="#L415">br</a> <k>in</k>
+          <a href="#L410">bdd_of_defs</a> ((<a href="#L414">lv</a> <a s=17>|-&gt;</a> <a href="#L416">bl</a>) <a href="#L410">defs</a>) <a href="#L410">tt</a> <a href="#L413">oths</a> <k>in</k>
+  <k>let</k> is_atomic tm =
+    not(<a s=25>is_neg</a> <a href="#L418">tm</a> || <a s=77>is_conj</a> <a href="#L418">tm</a> || <a s=78>is_disj</a> <a href="#L418">tm</a> || <a s=79>is_imp</a> <a href="#L418">tm</a> || <a s=80>is_iff</a> <a href="#L418">tm</a>) <k>in</k>
+  <k>let</k> is_literal tm =
+    (<a s=25>is_neg</a> <a href="#L420">tm</a> &amp;&amp; <a href="#L418">is_atomic</a>(<a s=10>rand</a> <a href="#L420">tm</a>)) || <a href="#L418">is_atomic</a> <a href="#L420">tm</a> <k>in</k>
+  <k>let</k> valid_definition tm =
+    (<a s=80>is_iff</a> <a href="#L422">tm</a> &amp;&amp; <a href="#L420">is_literal</a>(<a s=81>lhand</a> <a href="#L422">tm</a>)) || <a href="#L420">is_literal</a> <a href="#L422">tm</a> <k>in</k>
+  <k>let</k> ADJUST_DEF th =
+    <k>let</k> tm = <a s=12>concl</a> <a href="#L424">th</a> <k>in</k>
+    <k>if</k> <a s=25>is_neg</a> <a href="#L425">tm</a> <k>then</k> <a s=82>EQF_INTRO</a> <a href="#L424">th</a>
+    <k>else</k> <k>if</k> <a s=80>is_iff</a> <a href="#L425">tm</a> <k>then</k> <a href="#L424">th</a>
+    <k>else</k> <a s=83>EQT_INTRO</a> <a href="#L424">th</a> <k>in</k>
+  <k>let</k> <k>rec</k> acyclic oks tms =
+    <k>match</k> <a href="#L429">tms</a> <k>with</k>
+      [] -&gt; <k>true</k>
+    | tm::otms -&gt; not (<a s=84>exists</a> (<a s=85>free_in</a> (<a s=86>lhs</a> <a href="#L432">tm</a>)) (<a s=10>rand</a> <a href="#L432">tm</a>::<a href="#L429">oks</a>)) &amp;&amp;
+                  <a href="#L429">acyclic</a> (<a href="#L432">tm</a>::<a href="#L429">oks</a>) <a href="#L432">otms</a> <k>in</k>
+  <k>let</k> valid_definitions tm =
+    <k>let</k> tms = <a s=63>map</a> (<a s=12>concl</a> <a s=87>o</a> <a href="#L424">ADJUST_DEF</a> <a s=87>o</a> <a s=88>ASSUME</a>) (<a s=89>conjuncts</a> <a href="#L434">tm</a>) <k>in</k>
+    <a s=90>forall</a> <a href="#L422">valid_definition</a> <a href="#L435">tms</a> &amp;&amp; <a href="#L429">acyclic</a> [] <a href="#L435">tms</a> <k>in</k>
+  <k>fun</k> ivars tm -&gt;
+    <k>let</k> vars = <a href="#L437">ivars</a> @ <a s=91>subtract</a> (<a s=74>atoms</a> <a href="#L437">tm</a>) <a href="#L437">ivars</a> <k>in</k>
+    <k>let</k> vt = <a s=4>mk_vtable</a> (<a s=73>length</a> <a href="#L438">vars</a>)
+    <k>and</k> ut = <a s=35>mk_utable</a>() <k>and</k> ct = <a s=44>mk_ctable</a>() <k>in</k>
+    <k>let</k> _ = <a s=92>do_list</a> (ignore <a s=87>o</a> <a s=48>BDD_VAR</a> (<a href="#L439">vt</a>,<a href="#L440">ut</a>,<a href="#L440">ct</a>)) <a href="#L437">ivars</a> <k>in</k>
+    <k>if</k> <a s=79>is_imp</a> <a href="#L437">tm</a> &amp;&amp; <a href="#L434">valid_definitions</a> (<a s=81>lhand</a> <a href="#L437">tm</a>) <k>then</k>
+      <k>let</k> ths = <a s=63>map</a> <a href="#L424">ADJUST_DEF</a> (<a s=93>CONJUNCTS</a>(<a s=88>ASSUME</a>(<a s=81>lhand</a> <a href="#L437">tm</a>))) <k>in</k>
+      <k>let</k> defs = <a href="#L410">bdd_of_defs</a> <a s=38>undefined</a> (<a href="#L439">vt</a>,<a href="#L440">ut</a>,<a href="#L440">ct</a>) <a href="#L443">ths</a> <k>in</k>
+      <k>let</k> b = <a s=61>BDD_OF_TERM</a> <a href="#L444">defs</a> (<a href="#L439">vt</a>,<a href="#L440">ut</a>,<a href="#L440">ct</a>) (<a s=10>rand</a> <a href="#L437">tm</a>) <k>in</k>
+      <k>let</k> _ = <a s=70>bdd_stats</a> (<a s=73>length</a>(<a s=94>dom</a> <a href="#L444">defs</a>)) (<a href="#L439">vt</a>,<a href="#L440">ct</a>,<a href="#L440">ut</a>) <k>in</k>
+      <a s=95>DISCH</a> (<a s=81>lhand</a> <a href="#L437">tm</a>) (<a s=75>EQT_ELIM</a>(snd <a href="#L445">b</a>))
+    <k>else</k>
+      <k>let</k> b = <a s=61>BDD_OF_TERM</a> <a s=38>undefined</a> (<a href="#L439">vt</a>,<a href="#L440">ut</a>,<a href="#L440">ct</a>) <a href="#L437">tm</a> <k>in</k>
+      <k>let</k> _ = <a s=70>bdd_stats</a> 0 (<a href="#L439">vt</a>,<a href="#L440">ct</a>,<a href="#L440">ut</a>) <k>in</k>
+      <a s=75>EQT_ELIM</a>(snd <a href="#L449">b</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[26,""],[60,"../bool.ml.html"],[72,"../fusion.ml.html"],[88,"../lib.ml.html"],[66,"../class.ml.html"],[58,"../basics.ml.html"],[70,"../equal.ml.html"],[114,"../theorems.ml.html"],[109,"../simp.ml.html"],[703,"../../src/tools/sail/proofs/arm-memory-model-loader.ml.html"],[93,"../meson.ml.html"],[69,"../drule.ml.html"]];window.HOLDOC_SYMBOLS=[[0,11,0],[0,12,1],[0,18,2],[0,20,3],[0,26,4],[1,77,67],[0,35,5],[0,36,6],[0,38,7],[1,431,56],[2,410,41],[2,405,40],[2,492,52],[3,634,102],[0,46,8],[4,328,44],[2,498,53],[3,679,106],[0,59,9],[0,65,10],[4,171,19],[4,371,52],[1,429,74],[2,114,75],[4,333,45],[5,342,51],[2,563,61],[2,501,54],[6,57,5],[0,93,11],[1,159,69],[3,20,3],[3,30,8],[2,423,43],[1,163,19],[0,122,12],[3,774,108],[1,79,6],[3,549,93],[0,131,13],[1,98,68],[3,123,24],[3,24,5],[5,324,38],[0,239,14],[0,248,15],[0,250,16],[1,426,73],[0,252,17],[0,264,18],[0,276,19],[1,263,32],[7,63,9],[0,294,20],[1,373,72],[8,22,0],[6,145,23],[6,344,40],[9,76,8],[0,303,21],[0,312,22],[0,322,23],[0,342,24],[3,48,12],[8,640,44],[6,139,22],[10,987,72],[1,326,71],[11,44,4],[6,66,7],[0,382,25],[3,457,84],[0,394,26],[3,210,37],[5,509,73],[1,81,7],[0,406,27],[5,323,37],[5,338,48],[5,327,40],[1,39,0],[6,22,0],[1,450,59],[1,85,8],[3,205,36],[5,246,26],[6,24,1],[3,28,7],[2,541,57],[5,325,39],[3,194,34],[3,288,53],[3,336,61],[1,152,16],[3,610,99],[1,181,20]];window.HOLDOC_SETS=[[20,21],[57,58]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

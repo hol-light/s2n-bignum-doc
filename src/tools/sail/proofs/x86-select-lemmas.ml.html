@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-select-lemmas.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-select-lemmas.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-select-lemmas.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (6)</summary><ul class="outline"><li class="k-value"><a href="#L8" title="SAIL_HL_X86_BLEND_FACTS">SAIL_HL_X86_BLEND_FACTS</a></li>
+<li class="k-theorem"><a href="#L19" title="SAIL_HL_X86_BITVAL_WORD">SAIL_HL_X86_BITVAL_WORD</a></li>
+<li class="k-value"><a href="#L27" title="SAIL_HL_X86_BSWAP_FACTS">SAIL_HL_X86_BSWAP_FACTS</a></li>
+<li class="k-value"><a href="#L52" title="SAIL_HL_X86_SX_TRUNCATE">SAIL_HL_X86_SX_TRUNCATE</a></li>
+<li class="k-value"><a href="#L58" title="SAIL_HL_X86_CONDITION_BIT_TAC">SAIL_HL_X86_CONDITION_BIT_TAC</a></li>
+<li class="k-value"><a href="#L71" title="SAIL_HL_X86_SELECT_TAC">SAIL_HL_X86_SELECT_TAC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="x86-scalar-lemmas.ml.html">tools/sail/proofs/x86-scalar-lemmas.ml</a></li></ul></details>
+<details><summary>Loaded by (5)</summary><ul><li><a href="../generated/x86-count.ml.html">tools/sail/generated/x86-count.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/x86-select.ml.html">tools/sail/generated/x86-select.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="x86-count-lemmas.ml.html">tools/sail/proofs/x86-count-lemmas.ml</a></li><li><a href="x86-count.ml.html">tools/sail/proofs/x86-count.ml</a></li><li><a href="x86-select.ml.html">tools/sail/proofs/x86-select.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="76"></pre><pre class="src"><c>(* Facts for the condition-code, extension and byte-swap forms of x86-select.
+
+   Sail's blend(a, b, sel) is (a &amp; ~m) | (b &amp; m) with m the sign extension
+   of the one-bit select. Prove once per operand width that this is the
+   conditional it implements. *)</c>
+<a s=0>needs</a> <a href="x86-scalar-lemmas.ml.html"><g>"tools/sail/proofs/x86-scalar-lemmas.ml"</g></a>;;
+
+<k>let</k> <d s=1>SAIL_HL_X86_BLEND_FACTS</d> = <a s=2>map</a> (<k>fun</k> width -&gt;
+  <a s=3>prove</a>(<a s=4>parse_term</a>(Printf.sprintf
+    <g>"!a b:%d word. !c. \
+     word_or (word_and a (word_not (word_sx (word(bitval c):1 word)))) \
+             (word_and b (word_sx (word(bitval c):1 word))) = \
+     if c then b else a"</g> <a href="#L8">width</a>),
+    <a s=5>REPEAT</a> <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=8>BOOL_CASES_TAC</a> <t>`c:<a s=9>bool</a>`</t> <a s=7>THEN</a>
+    <a s=10>REWRITE_TAC</a>[<a s=11>BITVAL_CLAUSES</a>] <a s=7>THEN</a> <a s=12>CONV_TAC</a> <a s=13>WORD_REDUCE_CONV</a> <a s=7>THEN</a>
+    <a s=14>BITBLAST_TAC</a>)) [64;32;16];;
+
+<c>(* SETcc writes the zero extension of the one-bit condition. *)</c>
+<k>let</k> <d s=15>SAIL_HL_X86_BITVAL_WORD</d> = <a s=3>prove</a>
+ (<t>`<a s=16>!</a><v>c</v>. <a s=17>word</a>(<a s=18>bitval</a> <v>c</v>):8 <a s=19>word</a> = if <v>c</v> then <a s=17>word</a> 1 else <a s=17>word</a> 0`</t>,
+  <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=8>BOOL_CASES_TAC</a> <t>`c:<a s=9>bool</a>`</t> <a s=7>THEN</a> <a s=10>REWRITE_TAC</a>[<a s=11>BITVAL_CLAUSES</a>]);;
+
+<c>(* Sail's bswap concatenates the bytes of its operand in reverse order.
+   After the generated body is normalized, a 64-bit operand appears with a
+   byte-sized zero extension first; a 32-bit one is read through the low
+   half of the register and written back zero-extended. *)</c>
+<k>let</k> <d s=20>SAIL_HL_X86_BSWAP_FACTS</d> =
+  [<a s=3>prove</a>
+   (<t>`<a s=16>!</a><v>x</v>:64 <a s=19>word</a>.
+     <a s=21>word_join</a> (<a s=22>word_zx</a> <v>x</v>:8 <a s=19>word</a>)
+       (<a s=21>word_join</a> (<a s=23>word_subword</a> <v>x</v> (8,8):8 <a s=19>word</a>)
+       (<a s=21>word_join</a> (<a s=23>word_subword</a> <v>x</v> (16,8):8 <a s=19>word</a>)
+       (<a s=21>word_join</a> (<a s=23>word_subword</a> <v>x</v> (24,8):8 <a s=19>word</a>)
+       (<a s=21>word_join</a> (<a s=23>word_subword</a> <v>x</v> (32,8):8 <a s=19>word</a>)
+       (<a s=21>word_join</a> (<a s=23>word_subword</a> <v>x</v> (40,8):8 <a s=19>word</a>)
+       (<a s=21>word_join</a> (<a s=23>word_subword</a> <v>x</v> (48,8):8 <a s=19>word</a>)
+          (<a s=23>word_subword</a> <v>x</v> (56,8):8 <a s=19>word</a>):16 <a s=19>word</a>):24 <a s=19>word</a>):32 <a s=19>word</a>):40 <a s=19>word</a>)
+       :48 <a s=19>word</a>):56 <a s=19>word</a>):64 <a s=19>word</a> = <a s=24>word_bytereverse</a> <v>x</v>`</t>,
+    <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=14>BITBLAST_TAC</a>);
+   <a s=3>prove</a>
+   (<t>`<a s=16>!</a><v>x</v>:64 <a s=19>word</a>.
+     (<a s=22>word_zx</a>
+       (<a s=21>word_join</a> (<a s=22>word_zx</a> (<a s=22>word_zx</a> <v>x</v>:32 <a s=19>word</a>):8 <a s=19>word</a>)
+         (<a s=21>word_join</a> (<a s=23>word_subword</a> (<a s=22>word_zx</a> <v>x</v>:32 <a s=19>word</a>) (8,8):8 <a s=19>word</a>)
+         (<a s=21>word_join</a> (<a s=23>word_subword</a> (<a s=22>word_zx</a> <v>x</v>:32 <a s=19>word</a>) (16,8):8 <a s=19>word</a>)
+            (<a s=23>word_subword</a> (<a s=22>word_zx</a> <v>x</v>:32 <a s=19>word</a>) (24,8):8 <a s=19>word</a>):16 <a s=19>word</a>):24 <a s=19>word</a>)
+       :32 <a s=19>word</a>):64 <a s=19>word</a>) =
+     <a s=22>word_zx</a> (<a s=24>word_bytereverse</a> (<a s=22>word_zx</a> <v>x</v>:32 <a s=19>word</a>):32 <a s=19>word</a>)`</t>,
+    <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=14>BITBLAST_TAC</a>)];;
+
+<c>(* Sign extension to 64 bits followed by truncation to 32 bits. *)</c>
+<k>let</k> <d s=25>SAIL_HL_X86_SX_TRUNCATE</d> = <a s=2>map</a> (<k>fun</k> source -&gt; <a s=3>prove</a>(<a s=4>parse_term</a>
+  (Printf.sprintf <g>"!x:%d word. word_zx(word_sx x:64 word):32 word = word_sx x"</g>
+   <a href="#L52">source</a>), <a s=6>GEN_TAC</a> <a s=7>THEN</a> <a s=14>BITBLAST_TAC</a>)) [8;16];;
+
+<c>(* eval_cc indexes a 16-bit word built from the flags; with a literal
+   condition code, reading that bit selects one flag expression. *)</c>
+<k>let</k> <d s=26>SAIL_HL_X86_CONDITION_BIT_TAC</d> =
+  <a s=10>REWRITE_TAC</a>[<a s=27>BIT_WORD_JOIN</a>; <a s=28>BIT_WORD_NOT</a>; <a s=29>BIT_WORD_AND</a>; <a s=30>BIT_WORD_OR</a>;
+              <a s=31>BIT_WORD_XOR</a>; <a s=32>BIT_WORD_BITVAL</a>; <a s=33>BIT_WORD_0</a>; <a s=34>BIT_WORD_1</a>] <a s=7>THEN</a>
+  <a s=12>CONV_TAC</a>(<a s=35>DEPTH_CONV</a> <a s=36>DIMINDEX_CONV</a>) <a s=7>THEN</a> <a s=12>CONV_TAC</a> <a s=37>NUM_REDUCE_CONV</a> <a s=7>THEN</a>
+  <a s=10>REWRITE_TAC</a>[<a s=28>BIT_WORD_NOT</a>; <a s=29>BIT_WORD_AND</a>; <a s=30>BIT_WORD_OR</a>; <a s=31>BIT_WORD_XOR</a>;
+              <a s=32>BIT_WORD_BITVAL</a>; <a s=27>BIT_WORD_JOIN</a>; <a s=33>BIT_WORD_0</a>] <a s=7>THEN</a>
+  <a s=12>CONV_TAC</a>(<a s=35>DEPTH_CONV</a> <a s=36>DIMINDEX_CONV</a>) <a s=7>THEN</a> <a s=12>CONV_TAC</a> <a s=37>NUM_REDUCE_CONV</a>;;
+
+
+<c>(* The select suite's tactic: after the register fields are normalized,
+   read the selected condition bit, replace blend by its conditional, and
+   turn the zero-extended bit into 0 or 1; at the end, put the Boolean
+   condition in the order of s2n-bignum's definition. *)</c>
+<k>let</k> <d s=38>SAIL_HL_X86_SELECT_TAC</d> =
+  <a s=39>SAIL_HL_X86_SCALAR_TAC_WITH</a>
+    (<a s=26>SAIL_HL_X86_CONDITION_BIT_TAC</a> <a s=7>THEN</a>
+     <a s=10>REWRITE_TAC</a> (<a s=40>WORD_ZX_BITVAL</a> :: <a s=15>SAIL_HL_X86_BITVAL_WORD</a> ::
+                  <a s=1>SAIL_HL_X86_BLEND_FACTS</a>))
+    (<a s=10>REWRITE_TAC</a>[<a s=41>DE_MORGAN_THM</a>; <a s=42>DISJ_SYM</a>; <a s=43>CONJ_SYM</a>; <a s=44>NOT_IMP</a>]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[796,""],[88,"../../../../hol-light/lib.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[66,"../../../../hol-light/class.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[795,"x86-scalar-lemmas.ml.html"],[114,"../../../../hol-light/theorems.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,8,0],[2,48,12],[3,907,115],[4,564,24],[3,183,16],[3,518,65],[3,134,8],[5,163,17],[6,114,75],[7,666,55],[8,218,30],[3,350,46],[8,8260,913],[8,8941,939],[1,19,1],[9,244,70],[8,535,956],[8,216,951],[8,397,1034],[1,27,2],[8,3836,1009],[8,3551,1004],[8,3900,1010],[8,5996,1016],[1,52,3],[1,58,4],[8,3861,541],[8,1910,295],[8,1959,303],[8,2076,319],[8,2127,328],[8,877,155],[8,549,94],[8,872,154],[10,215,32],[11,388,66],[12,1478,40],[1,71,5],[13,69,2],[8,3598,506],[5,185,20],[14,79,12],[14,63,9],[5,191,22]];window.HOLDOC_SETS=[];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

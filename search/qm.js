@@ -1,0 +1,1 @@
+HOLDOC.shard("qm",[["qm","Metis_prover.Term_net.qm","value","hol-light/metis.ml.html#L6173","HOL Light: metis.ml"],["qm","Metis_prover.Term_net.qm","value","hol-light/metis.ml.html#L6182","HOL Light: metis.ml"],["qmap","qmap","value","hol-light/lib.ml.html#L496","HOL Light: lib.ml"]]);

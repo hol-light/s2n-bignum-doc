@@ -1,0 +1,1 @@
+HOLDOC.shard("xi",[["xIVar","Metis_prover.Rule.xIVar","value","hol-light/metis.ml.html#L4266","HOL Light: metis.ml"],["xIVarName","Metis_prover.Rule.xIVarName","value","hol-light/metis.ml.html#L4265","HOL Light: metis.ml"]]);

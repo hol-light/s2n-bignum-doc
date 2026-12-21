@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/tutorial/rel_simp.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/tutorial/rel_simp.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/tutorial/rel_simp.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (11)</summary><ul class="outline"><li class="k-value"><a href="#L17" title="simp1_mc">simp1_mc</a></li>
+<li class="k-value"><a href="#L22" title="SIMP1_EXEC_DECODE">SIMP1_EXEC_DECODE</a></li>
+<li class="k-value"><a href="#L22" title="SIMP1_EXEC_LENGTH">SIMP1_EXEC_LENGTH</a></li>
+<li class="k-value"><a href="#L23" title="SIMP1_EXEC">SIMP1_EXEC</a></li>
+<li class="k-value"><a href="#L25" title="simp2_mc">simp2_mc</a></li>
+<li class="k-value"><a href="#L32" title="SIMP2_EXEC_DECODE">SIMP2_EXEC_DECODE</a></li>
+<li class="k-value"><a href="#L32" title="SIMP2_EXEC_LENGTH">SIMP2_EXEC_LENGTH</a></li>
+<li class="k-value"><a href="#L33" title="SIMP2_EXEC">SIMP2_EXEC</a></li>
+<li class="k-definition"><a href="#L38" title="simp_equiv_states">simp_equiv_states</a></li>
+<li class="k-constant"><a href="#L39" title="simp_equiv_states">simp_equiv_states</a></li>
+<li class="k-theorem"><a href="#L47" title="SIMP1_SIMP2_EQUIV">SIMP1_SIMP2_EQUIV</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/equiv.ml.html">x86/proofs/equiv.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="96"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+        An example that proves equivalence of two straight-line codes.
+******************************************************************************)</c>
+
+<c>(* Please copy this file to the root directory of
+   s2n-bignum, then follow the instructions. *)</c>
+
+<a s=0>needs</a> <a href="../proofs/equiv.ml.html"><g>"x86/proofs/equiv.ml"</g></a>;;
+
+<c>(* Prove that given RAX and RBX are equal, their final results are also equal. *)</c>
+
+<k>let</k> <d s=1>simp1_mc</d> = <a s=2>define_assert_from_elf</a> <g>"simp1_mc"</g> <g>"x86/tutorial/rel_simp.o"</g>
+[
+  0x48; 0x21; 0xd8;        <c>(* AND (% rax) (% rbx) *)</c>
+  0x48; 0x83; 0xc0; 0x01   <c>(* ADD (% rax) (Imm8 (word 1)) *)</c>
+];;
+<k>let</k> <d s=3>SIMP1_EXEC_LENGTH</d>, <d s=4>SIMP1_EXEC_DECODE</d> = <a s=5>X86_MK_EXEC_RULE</a> <a s=1>simp1_mc</a>;;
+<k>let</k> <d s=6>SIMP1_EXEC</d> = <a s=3>SIMP1_EXEC_LENGTH</a>, <a s=4>SIMP1_EXEC_DECODE</a>;;
+
+<k>let</k> <d s=7>simp2_mc</d> = <a s=2>define_assert_from_elf</a> <g>"simp2_mc"</g> <g>"x86/tutorial/rel_simp2.o"</g>
+[
+  0x48; 0x21; 0xd8;        <c>(* AND (% rax) (% rbx) *)</c>
+  0x48; 0xc7; 0xc1; 0x01; 0x00; 0x00; 0x00;
+                           <c>(* MOV (% rcx) (Imm32 (word 1)) *)</c>
+  0x48; 0x01; 0xc8         <c>(* ADD (% rax) (% rcx) *)</c>
+];;
+<k>let</k> <d s=8>SIMP2_EXEC_LENGTH</d>, <d s=9>SIMP2_EXEC_DECODE</d> = <a s=5>X86_MK_EXEC_RULE</a> <a s=7>simp2_mc</a>;;
+<k>let</k> <d s=10>SIMP2_EXEC</d> = <a s=8>SIMP2_EXEC_LENGTH</a>, <a s=9>SIMP2_EXEC_DECODE</a>;;
+
+
+<c>(* A definition of 'equivalent states' that is sufficient to prove the correctness
+   of SIMP2 using that of SIMP1. *)</c>
+<k>let</k> <d s=11>simp_equiv_states</d> = <m c=0>new_definition</m>
+  <t>`forall <v>s1</v> <v>s2</v>. (<d s=14>simp_equiv_states</d>:(x86state#x86state)-&gt;<a s=15>bool</a>) (<v>s1</v>,<v>s2</v>) &lt;=&gt;
+    <a s=16>mk_equiv_regs</a> [<a s=17>RAX</a>;<a s=18>RBX</a>] (<v>s1</v>,<v>s2</v>)`</t>;;
+
+
+<c>(* For relational reasoning, we use predicates and tactics that are slightly
+   different from those for unary reasoning. *)</c>
+
+<c>(* Proving the equivalence between SIMP1 and SIMP2 w.r.t. simp_equiv_states*)</c>
+<k>let</k> <d s=19>SIMP1_SIMP2_EQUIV</d> = <a s=20>prove</a>(<t>`forall <v>pc</v> <v>pc2</v>.
+  // Relational <a s=21>hoare</a> triple.
+  <a s=22>ensures2</a> <a s=23>x86</a>
+    // Precondition
+    (\(<v>s</v>,<v>s2</v>).
+        <a s=24>bytes_loaded</a> <v>s</v> (<a s=25>word</a> <v>pc</v>) simp1_mc <a s=26>/\</a>
+        <a s=27>read</a> RIP <v>s</v> = <a s=25>word</a> <v>pc</v> <a s=26>/\</a>
+        <a s=24>bytes_loaded</a> <v>s2</v> (<a s=25>word</a> <v>pc2</v>) simp2_mc <a s=26>/\</a>
+        <a s=27>read</a> RIP <v>s2</v> = <a s=25>word</a> <v>pc2</v> <a s=26>/\</a>
+        <a s=14>simp_equiv_states</a> (<v>s</v>,<v>s2</v>))
+    // Postcondition
+    (\(<v>s</v>,<v>s2</v>).
+        <a s=27>read</a> RIP <v>s</v> = <a s=25>word</a> (<v>pc</v> <m c=1>+</m> <a s=30>LENGTH</a> simp1_mc) <a s=26>/\</a>
+        <a s=27>read</a> RIP <v>s2</v> = <a s=25>word</a> (<v>pc2</v> <m c=1>+</m> <a s=30>LENGTH</a> simp2_mc) <a s=26>/\</a>
+        <a s=14>simp_equiv_states</a> (<v>s</v>,<v>s2</v>))
+    // State components that may change in the two programs.
+    (\(<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>).
+      (<a s=31>MAYCHANGE</a> [RIP;<a s=17>RAX</a>] ,, <a s=31>MAYCHANGE</a> <a s=32>SOME_FLAGS</a> ,, <a s=31>MAYCHANGE</a> [events]) <v>s</v> <v>s'</v>
+      <a s=26>/\</a>
+      (<a s=31>MAYCHANGE</a> [RIP;<a s=17>RAX</a>;<a s=33>RCX</a>] ,, <a s=31>MAYCHANGE</a> <a s=32>SOME_FLAGS</a> ,, <a s=31>MAYCHANGE</a> [events])
+      <v>s2</v> <v>s2'</v>)
+    // The number of small <a s=34>steps</a> of the 'left' program and 'right' program.
+    // 'ensures2' needs the number of small <a s=34>steps</a> taken to reach at the
+    // postcondition. Similarly, 'ensures_n' is a unary predicate similar to
+    // 'ensures' but takes the number of <a s=34>steps</a> too. 'ensures_n' will not
+    // appear in this example.
+    (\<v>s</v>. 2) (\<v>s</v>. 3)`</t>,
+  <a s=35>REWRITE_TAC</a>[<a s=36>SOME_FLAGS</a>;<a s=3>SIMP1_EXEC_LENGTH</a>;<a s=8>SIMP2_EXEC_LENGTH</a>] <a s=37>THEN</a>
+  <a s=35>REWRITE_TAC</a>[<a s=11>simp_equiv_states</a>;<a s=38>mk_equiv_regs</a>] <a s=37>THEN</a>
+  <a s=39>REPEAT</a> <a s=40>STRIP_TAC</a> <a s=37>THEN</a>
+
+  <c>(* Start symbolic execution of the two programs! The left program's initial
+     state is named as s0, and the right is s0'. *)</c>
+  <a s=41>ENSURES2_INIT_TAC</a> <g>"s0"</g> <g>"s0'"</g> <a s=37>THEN</a>
+  <a s=42>REPEAT_N</a> 2 <c>(* # of vars in simp_equiv_states *)</c> (<a s=43>FIRST_X_ASSUM</a> <a s=44>CHOOSE_TAC</a>) <a s=37>THEN</a>
+  <a s=39>REPEAT</a> <a s=45>SPLIT_FIRST_CONJ_ASSUM_TAC</a> <a s=37>THEN</a>
+
+  <c>(* Symbolically execute the left program only. *)</c>
+  <a s=46>X86_N_STUTTER_LEFT_TAC</a> <a s=6>SIMP1_EXEC</a> [1;2] <a s=37>THEN</a>
+  <c>(* Symbolically execute the right program only. "'" is the suffix of the
+     state name. *)</c>
+  <a s=47>X86_N_STUTTER_RIGHT_TAC</a> <a s=10>SIMP2_EXEC</a> [1;2;3] <g>"'"</g> <a s=37>THEN</a>
+
+  <a s=42>REPEAT_N</a> 2 <a s=48>ENSURES_FINAL_STATE_TAC</a> <a s=37>THEN</a>
+  <a s=49>ASM_REWRITE_TAC</a>[] <a s=37>THEN</a>
+  <a s=50>CONJ_TAC</a> <a s=51>THENL</a> [
+    <a s=50>CONJ_TAC</a> <a s=37>THEN</a> (<a s=52>HINT_EXISTS_REFL_TAC</a> <a s=37>THEN</a> <a s=35>REWRITE_TAC</a>[]);
+
+    <a s=53>MONOTONE_MAYCHANGE_CONJ_TAC</a>
+  ]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1200,""],[1066,"../proofs/decode.ml.html"],[1192,"../proofs/x86.ml.html"],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[1082,"../proofs/equiv.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[565,"../../common/relational2.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[60,"../../../hol-light/bool.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[89,"../../../hol-light/lists.ml.html"],[566,"../../common/relational_n.ml.html"],[109,"../../../hol-light/simp.ml.html"],[557,"../../common/misc.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,17,0],[2,4028,195],[1,22,1],[1,22,2],[3,3137,451],[1,23,3],[1,25,4],[1,32,5],[1,32,6],[1,33,7],[1,38,8],[4,575,19],[5,150,27],[1,39,10],[6,114,75],[7,208,26],[3,128,667],[3,131,670],[1,47,9],[8,907,115],[9,1211,208],[10,23,28],[3,4456,1089],[11,21,27],[12,535,956],[13,98,68],[14,76,51],[15,105,570],[16,49,270],[17,43,153],[9,631,204],[3,4466,1090],[3,129,668],[18,20,43],[19,666,55],[3,4465,457],[8,134,8],[7,207,9],[8,183,16],[8,688,89],[10,796,21],[20,1419,127],[8,698,91],[8,528,66],[20,1436,130],[7,327,14],[7,338,15],[9,2327,165],[19,675,59],[8,538,67],[8,134,9],[20,2091,188],[10,817,23]];window.HOLDOC_SETS=[[12,13],[28,29]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

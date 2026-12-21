@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/karatsuba_pmul.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/karatsuba_pmul.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/karatsuba_pmul.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (9)</summary><ul class="outline"><li class="k-value"><a href="#L17" title="WORD_DECOMPOSE_128">WORD_DECOMPOSE_128</a></li>
+<li class="k-theorem"><a href="#L22" title="zx_64_128">zx_64_128</a></li>
+<li class="k-theorem"><a href="#L27" title="pmul_shl_zx">pmul_shl_zx</a></li>
+<li class="k-theorem"><a href="#L42" title="pow64_256">pow64_256</a></li>
+<li class="k-theorem"><a href="#L48" title="pow128_256">pow128_256</a></li>
+<li class="k-theorem"><a href="#L54" title="shl_zx_64_to_poly">shl_zx_64_to_poly</a></li>
+<li class="k-value"><a href="#L74" title="SCHOOLBOOK_RING">SCHOOLBOOK_RING</a></li>
+<li class="k-theorem"><a href="#L85" title="PMUL_SCHOOLBOOK">PMUL_SCHOOLBOOK</a></li>
+<li class="k-theorem"><a href="#L152" title="PMUL_KARATSUBA">PMUL_KARATSUBA</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="polyval.ml.html">common/polyval.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="../arm/proofs/utils/aes_gcm_common.ml.html">arm/proofs/utils/aes_gcm_common.ml</a></li><li><a href="gcm.ml.html">common/gcm.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="173"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Karatsuba carry-less multiplication lemma for GHASH.                      *)</c>
+<c>(* Shows: word_pmul a b = Karatsuba decomposition using 3 half-size pmuls.   *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="polyval.ml.html"><g>"common/polyval.ml"</g></a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Helper lemmas for polynomial-level conversion.                            *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=1>WORD_DECOMPOSE_128</d> = <a s=2>BITBLAST_RULE</a>
+  <t>`<a s=3>!</a>(<v>a</v>:128 <a s=4>word</a>).
+    <v>a</v> = <a s=5>word_xor</a> (<a s=6>word_zx</a> (<a s=7>word_subword</a> <v>a</v> (0,64) : 64 <a s=4>word</a>))
+                 (<a s=8>word_shl</a> (<a s=6>word_zx</a> (<a s=7>word_subword</a> <v>a</v> (64,64) : 64 <a s=4>word</a>)) 64)`</t>;;
+
+<k>let</k> <d s=9>zx_64_128</d> = <a s=10>prove</a>
+ (<t>`<a s=3>!</a><v>w</v>:64 <a s=4>word</a>. <a s=11>poly_of_word</a>(<a s=6>word_zx</a> <v>w</v> : 128 <a s=4>word</a>) = <a s=11>poly_of_word</a> <v>w</v>`</t>,
+  <a s=12>GEN_TAC</a> <a s=13>THEN</a> <a s=14>MATCH_MP_TAC</a> <a s=15>POLY_OF_WORD_ZX</a> <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=17>DIMINDEX_64</a>; <a s=18>DIMINDEX_128</a>] <a s=13>THEN</a> <a s=19>ARITH_TAC</a>);;
+
+<k>let</k> <d s=20>pmul_shl_zx</d> = <a s=10>prove</a>(
+  <t>`(<a s=3>!</a><v>w</v>:128 <a s=4>word</a>.
+     <a s=11>poly_of_word</a>(<a s=21>word_pmul</a> (<a s=6>word_zx</a> <v>w</v> : 256 <a s=4>word</a>) (<a s=22>word</a>(2 <a s=23>EXP</a> 64) : 256 <a s=4>word</a>) :
+                  256 <a s=4>word</a>) =
+     <a s=24>ring_mul</a> <a s=25>bool_poly</a> (<a s=11>poly_of_word</a> <v>w</v>)
+       (<a s=11>poly_of_word</a>(<a s=22>word</a>(2 <a s=23>EXP</a> 64) : 256 <a s=4>word</a>))) <a s=26>/\</a>
+   (<a s=3>!</a><v>w</v>:128 <a s=4>word</a>.
+     <a s=11>poly_of_word</a>(<a s=21>word_pmul</a> (<a s=6>word_zx</a> <v>w</v> : 256 <a s=4>word</a>) (<a s=22>word</a>(2 <a s=23>EXP</a> 128) : 256 <a s=4>word</a>)
+                  : 256 <a s=4>word</a>) =
+     <a s=24>ring_mul</a> <a s=25>bool_poly</a> (<a s=11>poly_of_word</a> <v>w</v>)
+       (<a s=11>poly_of_word</a>(<a s=22>word</a>(2 <a s=23>EXP</a> 128) : 256 <a s=4>word</a>)))`</t>,
+  <a s=27>CONJ_TAC</a> <a s=13>THEN</a> <a s=12>GEN_TAC</a> <a s=13>THEN</a>
+  <a s=28>GEN_REWRITE_TAC</a> (<a s=29>LAND_CONV</a> <a s=30>o</a> <a s=31>RAND_CONV</a>) [<a s=32>CONJUNCT1</a> <a s=33>WORD_PMUL_ZX</a>] <a s=13>THEN</a>
+  <a s=14>MATCH_MP_TAC</a> <a s=34>POLY_OF_WORD_PMUL_GEN</a> <a s=13>THEN</a> <a s=35>PMUL_DEG_TAC</a>);;
+
+<k>let</k> <d s=36>pow64_256</d> = <a s=10>prove</a>
+ (<t>`<a s=11>poly_of_word</a>(<a s=22>word</a>(2 <a s=23>EXP</a> 64) : 256 <a s=4>word</a>) =
+   <a s=37>ring_pow</a> <a s=25>bool_poly</a> (<a s=38>poly_var</a> <a s=39>bool_ring</a> <a s=40>one</a>) 64`</t>,
+  <a s=41>CONV_TAC</a> <a s=42>SYM_CONV</a> <a s=13>THEN</a> <a s=14>MATCH_MP_TAC</a> <a s=43>POLY_VAR_POW_OF_WORD_256</a> <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=44>DIMINDEX_256</a>] <a s=13>THEN</a> <a s=19>ARITH_TAC</a>);;
+
+<k>let</k> <d s=45>pow128_256</d> = <a s=10>prove</a>
+ (<t>`<a s=11>poly_of_word</a>(<a s=22>word</a>(2 <a s=23>EXP</a> 128) : 256 <a s=4>word</a>) =
+   <a s=37>ring_pow</a> <a s=25>bool_poly</a> (<a s=38>poly_var</a> <a s=39>bool_ring</a> <a s=40>one</a>) 128`</t>,
+  <a s=41>CONV_TAC</a> <a s=42>SYM_CONV</a> <a s=13>THEN</a> <a s=14>MATCH_MP_TAC</a> <a s=43>POLY_VAR_POW_OF_WORD_256</a> <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=44>DIMINDEX_256</a>] <a s=13>THEN</a> <a s=19>ARITH_TAC</a>);;
+
+<k>let</k> <d s=46>shl_zx_64_to_poly</d> = <a s=10>prove</a>(
+  <t>`<a s=3>!</a><v>w</v>:64 <a s=4>word</a>. <a s=11>poly_of_word</a>(<a s=8>word_shl</a> (<a s=6>word_zx</a> <v>w</v> : 128 <a s=4>word</a>) 64) =
+     <a s=24>ring_mul</a> <a s=25>bool_poly</a> (<a s=11>poly_of_word</a> <v>w</v>)
+                        (<a s=37>ring_pow</a> <a s=25>bool_poly</a> (<a s=38>poly_var</a> <a s=39>bool_ring</a> <a s=40>one</a>) 64)`</t>,
+  <a s=12>GEN_TAC</a> <a s=13>THEN</a> <a s=16>REWRITE_TAC</a>[<a s=47>GSYM</a>(<a s=48>CONJUNCT2</a> <a s=49>WORD_PMUL_POW2</a>)] <a s=13>THEN</a>
+  <a s=50>ONCE_REWRITE_TAC</a>[<a s=32>CONJUNCT1</a> <a s=33>WORD_PMUL_ZX</a>] <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=47>GSYM</a>(<a s=10>prove</a>(
+    <t>`<a s=11>poly_of_word</a>(<a s=22>word</a>(2 <a s=23>EXP</a> 64) : 128 <a s=4>word</a>) =
+     <a s=37>ring_pow</a> <a s=25>bool_poly</a> (<a s=38>poly_var</a> <a s=39>bool_ring</a> <a s=40>one</a>) 64`</t>,
+    <a s=41>CONV_TAC</a> <a s=42>SYM_CONV</a> <a s=13>THEN</a>
+    <a s=14>MATCH_MP_TAC</a>(<a s=51>INST_TYPE</a> [<t>`:128`</t>,<t>`:N`</t>] <a s=52>POLY_VAR_POW_OF_WORD</a>) <a s=13>THEN</a>
+    <a s=16>REWRITE_TAC</a>[<a s=18>DIMINDEX_128</a>] <a s=13>THEN</a> <a s=19>ARITH_TAC</a>))] <a s=13>THEN</a>
+  <a s=14>MATCH_MP_TAC</a> <a s=34>POLY_OF_WORD_PMUL_GEN</a> <a s=13>THEN</a>
+  <a s=53>PMUL_DEG_GEN_TAC</a> <a s=18>DIMINDEX_128</a> <a s=17>DIMINDEX_64</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Schoolbook ring identity: (a+bx)(c+dx) = ac + (ad+bc)x + bdx^2.           *)</c>
+<c>(* Proved by RING_RULE (universal ring identity, no char-2 needed).          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=54>SCHOOLBOOK_RING</d> = <a s=55>GEN_ALL</a>(<a s=56>RING_RULE</a>
+  <t>`<a s=24>ring_mul</a> r (<a s=57>ring_add</a> r a (<a s=24>ring_mul</a> r b x))
+              (<a s=57>ring_add</a> r c (<a s=24>ring_mul</a> r d x)) =
+   <a s=57>ring_add</a> r (<a s=24>ring_mul</a> r a c)
+     (<a s=57>ring_add</a> r (<a s=24>ring_mul</a> r (<a s=57>ring_add</a> r (<a s=24>ring_mul</a> r a d) (<a s=24>ring_mul</a> r b c)) x)
+                  (<a s=24>ring_mul</a> r (<a s=24>ring_mul</a> r b d) (<a s=24>ring_mul</a> r x x)))`</t>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Schoolbook expansion of 128x128 carry-less multiplication.                *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=58>PMUL_SCHOOLBOOK</d> = <a s=10>prove</a>(
+  <t>`<a s=3>!</a>(<v>a</v>:128 <a s=4>word</a>) (<v>b</v>:128 <a s=4>word</a>).
+    let al = <a s=7>word_subword</a> <v>a</v> (0,64) : 64 <a s=4>word</a> in
+    let ah = <a s=7>word_subword</a> <v>a</v> (64,64) : 64 <a s=4>word</a> in
+    let bl = <a s=7>word_subword</a> <v>b</v> (0,64) : 64 <a s=4>word</a> in
+    let bh = <a s=7>word_subword</a> <v>b</v> (64,64) : 64 <a s=4>word</a> in
+    (<a s=21>word_pmul</a> <v>a</v> <v>b</v> : 256 <a s=4>word</a>) =
+    <a s=5>word_xor</a> (<a s=5>word_xor</a> (<a s=6>word_zx</a> (<a s=21>word_pmul</a> al bl : 128 <a s=4>word</a>) : 256 <a s=4>word</a>)
+                        (<a s=8>word_shl</a> (<a s=6>word_zx</a>
+                                   (<a s=5>word_xor</a> (<a s=21>word_pmul</a> al bh : 128 <a s=4>word</a>)
+                                                     (<a s=21>word_pmul</a> ah bl)) : 256
+                                                       <a s=4>word</a>) 64))
+             (<a s=8>word_shl</a> (<a s=6>word_zx</a> (<a s=21>word_pmul</a> ah bh : 128 <a s=4>word</a>) : 256 <a s=4>word</a>) 128)`</t>,
+  <a s=59>REPEAT</a> <a s=12>GEN_TAC</a> <a s=13>THEN</a> <a s=16>REWRITE_TAC</a>[<a s=60>LET_DEF</a>; <a s=61>LET_END_DEF</a>] <a s=13>THEN</a>
+  <a s=14>MATCH_MP_TAC</a> <a s=62>POLY_OF_WORD_INJ</a> <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=63>POLY_OF_WORD_XOR</a>; <a s=64>zx_128_256</a>;
+              <a s=47>GSYM</a>(<a s=48>CONJUNCT2</a> <a s=49>WORD_PMUL_POW2</a>)] <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=20>pmul_shl_zx</a>; <a s=36>pow64_256</a>; <a s=45>pow128_256</a>; <a s=65>pmul_128_256</a>] <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=63>POLY_OF_WORD_XOR</a>] <a s=13>THEN</a>
+  <a s=50>ONCE_REWRITE_TAC</a>[<a s=66>POLY_OF_WORD_PMUL_2N</a>] <a s=13>THEN</a>
+  <a s=28>GEN_REWRITE_TAC</a> (<a s=29>LAND_CONV</a> <a s=30>o</a> <a s=29>LAND_CONV</a> <a s=30>o</a> <a s=31>RAND_CONV</a>) [<a s=1>WORD_DECOMPOSE_128</a>] <a s=13>THEN</a>
+  <a s=28>GEN_REWRITE_TAC</a> (<a s=29>LAND_CONV</a> <a s=30>o</a> <a s=31>RAND_CONV</a> <a s=30>o</a> <a s=31>RAND_CONV</a>) [<a s=1>WORD_DECOMPOSE_128</a>] <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=63>POLY_OF_WORD_XOR</a>; <a s=9>zx_64_128</a>; <a s=46>shl_zx_64_to_poly</a>] <a s=13>THEN</a>
+  <a s=67>ABBREV_TAC</a>
+    <t>`al = <a s=11>poly_of_word</a>(<a s=7>word_subword</a> (a:128 <a s=4>word</a>) (0,64) : 64 <a s=4>word</a>)`</t> <a s=13>THEN</a>
+  <a s=67>ABBREV_TAC</a>
+    <t>`ah = <a s=11>poly_of_word</a>(<a s=7>word_subword</a> (a:128 <a s=4>word</a>) (64,64) : 64 <a s=4>word</a>)`</t> <a s=13>THEN</a>
+  <a s=67>ABBREV_TAC</a>
+    <t>`bl = <a s=11>poly_of_word</a>(<a s=7>word_subword</a> (b:128 <a s=4>word</a>) (0,64) : 64 <a s=4>word</a>)`</t> <a s=13>THEN</a>
+  <a s=67>ABBREV_TAC</a>
+    <t>`bh = <a s=11>poly_of_word</a>(<a s=7>word_subword</a> (b:128 <a s=4>word</a>) (64,64) : 64 <a s=4>word</a>)`</t> <a s=13>THEN</a>
+  <a s=67>ABBREV_TAC</a> <t>`x64 = <a s=37>ring_pow</a> <a s=25>bool_poly</a> (<a s=38>poly_var</a> <a s=39>bool_ring</a> <a s=40>one</a>) 64`</t> <a s=13>THEN</a>
+  <a s=68>SUBGOAL_THEN</a>
+    <t>`al <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a> <a s=26>/\</a> ah <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a> <a s=26>/\</a>
+     bl <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a> <a s=26>/\</a> bh <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a> <a s=26>/\</a>
+     x64 <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a>`</t>
+    <a s=71>STRIP_ASSUME_TAC</a> <a s=72>THENL</a>
+  [<a s=73>MAP_EVERY</a> <a s=74>EXPAND_TAC</a> [<g>"al"</g>;<g>"ah"</g>;<g>"bl"</g>;<g>"bh"</g>;<g>"x64"</g>] <a s=13>THEN</a>
+   <a s=75>SIMP_TAC</a>[<a s=76>BOOL_POLY_OF_WORD</a>; <a s=77>RING_POW</a>; <a s=78>POLY_VAR_BOOL_POLY</a>]; <a s=79>ALL_TAC</a>] <a s=13>THEN</a>
+  <a s=80>MP_TAC</a>(<a s=81>ISPECL</a> [<t>`al:((<a s=82>1</a>-&gt;<a s=83>num</a>)-&gt;<a s=84>bool</a>)`</t>; <t>`bl:((<a s=82>1</a>-&gt;<a s=83>num</a>)-&gt;<a s=84>bool</a>)`</t>;
+                 <t>`ah:((<a s=82>1</a>-&gt;<a s=83>num</a>)-&gt;<a s=84>bool</a>)`</t>; <t>`bh:((<a s=82>1</a>-&gt;<a s=83>num</a>)-&gt;<a s=84>bool</a>)`</t>;
+                 <t>`<a s=25>bool_poly</a>`</t>; <t>`x64:((<a s=82>1</a>-&gt;<a s=83>num</a>)-&gt;<a s=84>bool</a>)`</t>] <a s=54>SCHOOLBOOK_RING</a>) <a s=13>THEN</a>
+  <a s=85>ASM_REWRITE_TAC</a>[] <a s=13>THEN</a> <a s=86>DISCH_THEN</a> <a s=87>SUBST1_TAC</a> <a s=13>THEN</a>
+  <a s=68>SUBGOAL_THEN</a> <t>`<a s=24>ring_mul</a> <a s=25>bool_poly</a> x64 x64 =
+                <a s=37>ring_pow</a> <a s=25>bool_poly</a> (<a s=38>poly_var</a> <a s=39>bool_ring</a> <a s=40>one</a>) 128`</t>
+    <a s=87>SUBST1_TAC</a> <a s=72>THENL</a>
+  [<a s=74>EXPAND_TAC</a> <g>"x64"</g> <a s=13>THEN</a> <a s=75>SIMP_TAC</a>[<a s=47>GSYM</a> <a s=88>RING_POW_ADD</a>; <a s=78>POLY_VAR_BOOL_POLY</a>] <a s=13>THEN</a>
+   <a s=41>CONV_TAC</a> <a s=89>NUM_REDUCE_CONV</a>; <a s=79>ALL_TAC</a>] <a s=13>THEN</a>
+  <a s=68>SUBGOAL_THEN</a>
+    <t>`<a s=24>ring_mul</a> <a s=25>bool_poly</a> al bl <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a> <a s=26>/\</a>
+     <a s=24>ring_mul</a> <a s=25>bool_poly</a> (<a s=57>ring_add</a> <a s=25>bool_poly</a> (<a s=24>ring_mul</a> <a s=25>bool_poly</a> al bh)
+                                            (<a s=24>ring_mul</a> <a s=25>bool_poly</a> ah bl)) x64
+       <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a> <a s=26>/\</a>
+     <a s=24>ring_mul</a> <a s=25>bool_poly</a> (<a s=24>ring_mul</a> <a s=25>bool_poly</a> ah bh)
+                        (<a s=37>ring_pow</a> <a s=25>bool_poly</a> (<a s=38>poly_var</a> <a s=39>bool_ring</a> <a s=40>one</a>) 128)
+       <a s=69>IN</a> <a s=70>ring_carrier</a> <a s=25>bool_poly</a>`</t>
+    <a s=71>STRIP_ASSUME_TAC</a> <a s=72>THENL</a>
+  [<a s=90>ASM_SIMP_TAC</a>[<a s=91>RING_MUL</a>; <a s=92>RING_ADD</a>; <a s=77>RING_POW</a>; <a s=78>POLY_VAR_BOOL_POLY</a>]; <a s=79>ALL_TAC</a>] <a s=13>THEN</a>
+  <a s=90>ASM_SIMP_TAC</a>[<a s=93>RING_ADD_ASSOC</a>]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Main theorem: Karatsuba decomposition of carry-less multiplication.       *)</c>
+<c>(* word_pmul(a,b) = p_lo XOR shl(mid,64) XOR shl(p_hi,128)                   *)</c>
+<c>(* where mid = p_mid XOR p_lo XOR p_hi (Karatsuba tidy-up).                  *)</c>
+<c>(* Proof: schoolbook identity (RING_RULE) + char-2 tidy-up (WORD_BITWISE).   *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=94>PMUL_KARATSUBA</d> = <a s=10>prove</a>(
+  <t>`<a s=3>!</a>(<v>a</v>:128 <a s=4>word</a>) (<v>b</v>:128 <a s=4>word</a>).
+    let a_lo = <a s=7>word_subword</a> <v>a</v> (0,64) : 64 <a s=4>word</a> in
+    let a_hi = <a s=7>word_subword</a> <v>a</v> (64,64) : 64 <a s=4>word</a> in
+    let b_lo = <a s=7>word_subword</a> <v>b</v> (0,64) : 64 <a s=4>word</a> in
+    let b_hi = <a s=7>word_subword</a> <v>b</v> (64,64) : 64 <a s=4>word</a> in
+    let p_lo = <a s=21>word_pmul</a> a_lo b_lo : 128 <a s=4>word</a> in
+    let p_hi = <a s=21>word_pmul</a> a_hi b_hi : 128 <a s=4>word</a> in
+    let p_mid =
+      <a s=21>word_pmul</a> (<a s=5>word_xor</a> a_lo a_hi) (<a s=5>word_xor</a> b_lo b_hi) : 128 <a s=4>word</a> in
+    let mid = <a s=5>word_xor</a> (<a s=5>word_xor</a> p_mid p_lo) p_hi in
+    (<a s=21>word_pmul</a> <v>a</v> <v>b</v> : 256 <a s=4>word</a>) =
+    <a s=5>word_xor</a> (<a s=5>word_xor</a> (<a s=6>word_zx</a> p_lo : 256 <a s=4>word</a>)
+                        (<a s=8>word_shl</a> (<a s=6>word_zx</a> mid : 256 <a s=4>word</a>) 64))
+             (<a s=8>word_shl</a> (<a s=6>word_zx</a> p_hi : 256 <a s=4>word</a>) 128)`</t>,
+  <a s=59>REPEAT</a> <a s=12>GEN_TAC</a> <a s=13>THEN</a> <a s=16>REWRITE_TAC</a>[<a s=60>LET_DEF</a>; <a s=61>LET_END_DEF</a>] <a s=13>THEN</a>
+  <a s=41>CONV_TAC</a>(<a s=29>LAND_CONV</a>(<a s=95>REWR_CONV</a>(<a s=96>REWRITE_RULE</a>[<a s=60>LET_DEF</a>; <a s=61>LET_END_DEF</a>]
+    (<a s=97>SPECL</a> [<t>`a:128 <a s=4>word</a>`</t>; <t>`b:128 <a s=4>word</a>`</t>] <a s=58>PMUL_SCHOOLBOOK</a>)))) <a s=13>THEN</a>
+  <a s=98>BINOP_TAC</a> <a s=72>THENL</a> [<a s=79>ALL_TAC</a>; <a s=99>REFL_TAC</a>] <a s=13>THEN</a>
+  <a s=98>BINOP_TAC</a> <a s=72>THENL</a> [<a s=99>REFL_TAC</a>; <a s=79>ALL_TAC</a>] <a s=13>THEN</a>
+  <a s=100>AP_THM_TAC</a> <a s=13>THEN</a> <a s=101>AP_TERM_TAC</a> <a s=13>THEN</a> <a s=101>AP_TERM_TAC</a> <a s=13>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=102>WORD_PMUL_XOR</a>] <a s=13>THEN</a> <a s=41>CONV_TAC</a> <a s=103>WORD_BITWISE_RULE</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[555,""],[56,"../../hol-light/Library/words.ml.html"],[60,"../../hol-light/bool.ml.html"],[112,"../../hol-light/tactics.ml.html"],[550,"ghash.ml.html"],[109,"../../hol-light/simp.ml.html"],[85,"../../hol-light/int.ml.html"],[57,"../../hol-light/arith.ml.html"],[52,"../../hol-light/Library/ringtheory.ml.html"],[70,"../../hol-light/equal.ml.html"],[88,"../../hol-light/lib.ml.html"],[562,"polyval.ml.html"],[115,"../../hol-light/trivia.ml.html"],[72,"../../hol-light/fusion.ml.html"],[98,"../../hol-light/pair.ml.html"],[108,"../../hol-light/sets.ml.html"],[97,"../../hol-light/nums.ml.html"],[62,"../../hol-light/calc_num.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,17,0],[2,8943,940],[3,244,70],[2,397,1034],[2,2125,980],[2,3551,1004],[2,3900,1010],[2,2624,991],[1,22,1],[4,907,115],[5,105,50],[4,518,65],[4,134,8],[4,582,73],[5,175,19],[6,666,55],[2,56,10],[2,57,11],[7,2190,493],[1,27,2],[2,6033,1017],[2,535,956],[8,219,272],[9,65,2678],[5,82,48],[3,98,68],[4,538,67],[6,662,53],[10,145,23],[11,28,7],[10,139,22],[3,124,13],[2,6085,798],[12,509,31],[12,554,34],[1,42,3],[9,718,2684],[9,23335,2774],[9,21919,2751],[13,58,19],[4,350,46],[10,333,39],[12,297,17],[2,58,12],[1,48,4],[1,54,5],[10,373,43],[3,136,14],[2,6127,801],[6,670,57],[14,559,60],[12,282,16],[12,542,33],[1,74,6],[3,316,39],[9,9689,939],[9,61,2677],[1,85,7],[4,183,16],[15,17,0],[15,20,1],[12,498,30],[5,217,24],[12,532,32],[12,560,35],[5,244,26],[6,748,79],[4,705,92],[16,39,680],[9,45,2673],[4,671,85],[4,134,9],[4,192,19],[6,766,80],[6,732,73],[5,107,12],[9,721,107],[5,93,8],[4,177,14],[4,446,58],[3,294,36],[13,55,20],[17,62,38],[14,114,75],[6,675,59],[4,639,79],[4,404,53],[9,748,113],[18,1478,40],[6,738,76],[9,114,15],[9,104,13],[9,131,18],[1,152,8],[6,22,0],[6,644,46],[3,263,32],[4,400,52],[4,366,47],[4,396,51],[4,392,50],[2,6066,797],[2,3438,490]];window.HOLDOC_SETS=[];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

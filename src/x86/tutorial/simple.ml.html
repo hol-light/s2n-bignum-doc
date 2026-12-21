@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/tutorial/simple.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/tutorial/simple.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/tutorial/simple.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-constant"><a href="#L22" title="simple_mc">simple_mc</a></li>
+<li class="k-definition"><a href="#L22" title="simple_mc">simple_mc</a></li>
+<li class="k-value"><a href="#L41" title="EXEC">EXEC</a></li>
+<li class="k-theorem"><a href="#L64" title="SIMPLE_SPEC">SIMPLE_SPEC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="121"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Proving a simple property about program 'simple.S'
+******************************************************************************)</c>
+
+<c>(* Please copy this file to the root directory of s2n-bignum, then
+   follow the instructions. *)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(* Let's prove a simple property of the following program:
+
+    0:   48 01 c3                add    %rax,%rbx
+    3:   48 29 c3                sub    %rax,%rbx
+
+  Let's start with defining a byte sequence of a program 'simple.S'
+*)</c>
+<k>let</k> <d s=1>simple_mc</d> = <m c=0>new_definition</m> <t>`<d s=4>simple_mc</d> = [
+    <a s=5>word</a> 0x48; <a s=5>word</a> 0x01; <a s=5>word</a> 0xc3;
+    <a s=5>word</a> 0x48; <a s=5>word</a> 0x29; <a s=5>word</a> 0xc3
+  ]:((8)<a s=6>word</a>)<a s=7>list</a>`</t>;;
+
+<c>(* Or, you can read .o file and store the byte list as follows:
+let simple_mc = define_assert_from_elf "simple_mc" "x86/tutorial/simple.o"
+[
+  0x48; 0x01; 0xc3;        (* ADD (% rbx) (% rax) *)
+  0x48; 0x29; 0xc3         (* SUB (% rbx) (% rax) *)
+];;
+
+You can get the above OCaml list data structure from
+`print_literal_from_elf "&lt;.o file&gt;"` or `save_literal_from_elf "&lt;out.txt&gt;"
+"&lt;.o file&gt;"`.
+*)</c>
+
+<c>(* X86_MK_EXEC_RULE decodes the byte sequence into an OCaml array of
+  theorems describing the instruction decoded at each PC. *)</c>
+<k>let</k> <d s=8>EXEC</d> = <a s=9>X86_MK_EXEC_RULE</a> <a s=1>simple_mc</a>;;
+
+<c>(*
+  In s2n-bignum, a specification (ensures) has three components:
+  1. precondition: assume that a program starts from some program state satisfying the critera
+  2. postcondition: the program must reach to a program state satisfying the criteria
+  3. frame: the start program state and end program state must satisfy this relation
+     (e.g., this program only changes callee-save register)
+  In this file,
+  1. precondition is:
+    - the 'simple' binary is loaded at some location in memory, say 'pc'
+    - the x86 program counter register, RIP, has value pc
+    - the x86 register RAX has a symbolic value a and RBX has a symbolic value b
+  2. postcondition is:
+    - the x86 program counter RIP, has value pc+6
+      (meaning that two instructions have been executed)
+    - the x86 register RBX has value b
+  3. frame is:
+    - the register values of RIP, RBX and flags might have been changed
+
+  If you are using the VSCode plugin of HOL Light, you can ctrl+click
+  (cmd+click for Mac) to jump to definitions.
+*)</c>
+<k>let</k> <d s=10>SIMPLE_SPEC</d> = <a s=11>prove</a>(
+  <t>`forall <v>pc</v> <v>a</v> <v>b</v>.
+  <a s=12>ensures</a> <a s=13>x86</a>
+    // Precondition
+    (\<v>s</v>. // <a s=14>bytes_loaded</a> states that <v>a</v> byte sequence 'simple_mc'
+         // is loaded at memory location 'pc' in the state 's'.
+         <a s=14>bytes_loaded</a> <v>s</v> (<a s=5>word</a> <v>pc</v>) <a s=4>simple_mc</a> <a s=15>/\</a>
+         // 'word' is <v>a</v> <a s=16>bit</a><m c=1>-</m><a s=20>vector</a> type in HOL Light.
+         // '<a s=5>word</a> a' means it is <v>a</v> <a s=16>bit</a><m c=1>-</m><a s=20>vector</a> whose numeral (:<a s=21>num</a> type)
+         // is 'a'. Its <a s=16>bit</a><m c=1>-</m>width is inferred as 64 bits here, but it can
+         // be manually annotated as (<a s=5>word</a> <v>a</v>:(64)<a s=6>word</a>).
+         <a s=22>read</a> RIP <v>s</v> = <a s=5>word</a> <v>pc</v> <a s=15>/\</a>
+         <a s=22>read</a> <a s=23>RAX</a> <v>s</v> = <a s=5>word</a> <v>a</v> <a s=15>/\</a>
+         <a s=22>read</a> <a s=24>RBX</a> <v>s</v> = <a s=5>word</a> <v>b</v>)
+    // Postcondition
+    (\<v>s</v>. <a s=22>read</a> RIP <v>s</v> = <a s=5>word</a> (<v>pc</v><m c=2>+</m>6) <a s=15>/\</a>
+         <a s=22>read</a> <a s=24>RBX</a> <v>s</v> = <a s=5>word</a> <v>b</v>)
+    // Registers (and memory locations) that may change after execution
+    (<a s=27>MAYCHANGE</a> [RIP;<a s=24>RBX</a>] ,, <a s=27>MAYCHANGE</a> <a s=28>SOME_FLAGS</a> ,, <a s=27>MAYCHANGE</a> [events])`</t>,
+
+  <c>(* Strips the outermost universal quantifier from the conclusion of a goal *)</c>
+  <a s=29>REPEAT</a> <a s=30>STRIP_TAC</a> <a s=31>THEN</a>
+  <c>(* ENSURES_FINAL_STATE_TAC does not understand SOME_FLAGS in MAYCHANGE. Let's
+     unfold this in advance. *)</c>
+  <a s=32>REWRITE_TAC</a> [<a s=33>SOME_FLAGS</a>] <a s=31>THEN</a>
+  <c>(* Start symbolic execution with state 's0' *)</c>
+  <a s=34>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=31>THEN</a>
+
+  <c>(* Symbolically run two instructions *)</c>
+  <a s=35>X86_STEPS_TAC</a> <a s=8>EXEC</a> (1<a s=36>--</a>2) <a s=31>THEN</a>
+  <c>(* Try to prove the postcondition and frame as much as possible *)</c>
+  <a s=37>ENSURES_FINAL_STATE_TAC</a> <a s=31>THEN</a>
+
+  <c>(* Use ASM_REWRITE_TAC[] to rewrite the goal using equalities in assumptions. *)</c>
+  <a s=38>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+  <c>(* We need to prove this:
+     `word_sub (word_add (word b) (word a)) (word a) = word b`
+     Use an automated prover for words in HOL Light *)</c>
+  <a s=39>CONV_TAC</a> <a s=40>WORD_RULE</a>);;
+
+<c>(* Note that symbolic simulator will discard the output of instructions
+   if its inputs do not have their symbolic expressions defined in assumption.
+   To list which instructions are discarded by the simulation tactic.
+   set:
+    x86_print_log := true;;
+   This flag will also print helpful informations that are useful.
+
+   Setting this flag to true will also print the executing instructions as well
+   as their PCs.
+   For the above example, it will print:
+
+    Stepping to state s1
+    Instruction at `pc + 0 (0)`: `3,ADD (% rbx) (% rax)`
+    CPU time (user): 0.071801
+    Stepping to state s2
+    Instruction at `pc + 3 (0x3)`: `3,SUB (% rbx) (% rax)`
+    CPU time (user): 0.093077
+*)</c>
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1204,""],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[1192,"../proofs/x86.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[60,"../../../hol-light/bool.ml.html"],[85,"../../../hol-light/int.ml.html"],[105,"../../../hol-light/realax.ml.html"],[57,"../../../hol-light/arith.ml.html"],[65,"../../../hol-light/cart.ml.html"],[97,"../../../hol-light/nums.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,22,0],[2,575,19],[3,150,27],[1,22,3],[4,535,956],[4,397,1034],[5,976,92],[1,41,1],[6,3137,451],[1,64,2],[7,907,115],[8,1248,209],[6,4456,1089],[9,21,27],[10,98,68],[4,430,952],[11,122,571],[12,1764,255],[13,842,281],[14,534,112],[15,62,38],[16,76,51],[6,128,667],[6,131,670],[11,105,570],[13,49,270],[8,631,204],[6,4466,1090],[7,183,16],[7,688,89],[7,134,8],[17,666,55],[6,4465,457],[8,1291,133],[6,6142,607],[18,188,33],[8,2327,165],[17,675,59],[7,350,46],[4,3360,488]];window.HOLDOC_SETS=[[2,3],[17,18,19],[25,26]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-aes-lemmas.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-aes-lemmas.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-aes-lemmas.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (6)</summary><ul class="outline"><li class="k-value"><a href="#L25" title="SAIL_HL_X86_AES_BETA_APP">SAIL_HL_X86_AES_BETA_APP</a></li>
+<li class="k-value"><a href="#L31" title="SAIL_HL_X86_AES_RED_CONV">SAIL_HL_X86_AES_RED_CONV</a></li>
+<li class="k-value"><a href="#L42" title="SAIL_HL_X86_AES_EVAL">SAIL_HL_X86_AES_EVAL</a></li>
+<li class="k-value"><a href="#L67" title="SAIL_HL_X86_AES_ALL_RED">SAIL_HL_X86_AES_ALL_RED</a></li>
+<li class="k-value"><a href="#L72" title="SAIL_HL_X86_AES_BYTE_TABLE_PROVE">SAIL_HL_X86_AES_BYTE_TABLE_PROVE</a></li>
+<li class="k-value"><a href="#L91" title="SAIL_HL_X86_AES_INSERT16">SAIL_HL_X86_AES_INSERT16</a></li></ul></details>
+<details open><summary>Loads (3)</summary><ul><li><a href="../../../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li><li><a href="../../../x86/proofs/aes.ml.html">x86/proofs/aes.ml</a></li><li><a href="x86-vector-lemmas.ml.html">tools/sail/proofs/x86-vector-lemmas.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="../generated/x86-aes.ml.html">tools/sail/generated/x86-aes.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="x86-aes.ml.html">tools/sail/proofs/x86-aes.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="103"></pre><pre class="src"><c>(* Evaluation and wiring facts for the AES-NI suite.
+
+   shina computes the S-box from GF(2^8) arithmetic, as 8-step loops that
+   the translator unrolls, where s2n-bignum's `aesenc` and its relatives
+   look each byte up in the tables of common/aes.ml. The suite relates the
+   two in three steps, none of which supplies an instruction's calculation:
+
+   - Each byte function (the two S-boxes and the six multiplications by a
+     constant of MixColumns) of the generated model equals the table
+     lookup for every one of the 256 inputs. BYTE_TABLE_PROVE proves such
+     a lemma case by case, evaluating the generated definition on a
+     numeral with SEVAL and the table clause on the other side.
+   - The vector functions (SubBytes, ShiftRows, MixColumns and their
+     inverses) then differ from s2n-bignum's only in how the sixteen
+     bytes are packed. The table lookups stay opaque; the packing is
+     compared by bit-blasting, with the lookups as variables.
+   - The instruction relation is rewritten with these lemmas.
+
+   This file holds the evaluator and the packing lemma; the lemmas about
+   the generated functions are in x86-aes.ml. *)</c>
+<a s=0>needs</a> <a href="../../../x86/proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../../x86/proofs/aes.ml.html"><g>"x86/proofs/aes.ml"</g></a>;;
+<a s=0>needs</a> <a href="x86-vector-lemmas.ml.html"><g>"tools/sail/proofs/x86-vector-lemmas.ml"</g></a>;;
+
+<k>let</k> <d s=1>SAIL_HL_X86_AES_BETA_APP</d> =
+  <k>let</k> <k>rec</k> beta_app tm =
+    (<a s=2>BETA_CONV</a> <a s=3>ORELSEC</a> (<a s=4>RATOR_CONV</a> <a href="#L26">beta_app</a> <a s=5>THENC</a> <a s=2>BETA_CONV</a>)) <a href="#L26">tm</a> <k>in</k>
+  <a href="#L26">beta_app</a>;;
+
+<c>(* Closed-term reductions on words, integers and the one-bit values. *)</c>
+<k>let</k> <d s=6>SAIL_HL_X86_AES_RED_CONV</d> =
+  <a s=7>WORD_RED_CONV</a> <a s=3>ORELSEC</a> <a s=8>NUM_RED_CONV</a> <a s=3>ORELSEC</a> <a s=9>INT_RED_CONV</a> <a s=3>ORELSEC</a>
+  <a s=10>DIMINDEX_CONV</a> <a s=3>ORELSEC</a>
+  <a s=11>GEN_REWRITE_CONV</a> <a s=12>I</a> (<a s=13>NUM_OF_INT_OF_NUM</a> :: <a s=14>CONJUNCTS</a> <a s=15>BITVAL_CLAUSES</a>);;
+
+<c>(* Reduce a term in which every free variable has been replaced by a
+   numeral. A `let` is substituted only after its value is a numeral:
+   substituting the expression would copy it into every use, and the
+   chain of products in the field inverse then grows exponentially.
+   Applications of lambdas evaluate their arguments first, and a
+   conditional evaluates its condition. *)</c>
+<k>let</k> <k>rec</k> <d s=16>SAIL_HL_X86_AES_EVAL</d> tm =
+  <k>match</k> <a href="#L42">tm</a> <k>with</k>
+  | Abs(_,_) -&gt; <a s=17>REFL</a> <a href="#L42">tm</a>
+  | Comb(Comb(Const(<g>"LET"</g>,_),_),_) -&gt;
+      (<a s=18>RAND_CONV</a> <a s=16>SAIL_HL_X86_AES_EVAL</a> <a s=5>THENC</a> <a s=19>let_CONV</a> <a s=5>THENC</a>
+       <a s=16>SAIL_HL_X86_AES_EVAL</a>) <a href="#L42">tm</a>
+  | Comb(Comb(Comb(Const(<g>"COND"</g>,_),_),_),_) -&gt;
+      (<a s=4>RATOR_CONV</a>(<a s=4>RATOR_CONV</a>(<a s=18>RAND_CONV</a> <a s=16>SAIL_HL_X86_AES_EVAL</a>)) <a s=5>THENC</a>
+       ((<a s=20>REWR_CONV</a> (<a s=21>CONJUNCT1</a> <a s=22>COND_CLAUSES</a>) <a s=5>THENC</a> <a s=16>SAIL_HL_X86_AES_EVAL</a>) <a s=3>ORELSEC</a>
+        (<a s=20>REWR_CONV</a> (<a s=23>CONJUNCT2</a> <a s=22>COND_CLAUSES</a>) <a s=5>THENC</a> <a s=16>SAIL_HL_X86_AES_EVAL</a>))) <a href="#L42">tm</a>
+  | _ -&gt;
+    <k>let</k> head,args = <a s=24>strip_comb</a> <a href="#L42">tm</a> <k>in</k>
+    <k>if</k> <a s=25>is_abs</a> <a href="#L53">head</a> &amp;&amp; args &lt;&gt; [] <k>then</k>
+      <k>let</k> <k>rec</k> arguments tm =
+        <k>match</k> <a href="#L55">tm</a> <k>with</k>
+        | Comb(f,_) <k>when</k> <a s=26>is_comb</a> f || <a s=25>is_abs</a> f -&gt;
+            (<a s=4>RATOR_CONV</a> <a href="#L55">arguments</a> <a s=5>THENC</a> <a s=18>RAND_CONV</a> <a s=16>SAIL_HL_X86_AES_EVAL</a>) <a href="#L55">tm</a>
+        | Comb(_,_) -&gt; <a s=18>RAND_CONV</a> <a s=16>SAIL_HL_X86_AES_EVAL</a> <a href="#L55">tm</a>
+        | _ -&gt; <a s=17>REFL</a> <a href="#L55">tm</a> <k>in</k>
+      (<a href="#L55">arguments</a> <a s=5>THENC</a> <a s=1>SAIL_HL_X86_AES_BETA_APP</a> <a s=5>THENC</a>
+       <a s=16>SAIL_HL_X86_AES_EVAL</a>) <a href="#L42">tm</a>
+    <k>else</k>
+      (<a s=27>SUB_CONV</a> <a s=16>SAIL_HL_X86_AES_EVAL</a> <a s=5>THENC</a>
+       <a s=28>TRY_CONV</a> (<a s=6>SAIL_HL_X86_AES_RED_CONV</a> <a s=5>THENC</a> <a s=16>SAIL_HL_X86_AES_EVAL</a>)) <a href="#L42">tm</a>;;
+
+<k>let</k> <d s=29>SAIL_HL_X86_AES_ALL_RED</d> = <a s=30>DEPTH_CONV</a> <a s=6>SAIL_HL_X86_AES_RED_CONV</a>;;
+
+<c>(* A proof of  !x:8 word. L x = R x  by its 256 cases. [lconv] evaluates
+   the left side of one case and [rconv] the right side; both must end
+   in the same numeral. *)</c>
+<k>let</k> <d s=31>SAIL_HL_X86_AES_BYTE_TABLE_PROVE</d> tm lconv rconv =
+  <k>let</k> x,body = <a s=32>dest_forall</a> <a href="#L72">tm</a> <k>in</k>
+  <k>let</k> case n =
+    <k>let</k> inst = <a s=33>vsubst</a> [<a s=34>mk_comb</a>(<t>`<a s=35>word</a>:<a s=36>num</a>-&gt;8 <a s=37>word</a>`</t>, <a s=38>mk_small_numeral</a> <a href="#L74">n</a>), <a href="#L73">x</a>] <a s=39>body</a> <k>in</k>
+    <a s=40>prove</a>(<a href="#L75">inst</a>, <a s=41>CONV_TAC</a>(<a s=42>LAND_CONV</a> <a href="#L72">lconv</a> <a s=5>THENC</a> <a s=18>RAND_CONV</a> <a href="#L72">rconv</a>) <a s=43>THEN</a> <a s=44>REFL_TAC</a>) <k>in</k>
+  <k>let</k> thms = <a s=45>map</a> <a href="#L74">case</a> (0<a s=46>--</a>255) <k>in</k>
+  <k>let</k> n = <t>`n:<a s=36>num</a>`</t> <k>in</k>
+  <a s=40>prove</a>(<a href="#L72">tm</a>, <a s=47>GEN_TAC</a> <a s=43>THEN</a>
+    <a s=48>SUBGOAL_THEN</a> (<a s=49>mk_forall</a>(<a href="#L78">n</a>, <a s=50>mk_imp</a>(<t>`n <m c=0>&lt;</m> 256`</t>,
+      <a s=33>vsubst</a> [<a s=34>mk_comb</a>(<t>`<a s=35>word</a>:<a s=36>num</a>-&gt;8 <a s=37>word</a>`</t>, <a href="#L78">n</a>), <a href="#L73">x</a>] <a s=39>body</a>))) <a s=54>ASSUME_TAC</a> <a s=55>THENL</a>
+     [<a s=41>CONV_TAC</a> <a s=56>EXPAND_CASES_CONV</a> <a s=43>THEN</a> <a s=57>REWRITE_TAC</a> <a href="#L77">thms</a>; <a s=58>ALL_TAC</a>] <a s=43>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a>(<a s=60>MP_TAC</a> <a s=61>o</a> <a s=62>SPEC</a> <t>`<a s=63>val</a>(x:8 <a s=37>word</a>)`</t>) <a s=43>THEN</a>
+    <a s=57>REWRITE_TAC</a>[<a s=64>WORD_VAL</a>] <a s=43>THEN</a>
+    <a s=60>MP_TAC</a>(<a s=65>ISPEC</a> <t>`x:8 <a s=37>word</a>`</t> <a s=66>VAL_BOUND</a>) <a s=43>THEN</a> <a s=57>REWRITE_TAC</a>[<a s=67>DIMINDEX_8</a>] <a s=43>THEN</a>
+    <a s=41>CONV_TAC</a> <a s=68>NUM_REDUCE_CONV</a> <a s=43>THEN</a> <a s=69>SIMP_TAC</a>[]);;
+
+<c>(* Sail builds a vector by inserting its sixteen bytes one after the other
+   into zero; s2n-bignum joins them. The bytes are arbitrary here, so the
+   table lookups in them stay opaque. *)</c>
+<k>let</k> <d s=70>SAIL_HL_X86_AES_INSERT16</d> =
+  <k>let</k> names = List.init 16 (<k>fun</k> i -&gt; <g>"b"</g> ^ string_of_int <a href="#L92">i</a>) <k>in</k>
+  <k>let</k> packed = List.fold_left (<k>fun</k> old (i,byte) -&gt;
+    <g>"(word_insert "</g> ^ <a href="#L93">old</a> ^ <g>" ("</g> ^ string_of_int (8 * <a href="#L93">i</a>) ^ <g>",8) ("</g> ^ <a href="#L93">byte</a> ^
+    <g>":8 word):128 word)"</g>)
+    <g>"(word 0:128 word)"</g> (List.mapi (<k>fun</k> i b -&gt; <a href="#L96">i</a>,<a href="#L96">b</a>) <a href="#L92">names</a>) <k>in</k>
+  <k>let</k> joined = fst(List.fold_left (<k>fun</k> (acc,width) byte -&gt;
+      <g>"(word_join ("</g> ^ <a href="#L97">byte</a> ^ <g>":8 word) "</g> ^ <a href="#L97">acc</a> ^ <g>":"</g> ^
+      string_of_int (<a href="#L97">width</a> + 8) ^ <g>" word)"</g>, <a href="#L97">width</a> + 8)
+    (<g>"("</g> ^ List.hd <a href="#L92">names</a> ^ <g>":8 word)"</g>,8) (List.tl <a href="#L92">names</a>)) <k>in</k>
+  <a s=40>prove</a>(<a s=71>parse_term</a> (<g>"!"</g> ^ String.concat <g>" "</g> <a href="#L92">names</a> ^ <g>":8 word. "</g> ^ <a href="#L93">packed</a> ^
+                    <g>" = "</g> ^ <a href="#L97">joined</a>),
+    <a s=72>REPEAT</a> <a s=47>GEN_TAC</a> <a s=43>THEN</a> <a s=41>CONV_TAC</a> <a s=73>WORD_BLAST</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[770,""],[70,"../../../../hol-light/equal.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[85,"../../../../hol-light/int.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[66,"../../../../hol-light/class.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[97,"../../../../hol-light/nums.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[105,"../../../../hol-light/realax.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[99,"../../../../hol-light/parser.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,25,0],[2,46,4],[2,107,15],[2,133,21],[2,101,14],[1,31,1],[3,8256,912],[4,1473,39],[5,1823,451],[6,388,66],[7,621,39],[8,20,3],[5,2080,479],[9,152,16],[3,218,30],[1,42,2],[10,498,53],[2,139,22],[11,486,57],[7,22,0],[9,124,13],[12,319,42],[9,136,14],[13,106,12],[10,249,22],[10,251,23],[2,189,28],[2,127,20],[1,67,3],[2,215,32],[1,72,4],[13,331,43],[10,350,38],[10,269,27],[3,535,956],[14,62,38],[3,397,1034],[14,238,27],[13,98,9],[15,907,115],[15,350,46],[2,145,23],[15,134,8],[15,366,47],[8,48,12],[8,188,33],[15,518,65],[15,705,92],[9,246,29],[9,161,18],[5,78,565],[16,1767,256],[17,278,274],[15,249,32],[15,134,9],[4,1511,45],[7,666,55],[15,177,14],[15,698,91],[15,446,58],[8,28,7],[9,249,31],[3,526,955],[3,571,99],[9,286,35],[3,685,122],[3,53,7],[4,1478,40],[7,732,73],[1,91,5],[18,564,24],[15,183,16],[3,6777,844]];window.HOLDOC_SETS=[[51,52,53]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

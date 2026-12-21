@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/consttime.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/consttime.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/consttime.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (27)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="is_uarch_event_list_ty">is_uarch_event_list_ty</a></li>
+<li class="k-value"><a href="#L23" title="find_stack_access_size">find_stack_access_size</a></li>
+<li class="k-value"><a href="#L46" title="elemsz_to_hol">elemsz_to_hol</a></li>
+<li class="k-value"><a href="#L104" title="gen_mk_safety_spec">gen_mk_safety_spec</a></li>
+<li class="k-value"><a href="#L320" title="REPEAT_GEN_AND_OFFSET_STACKPTR_TAC">REPEAT_GEN_AND_OFFSET_STACKPTR_TAC</a></li>
+<li class="k-value"><a href="#L345" title="memaccess_inbounds_normalize_tac">memaccess_inbounds_normalize_tac</a></li>
+<li class="k-value"><a href="#L347" title="DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC">DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC</a></li>
+<li class="k-value"><a href="#L358" title="DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC">DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC</a></li>
+<li class="k-value"><a href="#L387" title="DISCHARGE_MEMACCESS_INBOUNDS_TAC">DISCHARGE_MEMACCESS_INBOUNDS_TAC</a></li>
+<li class="k-value"><a href="#L465" title="mk_freshvar">mk_freshvar</a></li>
+<li class="k-value"><a href="#L472" title="ABBREV_TRACE_TAC">ABBREV_TRACE_TAC</a></li>
+<li class="k-value"><a href="#L533" title="WHILE_TAC">WHILE_TAC</a></li>
+<li class="k-value"><a href="#L538" title="GEN_PROVE_SAFETY_SPEC_TAC">GEN_PROVE_SAFETY_SPEC_TAC</a></li>
+<li class="k-value"><a href="#L640" title="ASSERT_CONCL_TAC">ASSERT_CONCL_TAC</a></li>
+<li class="k-value"><a href="#L653" title="allowed_vars_e">allowed_vars_e</a></li>
+<li class="k-theorem"><a href="#L655" title="NIL_IMPLIES_APPEND_EQ">NIL_IMPLIES_APPEND_EQ</a></li>
+<li class="k-value"><a href="#L661" title="EXISTS_E2_TAC">EXISTS_E2_TAC</a></li>
+<li class="k-value"><a href="#L696" title="CONCRETIZE_F_EVENTS_TAC">CONCRETIZE_F_EVENTS_TAC</a></li>
+<li class="k-value"><a href="#L745" title="ENSURES_EVENTS_SEQUENCE_TAC">ENSURES_EVENTS_SEQUENCE_TAC</a></li>
+<li class="k-value"><a href="#L833" title="ENSURES_EVENTS_WHILE_UP2_TAC">ENSURES_EVENTS_WHILE_UP2_TAC</a></li>
+<li class="k-value"><a href="#L921" title="UNIFY_F_EVENTS_TAC">UNIFY_F_EVENTS_TAC</a></li>
+<li class="k-value"><a href="#L956" title="CANONICALIZE_UNIFY_F_EVENTS_TAC">CANONICALIZE_UNIFY_F_EVENTS_TAC</a></li>
+<li class="k-value"><a href="#L968" title="FULL_UNIFY_F_EVENTS_TAC">FULL_UNIFY_F_EVENTS_TAC</a></li>
+<li class="k-value"><a href="#L1111" title="DISCHARGE_SAFETY_PROPERTY_TAC">DISCHARGE_SAFETY_PROPERTY_TAC</a></li>
+<li class="k-value"><a href="#L1134" title="MEMSAFE_ARITH_TAC">MEMSAFE_ARITH_TAC</a></li>
+<li class="k-value"><a href="#L1157" title="CONTAINED_ASM_TAC">CONTAINED_ASM_TAC</a></li>
+<li class="k-value"><a href="#L1176" title="DISCHARGE_MEMSAFE_ASM_TAC">DISCHARGE_MEMSAFE_ASM_TAC</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="maychange.ml.html">common/maychange.ml</a></li><li><a href="safety.ml.html">common/safety.ml</a></li></ul></details>
+<details><summary>Loaded by (4)</summary><ul><li><a href="../arm/proofs/consttime.ml.html">arm/proofs/consttime.ml</a></li><li><a href="p384_scalarmuldouble.ml.html">common/p384_scalarmuldouble.ml</a></li><li><a href="../riscv/proofs/consttime.ml.html">riscv/proofs/consttime.ml</a></li><li><a href="../x86/proofs/consttime.ml.html">x86/proofs/consttime.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="1187"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(*   Common tactics for proving constant-time and memory-safety properties.  *)</c>
+<c>(*  Assumes that this file will be loaded after necessary assembly semantics *)</c>
+<c>(*  is loaded ({arm,x86}/proofs/...), as common/bignum.ml does).             *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="maychange.ml.html"><g>"common/maychange.ml"</g></a>;;
+<a s=0>needs</a> <a href="safety.ml.html"><g>"common/safety.ml"</g></a>;;
+
+<k>let</k> <d s=1>is_uarch_event_list_ty</d> ty =
+  <k>try</k>
+    <k>let</k> list_name,[event_ty] = <a s=2>dest_type</a> <a href="#L15">ty</a> <k>in</k>
+    <k>let</k> event_name,[_] = <a s=2>dest_type</a> event_ty <k>in</k>
+    <a href="#L17">list_name</a> = <g>"list"</g> &amp;&amp; <a href="#L18">event_name</a> = <g>"address_uarch_event"</g>
+  <k>with</k> Failure _ -&gt; <k>false</k>;;
+
+<c>(* Find the base pointer and access size. *)</c>
+<k>let</k> <d s=3>find_stack_access_size</d> (fnspec_maychange:term): (term * int) option =
+  <k>try</k>
+    <k>let</k> t = <a s=4>find_term</a> (<k>fun</k> t -&gt; <a s=5>is_pair</a> <a href="#L25">t</a> &amp;&amp;
+        <k>let</k> baseptr, sz = <a s=6>dest_pair</a> <a href="#L25">t</a> <k>in</k>
+        <a s=7>exists</a> (<k>fun</k> t -&gt; <a s=8>is_var</a> <a href="#L27">t</a> &amp;&amp; <a s=9>name_of</a> <a href="#L27">t</a> = <g>"stackpointer"</g>)
+          (<a s=10>frees</a> <a href="#L26">baseptr</a>)) <a href="#L23">fnspec_maychange</a> <k>in</k>
+    <k>let</k> baseptr,sz = <a s=6>dest_pair</a> <a href="#L25">t</a> <k>in</k>
+    Some (<a href="#L29">baseptr</a>, <a s=11>dest_small_numeral</a> sz)
+  <k>with</k> Failure _ -&gt; None;;
+
+<a s=3>find_stack_access_size</a> <t>`<a s=12>MAYCHANGE</a> [memory <a s=13>:&gt;</a> bytes (stackpointer,264)]`</t>;;
+<a s=3>find_stack_access_size</a> <t>`<a s=12>MAYCHANGE</a> [memory <a s=13>:&gt;</a> bytes(z,8 <m c=0>*</m> 8);
+                    memory <a s=13>:&gt;</a> bytes(<a s=16>word_sub</a> stackpointer (<a s=17>word</a> 224),224)]`</t>;;
+
+<c>(* Parse a C buffer-size expression into a term of :num type.
+   - Without '/', the expression is split at its first '*', so a product comes
+     out the way HOL Light writes it: "a*b*c" gives a * b * c, which is
+     a * (b * c).
+   - With '/', multiplication and integer division have equal precedence and
+     associate to the left, as in C, so the expression is split at its
+     rightmost operator at every level: "a/b*c" gives (a DIV b) * c and
+     "a*b*c/d" gives ((a * b) * c) DIV d.
+   A missing operand fails as malformed. *)</c>
+<k>let</k> <d s=18>elemsz_to_hol</d> c_var_to_hol (s:string): term =
+  <k>let</k> choose i j =
+    <k>match</k> <a href="#L47">i</a>,<a href="#L47">j</a> <k>with</k>
+    | None,None -&gt; <a href="#L49">None</a>
+    | Some i,None -&gt; <a href="#L50">Some</a>(<a href="#L50">i</a>,'*')
+    | None,Some j -&gt; <a href="#L51">Some</a>(<a href="#L51">j</a>,'/')
+    | Some i,Some j -&gt; <k>if</k> <a href="#L52">i</a> &gt; <a href="#L52">j</a> <k>then</k> <a href="#L52">Some</a>(<a href="#L52">i</a>,'*') <k>else</k> <a href="#L52">Some</a>(<a href="#L52">j</a>,'/') <k>in</k>
+  <k>let</k> has_div = String.contains <a href="#L46">s</a> '/' <k>in</k>
+  <k>let</k> <k>rec</k> parse (s:string): term =
+    <k>let</k> s = <k>if</k> <a s=19>starts_with</a> <g>"&gt;="</g> <a href="#L54">s</a>
+      <k>then</k> String.sub <a href="#L54">s</a> 2 (String.length <a href="#L54">s</a> - 2) <k>else</k> <a href="#L54">s</a> <k>in</k>
+    <k>let</k> split =
+      <k>if</k> <a href="#L53">has_div</a> <k>then</k> <a href="#L47">choose</a> (String.rindex_opt <a href="#L55">s</a> '*') (String.rindex_opt <a href="#L55">s</a> '/')
+      <k>else</k> <a href="#L47">choose</a> (String.index_opt <a href="#L55">s</a> '*') None <k>in</k>
+    <k>match</k> <a href="#L57">split</a> <k>with</k>
+    | Some(idx,op) -&gt;
+        <k>if</k> <a href="#L61">idx</a> = 0 || <a href="#L61">idx</a> = String.length <a href="#L55">s</a> - 1 <k>then</k>
+          failwith (<g>"elemsz_to_hol: malformed expression: "</g> ^ <a href="#L55">s</a>)
+        <k>else</k>
+          <k>let</k> expr_lhs = String.sub <a href="#L55">s</a> 0 <a href="#L61">idx</a> <k>in</k>
+          <k>let</k> expr_rhs = String.sub <a href="#L55">s</a> (<a href="#L61">idx</a>+1) (String.length <a href="#L55">s</a> - <a href="#L61">idx</a> - 1) <k>in</k>
+          <k>let</k> hol_op = <k>if</k> <a href="#L61">op</a> = '*' <k>then</k> <g>"*"</g> <k>else</k> <g>"DIV"</g> <k>in</k>
+          <a s=20>mk_binary</a> <a href="#L67">hol_op</a> (<a href="#L54">parse</a> <a href="#L65">expr_lhs</a>, <a href="#L54">parse</a> <a href="#L66">expr_rhs</a>)
+    | None -&gt;
+        <k>try</k> <a s=21>mk_small_numeral</a> (int_of_string <a href="#L55">s</a>)
+        <k>with</k> Failure _ -&gt;
+          <k>let</k> v = <a href="#L46">c_var_to_hol</a> <a href="#L55">s</a> <k>in</k>
+          <k>match</k> <a s=2>dest_type</a> (<a s=22>type_of</a> <a href="#L72">v</a>) <k>with</k>
+          | (<g>"num"</g>,_) -&gt; <a href="#L72">v</a>
+          | _ -&gt; <c>(* word ty *)</c> <a s=23>mk_icomb</a> (<t>`<a s=24>val</a>:(N)<a s=25>word</a>-&gt;<a s=26>num</a>`</t>,<a href="#L72">v</a>) <k>in</k>
+  <a href="#L54">parse</a> <a href="#L55">s</a>;;
+
+<k>let</k> () =
+  <k>let</k> test_var s =
+    <a s=27>assoc</a> s [<g>"len_bits"</g>,<t>`len_bits:<a s=28>int64</a>`</t>; <g>"k"</g>,<t>`k:<a s=28>int64</a>`</t>;
+             <g>"a"</g>,<t>`a:<a s=26>num</a>`</t>; <g>"b"</g>,<t>`b:<a s=26>num</a>`</t>; <g>"c"</g>,<t>`c:<a s=26>num</a>`</t>; <g>"d"</g>,<t>`d:<a s=26>num</a>`</t>] <k>in</k>
+  <k>let</k> parse = <a s=18>elemsz_to_hol</a> test_var <k>in</k>
+  <k>assert</k> (parse <g>"a*b"</g> = <t>`a <m c=0>*</m> b`</t>);
+  <k>assert</k> (parse <g>"a*b*c"</g> = <t>`a <m c=0>*</m> (b <m c=0>*</m> c)`</t>);
+  <k>assert</k> (parse <g>"&gt;=3*k"</g> = <t>`3 <m c=0>*</m> <a s=24>val</a> (k:<a s=28>int64</a>)`</t>);
+  <k>assert</k> (parse <g>"len_bits/8"</g> = <t>`<a s=24>val</a> (len_bits:<a s=28>int64</a>) DIV 8`</t>);
+  <k>assert</k> (parse <g>"a/b/c"</g> = <t>`(a DIV b) DIV c`</t>);
+  <k>assert</k> (parse <g>"a*b/c"</g> = <t>`(a <m c=0>*</m> b) DIV c`</t>);
+  <k>assert</k> (parse <g>"a/b*c"</g> = <t>`(a DIV b) <m c=0>*</m> c`</t>);
+  <k>assert</k> (parse <g>"a*b*c/d"</g> = <t>`((a <m c=0>*</m> b) <m c=0>*</m> c) DIV d`</t>);
+  <k>assert</k> (<a s=29>forall</a> (<k>fun</k> s -&gt; not (<a s=30>can</a> parse s))
+                 [<g>"*a"</g>; <g>"a*"</g>; <g>"a**b"</g>; <g>"/a"</g>; <g>"a/"</g>; <g>"a//b"</g>; <g>"a*/b"</g>]);;
+
+<c>(* Create a safety spec. This returns a safety spec using ensures, as well
+   as the universally quantified variables that are public information.
+
+   The backend passes its memory and event components and PC/stack/return
+   address recognizers. The theorem exposes a C_ARGUMENTS precondition and a
+   bytes_loaded/aligned_bytes_loaded code predicate. Stack and return-address
+   variables follow the existing `stackpointer` and `returnaddress` naming
+   convention. c_mem_addr_to_hol must return the address word type selected by
+   memory_component.
+*)</c>
+<k>let</k> <d s=31>gen_mk_safety_spec</d>
+    ?(readonly_objects=([]:(term * term)list)) <c>(* address(word), size(num) list *)</c>
+    ?(c_mem_addr_to_hol=(<k>fun</k> (t:term) -&gt; t))
+    ~(memory_component:term)
+    ~(events_component:term)
+    ~(<m c=1>is_read_pc</m>:term-&gt;bool)
+    ~(keep_maychanges:bool)
+    (fnargs,_,meminputs,memoutputs,memtemps)
+    (subroutine_correct_th:thm) exec
+    (find_eq_stackpointer:term-&gt;bool)
+    (find_eq_returnaddress:term-&gt;bool): term*(term list) =
+
+  <c>(* Decompose the functional correctness. *)</c>
+  <k>let</k> fnspec:term = <a s=35>concl</a> subroutine_correct_th <k>in</k>
+  <k>let</k> fnspec_quants,t = <a s=36>strip_forall</a> <a href="#L117">fnspec</a> <k>in</k>
+  <k>let</k> (fnspec_globalasms:term),(fnspec_ensures:term) =
+      <k>if</k> <a s=37>is_imp</a> t <k>then</k> <a s=38>dest_imp</a> t <k>else</k> <t>`true`</t>,t <k>in</k>
+  <k>let</k> arch_const::fnspec_precond::fnspec_postcond::fnspec_maychanges::[] =
+      snd (<a s=39>strip_comb</a> <a href="#L119">fnspec_ensures</a>) <k>in</k>
+  <k>let</k> fnspec_precond_bvar,fnspec_precond = <a s=40>dest_abs</a> <a href="#L123">fnspec_precond</a> <k>in</k>
+  <k>let</k> fnspec_postcond_bvar,fnspec_postcond = <a s=40>dest_abs</a> <a href="#L124">fnspec_postcond</a> <k>in</k>
+  <c>(* Backend state type. *)</c>
+  <k>let</k> state_ty = fst (<a s=41>dest_fun_ty</a> (<a s=22>type_of</a> <a href="#L121">arch_const</a>)) <k>in</k>
+  <k>let</k> component_value_ty c =
+    <k>let</k> _,args = <a s=2>dest_type</a> (<a s=22>type_of</a> <a href="#L127">c</a>) <k>in</k> <a s=42>last</a> args <k>in</k>
+  <k>let</k> event_list_ty = <a href="#L127">component_value_ty</a> events_component <k>in</k>
+  <k>let</k> memory_ty = <a href="#L127">component_value_ty</a> memory_component <k>in</k>
+  <k>let</k> address_ty,_ = <a s=41>dest_fun_ty</a> <a href="#L130">memory_ty</a> <k>in</k>
+  <k>let</k> address_index_ty = <m c=2>dest_word_ty</m> <a href="#L131">address_ty</a> <k>in</k>
+  <k>let</k> range_ty = <a s=45>mk_type</a>(<g>"prod"</g>,[<a href="#L131">address_ty</a>;<t>`:<a s=26>num</a>`</t>]) <k>in</k>
+
+  <k>let</k> c_args = <a s=4>find_term</a>
+    (<k>fun</k> t -&gt; <a s=46>is_comb</a> <a href="#L136">t</a> &amp;&amp; <k>let</k> c,a = <a s=47>dest_comb</a> <a href="#L136">t</a> <k>in</k>
+      <a s=9>name_of</a> <a href="#L136">c</a> = <g>"C_ARGUMENTS"</g>)
+      fnspec_precond <k>in</k>
+  <k>let</k> c_var_to_hol (var_c:string): term =
+    <k>let</k> c_to_hol_vars = <a s=48>zip</a> fnargs (<m c=3>dest_list</m> (<a s=51>rand</a> <a href="#L135">c_args</a>)) <k>in</k>
+    <k>let</k> c_to_hol_vars = <a s=52>map</a> (<k>fun</k> ((x,_,_),yvar) -&gt; <a href="#L141">x</a>,<a href="#L141">yvar</a>) <a href="#L140">c_to_hol_vars</a> <k>in</k>
+    <k>try</k>
+      <a s=27>assoc</a> <a href="#L139">var_c</a> <a href="#L141">c_to_hol_vars</a>
+    <k>with</k> Failure _ -&gt; failwith (<g>"c_var_to_hol: unknown var in C: "</g> ^ <a href="#L139">var_c</a>) <k>in</k>
+
+  <k>let</k> bytes_loaded_terms = <a s=53>find_terms</a>
+    (<k>fun</k> t -&gt; <a s=46>is_comb</a> <a href="#L147">t</a> &amp;&amp;
+        <k>let</k> bytes_loaded,args = <a s=39>strip_comb</a> <a href="#L147">t</a> <k>in</k>
+        <k>let</k> name = <a s=9>name_of</a> <a href="#L148">bytes_loaded</a> <k>in</k>
+        (<a href="#L149">name</a> = <g>"bytes_loaded"</g> || <a href="#L149">name</a> = <g>"aligned_bytes_loaded"</g>) &amp;&amp;
+        List.length args = 3)
+      fnspec_precond <k>in</k>
+  <k>let</k> (bytes_loaded_mc::[]),bytes_loaded_others = List.partition (<k>fun</k> t -&gt;
+      <k>let</k> _::pc::_ = snd (<a s=39>strip_comb</a> <a href="#L153">t</a>) <k>in</k>
+      <k>let</k> word_const,pc_var = <a s=47>dest_comb</a> pc <k>in</k>
+      <a s=19>starts_with</a> <g>"pc"</g> (<a s=9>name_of</a> pc_var))
+    <a href="#L146">bytes_loaded_terms</a> <k>in</k>
+  <k>let</k> read_sp_eq: term option = <k>try</k>
+      Some (<a s=4>find_term</a> find_eq_stackpointer fnspec_precond)
+    <k>with</k> Failure _ -&gt; None <k>in</k>
+  <k>let</k> stack_access_size: (term*int) option =
+      <a s=3>find_stack_access_size</a> fnspec_maychanges <k>in</k>
+  <k>assert</k> ((<a href="#L158">read_sp_eq</a> = None) = (<a href="#L161">stack_access_size</a> = None));
+
+  <k>let</k> returnaddress_var:term option =
+    List.find_opt (<k>fun</k> t -&gt; <a s=9>name_of</a> <a href="#L166">t</a> = <g>"returnaddress"</g>) <a href="#L118">fnspec_quants</a> <k>in</k>
+  <k>let</k> read_x30_eq: term option = <k>try</k>
+      Some (<a s=4>find_term</a> find_eq_returnaddress fnspec_precond)
+    <k>with</k> Failure _ -&gt; None <k>in</k>
+
+  <c>(* memreads/writes without stackpointer and pc; (base pointer, size) list. *)</c>
+  <k>let</k> (memreads:(term*term)list), (memwrites:(term*term)list) =
+    <k>let</k> fn =
+      (<k>fun</k> (c_varname,range,elemty_size) -&gt;
+        c_mem_addr_to_hol (<a href="#L139">c_var_to_hol</a> <a href="#L174">c_varname</a>),
+        (<k>try</k> <a s=21>mk_small_numeral</a> (<a href="#L174">elemty_size</a> * int_of_string <a href="#L174">range</a>)
+         <k>with</k> Failure _ -&gt;
+           <a s=20>mk_binary</a> <g>"*"</g>
+             (<a s=18>elemsz_to_hol</a> <a href="#L139">c_var_to_hol</a> <a href="#L174">range</a>,
+              <a s=21>mk_small_numeral</a> <a href="#L174">elemty_size</a>))) <k>in</k>
+
+    <a s=52>map</a> <a href="#L173">fn</a> (meminputs @ memoutputs @ memtemps),
+    <a s=52>map</a> <a href="#L173">fn</a> (memoutputs @ memtemps) <k>in</k>
+
+  <c>(* Variables describing public information. *)</c>
+  <k>let</k> public_vars = <a s=54>itlist</a> (<k>fun</k> (baseptr,sz) l -&gt;
+    <k>let</k> pvars = <a s=53>find_terms</a> <a s=8>is_var</a> <a href="#L186">baseptr</a> <k>in</k>
+    <k>let</k> szvars = <a s=53>find_terms</a> <a s=8>is_var</a> <a href="#L186">sz</a> <k>in</k>
+    <a s=55>union</a> (<a s=55>union</a> <a href="#L187">pvars</a> <a href="#L186">l</a>) <a href="#L188">szvars</a>) (<a href="#L172">memreads</a> @ <a href="#L172">memwrites</a>) [] <k>in</k>
+
+  <c>(* Create the f_events var as well as expressions (not necessarily var)
+     as args of f_events containing public information *)</c>
+  <k>let</k> f_events_public_args = <a href="#L186">public_vars</a> @
+    (<c>(* If _mc takes extra arguments, which can happen when it is taking
+        the addresses of readonly objects, add them *)</c>
+      <k>let</k> the_mc = <a s=51>rand</a> <a href="#L153">bytes_loaded_mc</a> <k>in</k>
+      <k>if</k> <a s=56>is_const</a> <a href="#L196">the_mc</a> <k>then</k> []
+      <k>else</k> <k>begin</k>
+        <k>let</k> the_mc_fn, addr_args = <a s=39>strip_comb</a> <a href="#L196">the_mc</a> <k>in</k>
+        <a s=57>filter</a> (<k>fun</k> t -&gt; <a s=8>is_var</a> <a href="#L200">t</a> &amp;&amp; <a s=9>name_of</a> <a href="#L200">t</a> &lt;&gt; <g>"pc"</g>) addr_args
+      <k>end</k>
+    ) @
+    (<k>match</k> <a href="#L161">stack_access_size</a> <k>with</k>
+     | None -&gt; [<t>`pc:<a s=26>num</a>`</t>] @ (<k>match</k> <a href="#L165">returnaddress_var</a> <k>with</k> Some v -&gt; [<a href="#L204">v</a>] | None -&gt; [])
+     | Some (baseptr,sz) -&gt;
+       [<t>`pc:<a s=26>num</a>`</t>;<a href="#L205">baseptr</a>] @ (<k>match</k> <a href="#L165">returnaddress_var</a> <k>with</k> Some v -&gt; [<a href="#L206">v</a>] | None -&gt; [])) <k>in</k>
+  <k>let</k> f_events = <a s=58>mk_var</a>(<g>"f_events"</g>,
+    <a s=54>itlist</a> <a s=59>mk_fun_ty</a> (<a s=52>map</a> <a s=22>type_of</a> <a href="#L193">f_events_public_args</a>) <a href="#L129">event_list_ty</a>) <k>in</k>
+
+  <c>(* memreads,memwrites with stackpointer as well as pc :)
+    These will be the arguments of memaccess_inbounds.
+  *)</c>
+  <k>let</k> memreads,memwrites =
+    <k>match</k> <a href="#L161">stack_access_size</a> <k>with</k>
+    | None -&gt; <a href="#L172">memreads</a>,<a href="#L213">memwrites</a>
+    | Some (baseptr,sz) -&gt;
+      (<a href="#L172">memreads</a> @ [<a href="#L216">baseptr</a>,<a s=21>mk_small_numeral</a> <a href="#L216">sz</a>],
+       <a href="#L213">memwrites</a> @ [<a href="#L216">baseptr</a>,<a s=21>mk_small_numeral</a> <a href="#L216">sz</a>]) <k>in</k>
+  <c>(* coda *)</c>
+  <k>let</k> memreads,memwrites =
+    <k>let</k> the_mc = <a s=51>rand</a> <a href="#L153">bytes_loaded_mc</a> <k>in</k>
+    <k>if</k> <a s=60>is_binary</a> <g>"APPEND"</g> <a href="#L221">the_mc</a> <k>then</k>
+      <k>let</k> code_mc,data_mc = <a s=61>dest_binary</a> <g>"APPEND"</g> <a href="#L221">the_mc</a> <k>in</k>
+      <k>let</k> word_tm = <a s=62>inst</a> [<a href="#L132">address_index_ty</a>,<t>`:A`</t>] <t>`<a s=17>word</a>:<a s=26>num</a>-&gt;A <a s=25>word</a>`</t> <k>in</k>
+      <k>let</k> baseptr =
+        <a s=63>mk_comb</a>(<a href="#L224">word_tm</a>,
+          <a s=64>subst</a> [<a href="#L223">code_mc</a>,<t>`b:((8)<a s=25>word</a>)<a s=65>list</a>`</t>]
+            <t>`pc <m c=4>+</m> <a s=68>LENGTH</a> (b:((8)<a s=25>word</a>)<a s=65>list</a>)`</t>) <k>in</k>
+      <k>let</k> len = <a s=64>subst</a> [data_mc,<t>`b:((8)<a s=25>word</a>)<a s=65>list</a>`</t>] <t>`<a s=68>LENGTH</a> (b:((8)<a s=25>word</a>)<a s=65>list</a>)`</t> <k>in</k>
+      (<a href="#L213">memreads</a> @ [<a href="#L225">baseptr</a>,<a href="#L229">len</a>], <a href="#L220">memwrites</a>)
+    <k>else</k>
+      <a href="#L213">memreads</a>,<a href="#L220">memwrites</a> <k>in</k>
+  <c>(* rodata *)</c>
+  <k>let</k> memreads,memwrites =
+    <k>let</k> _ = List.iter (<k>fun</k> (addr,sz) -&gt;
+        <k>if</k> <a s=22>type_of</a> <a href="#L235">addr</a> &lt;&gt; <a href="#L131">address_ty</a> <k>then</k>
+          failwith (<g>"rodata: address has type "</g> ^
+            (<a s=69>string_of_type</a> (<a s=22>type_of</a> <a href="#L235">addr</a>)) ^ <g>", expected "</g> ^
+            (<a s=69>string_of_type</a> <a href="#L131">address_ty</a>) ^ <g>": "</g> ^ (<a s=70>string_of_term</a> <a href="#L235">addr</a>)))
+        readonly_objects <k>in</k>
+    (<a href="#L220">memreads</a> @ readonly_objects),<a href="#L234">memwrites</a> <k>in</k>
+  <k>let</k> _ = List.iter (<k>fun</k> (addr,_) -&gt;
+      <k>if</k> <a s=22>type_of</a> <a href="#L242">addr</a> &lt;&gt; <a href="#L131">address_ty</a> <k>then</k>
+        failwith (<g>"memory range address has type "</g> ^
+          (<a s=69>string_of_type</a> (<a s=22>type_of</a> <a href="#L242">addr</a>)) ^ <g>", expected "</g> ^
+          (<a s=69>string_of_type</a> <a href="#L131">address_ty</a>) ^ <g>": "</g> ^ (<a s=70>string_of_term</a> <a href="#L242">addr</a>)))
+      (<a href="#L234">memreads</a> @ <a href="#L172">memwrites</a>) <k>in</k>
+  <c>(* Remove duplicates *)</c>
+  <k>let</k> memreads,memwrites =
+    <k>let</k> <k>rec</k> dedup l =
+      <k>match</k> <a href="#L250">l</a> <k>with</k>
+      | h::t -&gt; <k>if</k> <a s=71>mem</a> <a href="#L252">h</a> <a href="#L252">t</a> <k>then</k> <a href="#L250">dedup</a> <a href="#L252">t</a> <k>else</k> <a href="#L252">h</a>::(<a href="#L250">dedup</a> <a href="#L252">t</a>)
+      | h::[] -&gt; [<a href="#L253">h</a>]
+      | [] -&gt; []
+    <k>in</k>
+    <a s=72>rev</a> (<a href="#L250">dedup</a> (<a s=72>rev</a> <a href="#L234">memreads</a>)),
+    <a s=72>rev</a> (<a href="#L250">dedup</a> (<a s=72>rev</a> <a href="#L249">memwrites</a>)) <k>in</k>
+
+  <k>let</k> s = <a s=58>mk_var</a>(<g>"s"</g>,<a href="#L126">state_ty</a>) <k>in</k>
+  <k>let</k> precond =
+    <k>let</k> read_pc_eq = <a s=4>find_term</a> (<k>fun</k> t -&gt; <a s=73>is_eq</a> <a href="#L261">t</a> &amp;&amp; <m c=1>is_read_pc</m> (<a s=74>lhs</a> <a href="#L261">t</a>))
+        fnspec_precond <k>in</k>
+    <k>let</k> read_pc_eq = <a s=75>vsubst</a> [<a href="#L259">s</a>,<a href="#L123">fnspec_precond_bvar</a>] <a href="#L261">read_pc_eq</a> <k>in</k>
+    <a s=76>mk_gabs</a>(<a href="#L259">s</a>,
+      <a s=77>list_mk_conj</a> ([
+        <a s=75>vsubst</a> [<a href="#L259">s</a>,<a href="#L259">s</a>] <a href="#L153">bytes_loaded_mc</a>;
+        <a href="#L263">read_pc_eq</a>;
+      ] @
+      <a href="#L153">bytes_loaded_others</a> @
+      (<k>match</k> <a href="#L158">read_sp_eq</a> <k>with</k> | None -&gt; [] | Some t -&gt; [ <a s=75>vsubst</a> [<a href="#L259">s</a>,<a href="#L259">s</a>] <a href="#L270">t</a> ]) @
+      (<k>match</k> <a href="#L167">read_x30_eq</a> <k>with</k> | None -&gt; [] | Some t -&gt; [ <a s=75>vsubst</a> [<a href="#L259">s</a>,<a href="#L259">s</a>] <a href="#L271">t</a> ]) @
+      [ <a s=63>mk_comb</a> (<a href="#L135">c_args</a>, <a href="#L259">s</a>);
+        <a s=78>mk_eq</a>(<a s=63>mk_comb</a>(<a s=23>mk_icomb</a>(<t>`<a s=79>read</a>`</t>,events_component),<a href="#L259">s</a>),
+              <a s=58>mk_var</a>(<g>"e"</g>,<a href="#L129">event_list_ty</a>)); ])) <k>in</k>
+
+  <k>let</k> postcond = <a s=76>mk_gabs</a>(<a href="#L259">s</a>,
+    <k>let</k> mr = <a s=80>mk_list</a> (<a s=52>map</a> <a s=81>mk_pair</a> <a href="#L249">memreads</a>,<a href="#L133">range_ty</a>) <k>in</k>
+    <k>let</k> mw = <a s=80>mk_list</a> (<a s=52>map</a> <a s=81>mk_pair</a> <a href="#L172">memwrites</a>,<a href="#L133">range_ty</a>) <k>in</k>
+    <k>let</k> e = <a s=58>mk_var</a>(<g>"e"</g>,<a href="#L129">event_list_ty</a>) <k>in</k>
+    <k>let</k> e2 = <a s=58>mk_var</a>(<g>"e2"</g>,<a href="#L129">event_list_ty</a>) <k>in</k>
+    <k>let</k> read_pc_eq = <a s=4>find_term</a> (<k>fun</k> t -&gt; <a s=73>is_eq</a> <a href="#L281">t</a> &amp;&amp; <m c=1>is_read_pc</m> (<a s=74>lhs</a> <a href="#L281">t</a>))
+        fnspec_postcond <k>in</k>
+    <k>let</k> read_pc_eq = <a s=75>vsubst</a> [<a href="#L259">s</a>,<a href="#L124">fnspec_postcond_bvar</a>] <a href="#L281">read_pc_eq</a> <k>in</k>
+    <a s=82>mk_conj</a> (
+      <a href="#L283">read_pc_eq</a>, <c>(* put read_pc_eq out, so that specialized Hoare rule tactics
+                     can work well *)</c>
+      <a s=83>mk_exists</a>(<a href="#L280">e2</a>,
+        <a s=77>list_mk_conj</a> [
+          <a s=78>mk_eq</a>(<a s=63>mk_comb</a>(<a s=23>mk_icomb</a>(<t>`<a s=79>read</a>`</t>,events_component),<a href="#L259">s</a>),
+                <a s=84>list_mk_icomb</a> <g>"APPEND"</g> [<a href="#L280">e2</a>;<a href="#L279">e</a>]);
+          <a s=78>mk_eq</a>(<a href="#L280">e2</a>, <a s=85>list_mk_comb</a> (<a href="#L207">f_events</a>,<a href="#L193">f_events_public_args</a>));
+          <a s=84>list_mk_icomb</a> <g>"memaccess_inbounds"</g> [<a href="#L280">e2</a>;<a href="#L277">mr</a>;<a href="#L278">mw</a>]
+        ]))) <k>in</k>
+
+  <c>(* Filter unused forall vars *)</c>
+  <k>let</k> spec_without_quantifiers =
+    <k>let</k> maychanges = <k>if</k> keep_maychanges <k>then</k> fnspec_maychanges
+      <k>else</k> <a s=86>mk_abs</a>(<a s=58>mk_var</a>(<g>"s"</g>,<a href="#L126">state_ty</a>), <a s=86>mk_abs</a>(<a s=58>mk_var</a>(<g>"s'"</g>,<a href="#L126">state_ty</a>), <t>`true`</t>))
+      <k>in</k>
+    <k>let</k> body = <a s=84>list_mk_icomb</a> <g>"ensures"</g>
+        [<a href="#L121">arch_const</a>;<a href="#L260">precond</a>;<a href="#L276">postcond</a>;<a href="#L297">maychanges</a>] <k>in</k>
+    <k>if</k> <a href="#L119">fnspec_globalasms</a> = <t>`true`</t> <k>then</k> <a href="#L300">body</a>
+    <k>else</k> <a s=87>mk_imp</a>(<a href="#L119">fnspec_globalasms</a>,<a href="#L300">body</a>) <k>in</k>
+  <k>let</k> the_e_var = <a s=58>mk_var</a>(<g>"e"</g>,<a href="#L129">event_list_ty</a>) <k>in</k>
+  <k>let</k> fnspec_quants_filtered =
+    <k>let</k> fvars = <a s=10>frees</a> <a href="#L296">spec_without_quantifiers</a> <k>in</k>
+      <a href="#L304">the_e_var</a>::List.filter (<k>fun</k> t -&gt; <a s=71>mem</a> <a href="#L307">t</a> <a href="#L306">fvars</a>) <a href="#L118">fnspec_quants</a> <k>in</k>
+
+  <c>(* Return the spec, as well as the HOL Light variables having public info *)</c>
+  (<a s=83>mk_exists</a>(<a href="#L207">f_events</a>,
+    <a s=88>list_mk_forall</a>(<a href="#L305">fnspec_quants_filtered</a>, <a href="#L296">spec_without_quantifiers</a>)),
+   <a href="#L304">the_e_var</a>::<t>`pc:<a s=26>num</a>`</t>::<a href="#L186">public_vars</a> @
+      (<k>match</k> <a href="#L165">returnaddress_var</a> <k>with</k> Some v -&gt; [<a href="#L313">v</a>] | None -&gt; []) @
+      (<k>match</k> <a href="#L161">stack_access_size</a> <k>with</k>
+       | None -&gt; []
+       | Some (baseptr,_) -&gt;
+           <a s=57>filter</a> (<k>fun</k> t -&gt; <a s=8>is_var</a> <a href="#L317">t</a> &amp;&amp; <a s=9>name_of</a> <a href="#L317">t</a> = <g>"stackpointer"</g>)
+             (<a s=10>frees</a> <a href="#L316">baseptr</a>)));;
+
+<k>let</k> <d s=89>REPEAT_GEN_AND_OFFSET_STACKPTR_TAC</d> =
+  <k>let</k> <k>rec</k> is_offset_base baseptr =
+    <a s=60>is_binary</a> <g>"word_sub"</g> <a href="#L321">baseptr</a> ||
+    (<a s=46>is_comb</a> <a href="#L321">baseptr</a> &amp;&amp; <a s=56>is_const</a> (<a s=90>rator</a> <a href="#L321">baseptr</a>) &amp;&amp;
+     <a s=71>mem</a> (<a s=9>name_of</a> (<a s=90>rator</a> <a href="#L321">baseptr</a>)) [<g>"word"</g>; <g>"val"</g>; <g>"word_zx"</g>] &amp;&amp;
+     <a href="#L321">is_offset_base</a> (<a s=51>rand</a> <a href="#L321">baseptr</a>)) <k>in</k>
+  <a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+    (<k>match</k> <a s=3>find_stack_access_size</a> <a href="#L326">w</a> <k>with</k>
+    | None -&gt; <a s=92>REPEAT</a> <a s=93>GEN_TAC</a>
+    | Some (baseptr,sz) -&gt;
+      <k>if</k> <a href="#L321">is_offset_base</a> <a href="#L329">baseptr</a> <k>then</k>
+        (<a s=92>REPEAT</a> (<a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+        <k>let</k> x,_ = <a s=94>dest_forall</a> <a href="#L331">w</a> <k>in</k>
+        <k>if</k> <a s=9>name_of</a> <a href="#L332">x</a> = <g>"stackpointer"</g> <k>then</k> <a s=95>NO_TAC</a> <k>else</k> <a s=93>GEN_TAC</a>)) <a s=96>THEN</a>
+        <a s=97>WORD_FORALL_OFFSET_TAC</a> <a href="#L329">sz</a> <a s=96>THEN</a>
+        <a s=92>REPEAT</a> <a s=93>GEN_TAC</a>)
+      <k>else</k> <a s=92>REPEAT</a> <a s=93>GEN_TAC</a>) <a s=96>THEN</a>
+    <a s=92>REPEAT</a> <a s=93>GEN_TAC</a>);;
+
+<c>(* Given a conclusion which is
+  memaccess_inbounds [..(events)..] [..] [] where events is a list of
+  Event* constructors (EventJump, EventLoad, ...), discharge the goal.
+*)</c>
+<c>(* A backend may temporarily install native arithmetic normalization here.
+   Restore the default after constructing or proving its safety specs. *)</c>
+<k>let</k> <d s=98>memaccess_inbounds_normalize_tac</d> = ref <a s=99>ALL_TAC</a>;;
+
+<k>let</k> <d s=100>DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC</d> g =
+  ((!<a s=98>memaccess_inbounds_normalize_tac</a>) <a s=96>THEN</a>
+   <a s=101>REWRITE_TAC</a>[<a s=102>MESON</a>[<a s=103>APPEND</a>]<t>`<a s=104>APPEND</a> ([]:(A)<a s=65>list</a>) [] = []`</t>] <a s=96>THEN</a>
+   <a s=101>REWRITE_TAC</a>[<a s=105>memaccess_inbounds</a>;<a s=106>memaccess_inbounds_def</a>;<a s=107>ALL</a>;<a s=108>EX</a>] <a s=96>THEN</a>
+   <c>(* CONTAINED_TAC works for contained_modulo *)</c>
+   <a s=101>REWRITE_TAC</a>[<a s=109>contained</a>] <a s=96>THEN</a>
+   <a s=92>REPEAT</a> <a s=110>CONJ_TAC</a> <a s=96>THEN</a>
+     (<a s=111>TRY</a>
+       (<a s=92>REPEAT</a> ((<a s=112>DISJ1_TAC</a> <a s=96>THEN</a> <a s=113>CONTAINED_TAC</a>) <a s=114>ORELSE</a> <a s=115>DISJ2_TAC</a> <a s=114>ORELSE</a>
+             <a s=113>CONTAINED_TAC</a>) <a s=96>THEN</a> <a s=95>NO_TAC</a>))) <a href="#L347">g</a>;;
+
+<k>let</k> <d s=116>DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC</d>:tactic =
+  <k>let</k> try_discharge (meminb_th:thm):tactic =
+    <a s=117>UNDISCH_TAC</a> (<a s=35>concl</a> <a href="#L359">meminb_th</a>) <a s=96>THEN</a>
+    <a s=118>ASM_REWRITE_TAC</a>[] <a s=96>THEN</a> <c>(* to expand "e2" *)</c>
+    <c>(* this is sometimes needed *)</c>
+    <a s=101>REWRITE_TAC</a>[<a s=103>APPEND</a>;<a s=119>APPEND_NIL</a>] <a s=96>THEN</a>
+    <c>(* at this point, simple goals must have been already proven *)</c>
+    <c>(* A more general case *)</c>
+    ((<a s=120>MATCH_MP_TAC</a> <a s=121>MEMACCESS_INBOUNDS_MEM</a> <a s=96>THEN</a>
+      <a s=101>REWRITE_TAC</a>[<a s=107>ALL</a>;<a s=122>MEM</a>] <c>(* this must resolve all ALL (\x. MEM ..) goals *)</c>
+      <a s=96>THEN</a>
+      <a s=95>NO_TAC</a>) <a s=114>ORELSE</a>
+    <c>(* Even more general case *)</c>
+    (<a s=120>MATCH_MP_TAC</a> <a s=123>MEMACCESS_INBOUNDS_CONTAINED</a> <a s=96>THEN</a>
+      <a s=100>DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC</a> <a s=96>THEN</a>
+      <a s=95>NO_TAC</a>)) <k>in</k>
+
+  <c>(* try for each memaccess_inbounds assumption *)</c>
+  <a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+    <k>let</k> meminbounds = <a s=52>map</a> snd (<a s=57>filter</a> (<k>fun</k> (_,th) -&gt;
+          <k>let</k> cth = <a s=35>concl</a> <a href="#L377">th</a> <k>in</k>
+          <a s=46>is_comb</a> <a href="#L378">cth</a> &amp;&amp;
+          <a s=9>name_of</a> (fst (<a s=39>strip_comb</a> <a href="#L378">cth</a>)) = <g>"memaccess_inbounds"</g>)
+        <a href="#L376">asl</a>) <k>in</k>
+    <k>if</k> <a href="#L377">meminbounds</a> = [] <k>then</k>
+      failwith <g>"No memaccess_inbounds assumption"</g> <k>else</k>
+    <a s=124>end_itlist</a> (<k>fun</k> tac1 tac2 -&gt; <a href="#L384">tac1</a> <a s=114>ORELSE</a> <a href="#L384">tac2</a>)
+      (<a s=52>map</a> <a href="#L359">try_discharge</a> <a href="#L377">meminbounds</a>));;
+
+<k>let</k> <d s=125>DISCHARGE_MEMACCESS_INBOUNDS_TAC</d> =
+  <k>let</k> cons_to_append_th =
+      <a s=102>MESON</a>[<a s=103>APPEND</a>]
+        <t>`<a s=126>memaccess_inbounds</a> (CONS a b) = <a s=126>memaccess_inbounds</a> (<a s=104>APPEND</a> [a] b)`</t> <k>in</k>
+  <k>let</k> append_nil_th =
+      <a s=102>MESON</a>[<a s=103>APPEND</a>]
+        <t>`<a s=126>memaccess_inbounds</a> (<a s=104>APPEND</a> [] b) = <a s=126>memaccess_inbounds</a> b <a s=127>/\</a>
+         <a s=126>memaccess_inbounds</a> (<a s=104>APPEND</a> (<a s=104>APPEND</a> [] []) b) = <a s=126>memaccess_inbounds</a> b`</t> <k>in</k>
+
+  <k>let</k> <k>rec</k> main_tac (asl,w) =
+    <c>(* Case 1. If the exactly same memaccess_inbounds exists as assumption,
+      just use it. *)</c>
+    ((<a s=116>DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC</a>) <a s=114>ORELSE</a>
+
+    <c>(* Case 2. if the goal is simply a concrete list of events, use an
+      existing tactic. *)</c>
+    (<a s=100>DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC</a> <a s=96>THEN</a> <a s=95>NO_TAC</a>) <a s=114>ORELSE</a>
+
+    <c>(* Case 3. If the goal consist of memaccess_inbounds of a previous trace which
+      can be discharged by assumption, followed by a concrete events list,
+      apply MEMACCESS_INBOUNDS_APPEND and prove it *)</c>
+      <c>(* Move the inner CONS to the outermost place *)</c>
+    (<a s=101>REWRITE_TAC</a>[<a s=128>CONJUNCT2</a> <a s=103>APPEND</a>] <a s=96>THEN</a>
+      <c>(* Convert the CONS sequence in the first argument of memaccess_inbounds to
+        APPEND *)</c>
+      <a s=129>CONV_TAC</a> ((<a s=130>RATOR_CONV</a> <a s=131>o</a> <a s=130>RATOR_CONV</a> <a s=131>o</a> <a s=132>RAND_CONV</a>) <a s=133>CONS_TO_APPEND_CONV</a>) <a s=96>THEN</a>
+
+      <a s=134>GEN_REWRITE_TAC</a> <a s=135>I</a> [<a s=136>MEMACCESS_INBOUNDS_APPEND</a>] <a s=96>THEN</a>
+      <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [
+        <c>(* The new, concrete event trace. *)</c>
+        <a s=100>DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC</a> <a s=96>THEN</a>
+        (<k>if</k> !<a s=138>safety_print_log</a> <k>then</k>
+          <a s=139>PRINT_TAC</a>
+            <g>"DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC left this, retracting..."</g>
+          <a s=96>THEN</a> <a s=140>PRINT_GOAL_TAC</a>
+        <k>else</k> <a s=99>ALL_TAC</a>) <a s=96>THEN</a> <a s=95>NO_TAC</a>;
+        <c>(* The existing event trace. *)</c>
+        <a s=101>REWRITE_TAC</a>[<a href="#L391">append_nil_th</a>] <a s=96>THEN</a>
+        <a href="#L396">main_tac</a> <c>(* recursively call *)</c>
+        <a s=96>THEN</a> <a s=95>NO_TAC</a>
+      ]) <a s=114>ORELSE</a>
+
+      <c>(* Case 4. Reverse of case3 :
+        memaccess_inbounds (APPEND f_events &lt;concrete events&gt;) ... *)</c>
+    (<a s=134>GEN_REWRITE_TAC</a> <a s=135>I</a> [<a s=136>MEMACCESS_INBOUNDS_APPEND</a>] <a s=96>THEN</a>
+      <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [
+        <c>(* The existing event trace. *)</c>
+        <a href="#L396">main_tac</a> <a s=96>THEN</a> <a s=95>NO_TAC</a>; <c>(* recursively call *)</c>
+        <c>(* The new, concrete event trace. *)</c>
+        <a s=100>DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC</a> <a s=96>THEN</a>
+        (<k>if</k> !<a s=138>safety_print_log</a> <k>then</k>
+          <a s=139>PRINT_TAC</a>
+            <g>"DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC left this, retracting..."</g>
+          <a s=96>THEN</a> <a s=140>PRINT_GOAL_TAC</a>
+        <k>else</k> <a s=99>ALL_TAC</a>) <a s=96>THEN</a> <a s=95>NO_TAC</a>;
+      ]) <a s=114>ORELSE</a>
+
+    <c>(* Case 5: memaccess_inbounds (APPEND e1 e2) ... where e1 and e2 are
+       somewhat complex. Restrict to the case when e1 could be discharged with
+       DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC. Kind of case 3+4. *)</c>
+    (<a s=134>GEN_REWRITE_TAC</a> <a s=135>I</a> [<a s=136>MEMACCESS_INBOUNDS_APPEND</a>] <a s=96>THEN</a>
+      <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [
+        <c>(* The existing event trace. *)</c>
+        <a s=116>DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC</a>; <c>(* recursively call *)</c>
+        <c>(* The new, concrete event trace. *)</c>
+        <a href="#L396">main_tac</a>;
+      ] <a s=96>THEN</a> <a s=95>NO_TAC</a>)) (<a href="#L396">asl</a>,<a href="#L396">w</a>)
+  <k>in</k>
+  <c>(* Remove all vacuous appends *)</c>
+  <a s=101>REWRITE_TAC</a>[<a s=141>CONJUNCT1</a> <a s=103>APPEND</a>; <a s=119>APPEND_NIL</a>] <a s=96>THEN</a>
+  <c>(* start! *)</c>
+  (<a href="#L396">main_tac</a> <a s=114>ORELSE</a>
+   (<a s=140>PRINT_GOAL_TAC</a> <a s=96>THEN</a>
+    <a s=142>FAIL_TAC</a>
+      (<g>"DISCHARGE_MEMACCESS_INBOUNDS_TAC could not identify the pattern. "</g> ^
+      <g>"Please check whether the event list in assumption matches the event "</g> ^
+      <g>"list in the conclusion"</g>)));;
+
+<k>let</k> <d s=143>mk_freshvar</d> =
+  <k>let</k> n = ref 0 <k>in</k>
+  <k>fun</k> ty -&gt;
+    <k>let</k> s = <g>"trace_"</g> ^ (string_of_int !<a href="#L466">n</a>) <k>in</k>
+    <a href="#L466">n</a> := 1 + !<a href="#L466">n</a>;
+    <a s=58>mk_var</a>(<a href="#L468">s</a>,<a href="#L467">ty</a>);;
+
+<k>let</k> <d s=144>ABBREV_TRACE_TAC</d> (stored_abbrevs:thm list ref)=
+  <k>let</k> pat = <t>`<a s=79>read</a> events s = e`</t> <k>in</k>
+
+  <k>let</k> PROVE_MEMORY_INBOUNDS_TAC (trace:term):tactic =
+    <k>fun</k> (asl,w) -&gt;
+      <k>let</k> mem_inbounds_term =
+        <a s=4>find_term</a>
+          (<k>fun</k> t -&gt; <a s=9>name_of</a> (fst (<a s=39>strip_comb</a> <a href="#L479">t</a>)) = <g>"memaccess_inbounds"</g>)
+          <a href="#L476">w</a> <k>in</k>
+      <k>let</k> c,_::readranges::writeranges::[] = <a s=39>strip_comb</a> <a href="#L477">mem_inbounds_term</a> <k>in</k>
+      <k>let</k> new_mem_inbounds =
+          <a s=85>list_mk_comb</a>(<a href="#L481">c</a>,<a href="#L475">trace</a>::readranges::writeranges::[]) <k>in</k>
+      (<a s=145>SUBGOAL_THEN</a> <a href="#L482">new_mem_inbounds</a> <a s=146>MP_TAC</a> <a s=137>THENL</a> [
+        <a s=125>DISCHARGE_MEMACCESS_INBOUNDS_TAC</a> <a s=96>THEN</a>
+        <a s=142>FAIL_TAC</a> <g>"could not prove memaccess_inbounds"</g>;
+        <a s=99>ALL_TAC</a>
+      ] <a s=96>THEN</a> <a s=147>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=126>memaccess_inbounds</a> x rr wr`</t>] <a s=96>THEN</a>
+      <a s=148>DISCH_TAC</a>) (<a href="#L476">asl</a>,<a href="#L476">w</a>) <k>in</k>
+
+  <k>let</k> CORE_ABBREV_TRACE_TAC (trace:term):tactic =
+    <k>fun</k> (asl,w) -&gt;
+      <k>let</k> f_events_term =
+        <a s=4>find_term</a>
+          (<k>fun</k> t -&gt; <a s=9>name_of</a> (fst (<a s=39>strip_comb</a> <a href="#L495">t</a>)) = <g>"f_events"</g>)
+          <a href="#L492">w</a> <k>in</k>
+      <k>let</k> fv,args = <a s=39>strip_comb</a> <a href="#L493">f_events_term</a> <k>in</k>
+      <k>let</k> fv = <a s=143>mk_freshvar</a> (<a s=22>type_of</a> <a href="#L497">fv</a>) <k>in</k>
+      <k>let</k> newvarth = ref <a s=149>TRUTH</a> <k>in</k>
+       (<a s=150>ABBREV_TAC</a> (<a s=78>mk_eq</a> (<a href="#L498">fv</a>,<a s=151>list_mk_abs</a>(args,<a href="#L491">trace</a>))) <a s=96>THEN</a>
+        <a s=152>POP_ASSUM</a> (<k>fun</k> th -&gt;
+          <a href="#L499">newvarth</a> := <a href="#L501">th</a>; <a href="#L472">stored_abbrevs</a> := <a href="#L501">th</a>::!<a href="#L472">stored_abbrevs</a>; <a s=99>ALL_TAC</a>) <a s=96>THEN</a>
+        <a s=145>SUBGOAL_THEN</a> (<a s=78>mk_eq</a> (<a href="#L491">trace</a>, <a s=85>list_mk_comb</a>(<a href="#L498">fv</a>,args))) <a s=146>MP_TAC</a> <a s=137>THENL</a> [
+          (<k>fun</k> (asl,w) -&gt; <a s=101>REWRITE_TAC</a>[<a s=153>GSYM</a> !<a href="#L499">newvarth</a>] (<a href="#L504">asl</a>,<a href="#L504">w</a>)) <a s=96>THEN</a> <a s=95>NO_TAC</a>;
+          <a s=99>ALL_TAC</a>
+        ] <a s=96>THEN</a>
+        <a s=154>DISCH_THEN</a> <a s=155>SUBST_ALL_TAC</a>)
+      (<a href="#L492">asl</a>,<a href="#L492">w</a>) <k>in</k>
+
+  <c>(* Pick `read events .. = rhs`, show `memaccess_inbounds rhs [..] []`,
+      and abbreviate it. *)</c>
+  <a s=156>RULE_ASSUM_TAC</a> (<a s=157>CONV_RULE</a> (<a s=158>TRY_CONV</a> (
+    (<k>fun</k> t -&gt; <a s=159>check</a> <a s=73>is_eq</a> <a href="#L513">t</a>; <a s=160>ALL_CONV</a> <a href="#L513">t</a>) <a s=161>THENC</a>
+    <a s=132>RAND_CONV</a> <a s=133>CONS_TO_APPEND_CONV</a>))) <a s=96>THEN</a>
+  <a s=156>RULE_ASSUM_TAC</a> (<a s=162>REWRITE_RULE</a> [<a s=163>APPEND_ASSOC</a>]) <a s=96>THEN</a>
+  <k>fun</k> (asl,w) -&gt;
+    <k>let</k> read_events = <a s=57>filter</a> (<k>fun</k> (_,th) -&gt;
+      <a s=30>can</a> (<a s=164>term_match</a> [] <a href="#L473">pat</a>) (<a s=35>concl</a> <a href="#L517">th</a>)) <a href="#L516">asl</a> <k>in</k>
+    <k>match</k> <a href="#L517">read_events</a> <k>with</k>
+    | [] -&gt; failwith <g>"No read events"</g>
+    | (_,read_event_th)::_ -&gt;
+      <k>let</k> r = <a s=165>rhs</a> (<a s=35>concl</a> <a href="#L521">read_event_th</a>) <k>in</k>
+      (<k>if</k> <a s=46>is_comb</a> <a href="#L522">r</a> <k>then</k>
+        <k>let</k> trace_append,trace::_::[] = <a s=39>strip_comb</a> <a href="#L522">r</a> <k>in</k>
+        <k>if</k> <a s=9>name_of</a> <a href="#L524">trace_append</a> &lt;&gt; <g>"APPEND"</g> <k>then</k> failwith <g>"unknown form"</g> <k>else</k>
+        (<a href="#L475">PROVE_MEMORY_INBOUNDS_TAC</a> trace <a s=96>THEN</a>
+        <a href="#L491">CORE_ABBREV_TRACE_TAC</a> trace)
+      <k>else</k>
+        <c>(* It seems the event list is already well-abbreviated; return *)</c>
+        <a s=99>ALL_TAC</a>)
+      (<a href="#L516">asl</a>,<a href="#L516">w</a>);;
+
+<k>let</k> <k>rec</k> <d s=166>WHILE_TAC</d> (flag:bool ref) tac w =
+  (<k>if</k> !<a href="#L533">flag</a> <k>then</k> <a href="#L533">tac</a> <a s=96>THEN</a> <a s=166>WHILE_TAC</a> <a href="#L533">flag</a> <a href="#L533">tac</a> <k>else</k> <a s=99>ALL_TAC</a>) <a href="#L533">w</a>;;
+
+<c>(* public_vars describe the HOL Light variables that will contain public
+   information. This is for faster symbolic simulation. *)</c>
+<k>let</k> <d s=167>GEN_PROVE_SAFETY_SPEC_TAC</d> =
+  <k>let</k> pth =
+    <a s=168>prove</a>(<t>`forall (<v>e</v>:((A)<a s=169>address_uarch_event</a>)<a s=65>list</a>) <v>e2</v>.
+        <v>e</v> = <a s=104>APPEND</a> <v>e2</v> <v>e</v> &lt;=&gt; <a s=104>APPEND</a> [] <v>e</v> = <a s=104>APPEND</a> <v>e2</v> <v>e</v>`</t>,
+    <a s=170>MESON_TAC</a>[<a s=103>APPEND</a>]) <k>in</k>
+  <k>let</k> qth =
+    <a s=168>prove</a>(<t>`<a s=126>memaccess_inbounds</a>
+              ([]:((A)<a s=169>address_uarch_event</a>)<a s=65>list</a>) [] []`</t>,
+          <a s=170>MESON_TAC</a>[<a s=106>memaccess_inbounds_def</a>;<a s=107>ALL</a>]) <k>in</k>
+
+  <k>let</k> mainfn ?(public_vars:term list option)
+    ?(tac_before_maychange_simp:tactic option) exec
+    (extra_unpack_thms:thm list) single_step_tac
+    :tactic =
+
+    <a s=101>REWRITE_TAC</a>[<m c=5>C_ARGUMENTS</m>;<a s=107>ALL</a>;<a s=174>ALLPAIRS</a>;<m c=6>SOME_FLAGS</m>;fst <a href="#L549">exec</a>] <a s=96>THEN</a>
+    <a s=101>REWRITE_TAC</a> <a href="#L550">extra_unpack_thms</a> <a s=96>THEN</a>
+
+    <a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+      <k>let</k> f_events = fst (<a s=178>dest_exists</a> <a href="#L556">w</a>) <k>in</k>
+      <k>let</k> quantvars,forall_body = <a s=36>strip_forall</a>(snd(<a s=178>dest_exists</a> <a href="#L556">w</a>)) <k>in</k>
+      <k>let</k> stored_abbrevs = ref [] <k>in</k>
+
+      <k>if</k> <a href="#L558">quantvars</a> = [] || <a s=9>name_of</a> (<a s=179>hd</a> <a href="#L558">quantvars</a>) &lt;&gt; <g>"e"</g> ||
+         not (<a s=1>is_uarch_event_list_ty</a> (<a s=22>type_of</a> (<a s=179>hd</a> <a href="#L558">quantvars</a>)))
+      <k>then</k> failwith <g>"The goal must be `exists f_events. forall e ...`"</g> <k>else</k>
+      <k>let</k> e2_var = <a s=58>mk_var</a>(<g>"e2"</g>,<a s=22>type_of</a> (<a s=179>hd</a> <a href="#L558">quantvars</a>)) <k>in</k>
+
+      <c>(* The destination PC *)</c>
+      <k>let</k> dest_pc_addr =
+        <k>let</k> triple = <k>if</k> <a s=37>is_imp</a> forall_body
+          <k>then</k> snd (<a s=38>dest_imp</a> forall_body) <k>else</k> forall_body <k>in</k>
+        <k>let</k> _,(sem::pre::post::frame::[]) = <a s=39>strip_comb</a> <a href="#L568">triple</a> <k>in</k>
+        <k>let</k> read_pc_eq = <a s=4>find_term</a> (<k>fun</k> t -&gt; <a s=73>is_eq</a> <a href="#L571">t</a> &amp;&amp; <m c=1>is_read_pc</m> (<a s=74>lhs</a> <a href="#L571">t</a>)) post <k>in</k>
+        snd (<a s=180>dest_eq</a> <a href="#L571">read_pc_eq</a>) <k>in</k>
+
+      <a s=181>X_META_EXISTS_TAC</a> <a href="#L557">f_events</a> <a s=96>THEN</a>
+      <a s=89>REPEAT_GEN_AND_OFFSET_STACKPTR_TAC</a> <a s=96>THEN</a>
+      <a s=111>TRY</a> <a s=148>DISCH_TAC</a> <a s=96>THEN</a>
+      <a s=92>REPEAT</a> <a s=182>SPLIT_FIRST_CONJ_ASSUM_TAC</a> <a s=96>THEN</a>
+
+      <a s=183>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=96>THEN</a>
+      <c>(* Drop any 'read .. = ..' statement that does not have any public_var *)</c>
+      (<k>match</k> <a href="#L548">public_vars</a> <k>with</k>
+      | None -&gt; <a s=99>ALL_TAC</a>
+      | Some public_vars -&gt;
+        <a s=184>DISCARD_ASSUMPTIONS_TAC</a> (<k>fun</k> th -&gt;
+            <k>let</k> t = <a s=35>concl</a> <a href="#L584">th</a> <k>in</k>
+            <a s=73>is_eq</a> <a href="#L585">t</a> &amp;&amp; <a s=60>is_binary</a> <g>"read"</g> (<a s=74>lhs</a> <a href="#L585">t</a>) &amp;&amp;
+            <a s=185>intersect</a> (<a s=10>frees</a> <a href="#L585">t</a>) <a href="#L583">public_vars</a> = [])) <a s=96>THEN</a>
+
+      <k>let</k> chunksize = 50 <k>in</k>
+      <k>let</k> i = ref 0 <k>in</k>
+      <k>let</k> successful = ref <k>true</k> <k>and</k> hasnext = ref <k>true</k> <k>in</k>
+      <a s=166>WHILE_TAC</a> <a href="#L591">hasnext</a> (<a s=91>W</a> (<k>fun</k> (_,_) -&gt;
+        <a s=186>REPEAT_N</a> <a href="#L589">chunksize</a> (<a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+          <c>(* find 'read RIP/PC ... = ..' and check it reached at dest_pc_addr *)</c>
+          <k>match</k> List.find_opt (<k>fun</k> (_,th) -&gt;
+              <a s=73>is_eq</a> (<a s=35>concl</a> <a href="#L595">th</a>) &amp;&amp; <m c=1>is_read_pc</m> (<a s=74>lhs</a> (<a s=35>concl</a> <a href="#L595">th</a>)))
+              <a href="#L593">asl</a> <k>with</k>
+          | None -&gt;
+            <a href="#L591">successful</a> := <k>false</k>; <a href="#L591">hasnext</a> := <k>false</k>; <a s=99>ALL_TAC</a>
+          | Some (_,read_pc_th) -&gt;
+            <k>if</k> <a s=165>rhs</a> (<a s=35>concl</a> <a href="#L600">read_pc_th</a>) = <a href="#L567">dest_pc_addr</a>
+            <k>then</k> <c>(* Successful! *)</c> (<a href="#L591">hasnext</a> := <k>false</k>; <a s=99>ALL_TAC</a>)
+            <k>else</k> <c>(* Proceed *)</c>
+              <k>let</k> _ = <a href="#L590">i</a> := !<a href="#L590">i</a> + 1 <k>in</k>
+              <a href="#L550">single_step_tac</a> <a href="#L549">exec</a> (<g>"s"</g> ^ string_of_int !<a href="#L590">i</a>)))
+        <a s=96>THEN</a>
+
+        (<k>match</k> <a href="#L549">tac_before_maychange_simp</a> <k>with</k>
+         | Some tac -&gt; <a href="#L609">tac</a> | None -&gt; <a s=99>ALL_TAC</a>) <a s=96>THEN</a>
+        <a s=187>SIMPLIFY_MAYCHANGES_TAC</a> <a s=96>THEN</a>
+        <a s=144>ABBREV_TRACE_TAC</a> <a href="#L559">stored_abbrevs</a> <a s=96>THEN</a> <a s=188>CLARIFY_TAC</a>)) <a s=96>THEN</a>
+
+      <a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+        <k>if</k> not !<a href="#L591">successful</a>
+        <k>then</k> <a s=142>FAIL_TAC</a> (<g>"could not reach to the destination pc ("</g> ^ (<a s=70>string_of_term</a> <a href="#L567">dest_pc_addr</a>) ^ <g>")"</g>)
+        <k>else</k> <a s=99>ALL_TAC</a>) <a s=96>THEN</a>
+
+      <a s=189>ENSURES_FINAL_STATE_TAC</a> <a s=96>THEN</a>
+      <a s=118>ASM_REWRITE_TAC</a>[] <a s=96>THEN</a>
+      <a s=91>W</a> (<k>fun</k> (asl,w) -&gt; <a s=101>REWRITE_TAC</a>(<a s=52>map</a> <a s=153>GSYM</a> !<a href="#L559">stored_abbrevs</a>)) <a s=96>THEN</a>
+
+      <c>(* e2 can be []! *)</c>
+      <a s=101>REWRITE_TAC</a>[<a href="#L539">pth</a>] <a s=96>THEN</a>
+      (<a s=181>X_META_EXISTS_TAC</a> <a href="#L564">e2_var</a> <a s=114>ORELSE</a>
+       (<a s=140>PRINT_GOAL_TAC</a> <a s=96>THEN</a> <a s=142>FAIL_TAC</a> <g>"Not `exists e2. ...`?"</g>)) <a s=96>THEN</a>
+      <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [
+        <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a>
+        <a s=101>REWRITE_TAC</a>[<a s=103>APPEND</a>] <a s=96>THEN</a> <a s=192>UNIFY_REFL_TAC</a>;
+        <a s=99>ALL_TAC</a>
+      ] <a s=96>THEN</a>
+      <c>(* e2 = f_events &lt;public info&gt; *)</c>
+      <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [<a s=192>UNIFY_REFL_TAC</a>; <a s=99>ALL_TAC</a>] <a s=96>THEN</a>
+      <c>(* memaccess_inbounds *)</c>
+      (<a s=193>MATCH_ACCEPT_TAC</a> <a href="#L543">qth</a> <a s=114>ORELSE</a>
+      (<a s=152>POP_ASSUM</a> <a s=146>MP_TAC</a> <a s=96>THEN</a>
+       <a s=91>W</a> (<k>fun</k> (asl,w) -&gt; <a s=101>REWRITE_TAC</a>(<a s=103>APPEND</a> :: (<a s=52>map</a> <a s=153>GSYM</a> !<a href="#L559">stored_abbrevs</a>))) <a s=96>THEN</a>
+       <a s=140>PRINT_GOAL_TAC</a> <a s=96>THEN</a> <a s=142>FAIL_TAC</a> <g>"Could not prove memaccess_inbounds"</g>)))
+  <k>in</k> <a href="#L548">mainfn</a>;;
+
+<k>let</k> <d s=194>ASSERT_CONCL_TAC</d> (t:term): tactic =
+  <a s=140>PRINT_GOAL_TAC</a> <a s=96>THEN</a>
+  <k>fun</k> (asl,w) -&gt;
+    <k>if</k> <a href="#L640">t</a> &lt;&gt; <a href="#L642">w</a> <k>then</k>
+      (<k>let</k> _ = Printf.printf <g>"%s\n"</g> (<a s=70>string_of_term</a> <a href="#L640">t</a>) <k>in</k>
+       failwith <g>"ASSERT_CONCL_TAC"</g>) (<a href="#L642">asl</a>,<a href="#L642">w</a>)
+    <k>else</k> <a s=99>ALL_TAC</a> (<a href="#L642">asl</a>,<a href="#L642">w</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Tactics corresponding to Hoare rules.                                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(*monomorphic type annotation to avoid value-restriction weak vars in generated files*)</c>
+<k>let</k> <d s=195>allowed_vars_e</d> : term list ref = ref [];;
+
+<k>let</k> <d s=196>NIL_IMPLIES_APPEND_EQ</d> =
+  <a s=168>prove</a>(<t>`forall (<v>l</v>:(A)<a s=65>list</a>) <v>m</v> <v>m'</v>. <v>m</v> = <v>m'</v> <a s=127>/\</a> [] = <v>l</v> <a s=197>==&gt;</a> <v>m</v> = <a s=104>APPEND</a> <v>l</v> <v>m'</v>`</t>,
+    <a s=170>MESON_TAC</a>[<a s=103>APPEND</a>]);;
+
+<c>(* Given a goal `|- ... = APPEND e2 e` where e2 is a meta variable,
+   try to unify e2 with the (part of) LHS. *)</c>
+<k>let</k> <d s=198>EXISTS_E2_TAC</d> allowed_vars_e =
+  <c>(* it could be NIL *)</c>
+  (<a s=120>MATCH_MP_TAC</a> <a s=196>NIL_IMPLIES_APPEND_EQ</a> <a s=96>THEN</a> <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [
+    <a s=199>REFL_TAC</a>;
+    <a s=200>SAFE_UNIFY_REFL_TAC</a> <a href="#L661">allowed_vars_e</a>
+      (ref [<g>"f_events_callee"</g><c>(* allow callee's f_events *)</c>])
+  ]) <a s=114>ORELSE</a>
+  <c>(* Apply CONS_TO_APPEND_CONV to the heads of the events *)</c>
+  (<a s=129>CONV_TAC</a> (<a s=158>TRY_CONV</a> (<a s=201>LAND_CONV</a> <a s=133>CONS_TO_APPEND_CONV</a>)) <a s=96>THEN</a>
+   <a s=111>TRY</a> (<a s=134>GEN_REWRITE_TAC</a> <a s=201>LAND_CONV</a> [<a s=163>APPEND_ASSOC</a>]) <a s=96>THEN</a>
+   <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a>
+   <a s=200>SAFE_UNIFY_REFL_TAC</a> <a href="#L661">allowed_vars_e</a>
+     (ref [<g>"f_events_callee"</g><c>(* allow callee's f_events *)</c>])) <a s=114>ORELSE</a>
+  <c>(* When the goal is
+     CONS(CONS(...(APPEND a (CONS(CONS(... e)))))) = APPEND e2 e
+     May appear when dealing with register spills in subroutines
+  *)</c>
+  (<a s=129>CONV_TAC</a> (<a s=158>TRY_CONV</a> (<a s=201>LAND_CONV</a> (<a s=202>ONCE_DEPTH_CONV</a> <a s=133>CONS_TO_APPEND_CONV</a>))) <a s=96>THEN</a>
+   <a s=129>CONV_TAC</a> (<a s=158>TRY_CONV</a> (<a s=201>LAND_CONV</a> (<a s=202>ONCE_DEPTH_CONV</a> <a s=133>CONS_TO_APPEND_CONV</a>))) <a s=96>THEN</a>
+   <a s=134>GEN_REWRITE_TAC</a> (<a s=201>LAND_CONV</a> <a s=131>o</a> <a s=203>DEPTH_CONV</a>) [<a s=163>APPEND_ASSOC</a>] <a s=96>THEN</a>
+   <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a>
+   <a s=200>SAFE_UNIFY_REFL_TAC</a> <a href="#L661">allowed_vars_e</a>
+    (ref [<g>"f_events_callee"</g><c>(* allow callee's f_events *)</c>]));;
+
+<c>(* Given a goal
+  `|- exists f_events. forall ...
+        ensures .. (..) (\s. exists e2. expr(f_events)) ..`
+  Come up with a new subgoal
+  `|- exists f_ev1 f_ev2 f_ev3 ....
+      forall ...
+        ensures .. (..) (\s. exists e2. expr(concrete_f_events)) ..`
+  where concrete_f_events is an argument and f_evN are free variables having
+  function types in concrete_f_events,
+  and prove the original goal, leaving only one subgoal.
+*)</c>
+<k>let</k> <d s=204>CONCRETIZE_F_EVENTS_TAC</d> (concrete_f_events:term): tactic =
+  <k>fun</k> (asl,w) -&gt;
+    <k>let</k> old_f_events,body = <a s=178>dest_exists</a> <a href="#L697">w</a> <k>in</k>
+    <k>let</k> f_events_ty = <a s=22>type_of</a> <a href="#L698">old_f_events</a> <k>in</k>
+    <k>if</k> <a href="#L699">f_events_ty</a> &lt;&gt; <a s=22>type_of</a> <a href="#L696">concrete_f_events</a>
+    <k>then</k> failwith
+      (<g>"type of old f_events and new f_events mismatch:"</g> ^
+        (<a s=69>string_of_type</a> <a href="#L699">f_events_ty</a>) ^ <g>" vs. "</g> ^
+        (<a s=69>string_of_type</a> (<a s=22>type_of</a> <a href="#L696">concrete_f_events</a>)))
+      <k>else</k>
+    <c>(* The f_events vars; they will be existentially quantified *)</c>
+    <k>let</k> free_f_events = <a s=10>frees</a> <a href="#L696">concrete_f_events</a> <k>in</k>
+    <c>(* Do sanity check *)</c>
+    <k>let</k> _ = List.iter (<k>fun</k> t -&gt;
+        <k>if</k> not (<a s=19>starts_with</a> <g>"f_ev"</g> (<a s=9>name_of</a> <a href="#L709">t</a>))
+        <k>then</k> failwith
+          (<g>"This free variable does not start with 'f_ev'; is it a function "</g> ^
+           <g>"that returns a list of uarch_events?"</g>) <k>else</k>
+        <k>let</k> tty = <a s=22>type_of</a> <a href="#L709">t</a> <k>in</k>
+        <k>try</k> <k>let</k> _ = <a s=41>dest_fun_ty</a> <a href="#L714">tty</a> <k>in</k> ()
+        <k>with</k> Failure _ -&gt; failwith <g>"This is not a function type"</g>)
+      <a href="#L707">free_f_events</a> <k>in</k>
+    <k>let</k> new_goal = <a s=64>subst</a> [<a href="#L696">concrete_f_events</a>,<a href="#L698">old_f_events</a>] <a s=205>body</a> <k>in</k>
+    <k>let</k> new_goal = <a s=206>list_mk_exists</a> (<a href="#L707">free_f_events</a>, <a href="#L718">new_goal</a>) <k>in</k>
+    (<a s=145>SUBGOAL_THEN</a> <a href="#L719">new_goal</a> <a s=146>MP_TAC</a> <a s=137>THENL</a> [
+      <a s=207>BETA_TAC</a>;
+      <a s=208>STRIP_TAC</a> <a s=96>THEN</a> <a s=209>EXISTS_TAC</a> <a href="#L696">concrete_f_events</a> <a s=96>THEN</a> <a s=118>ASM_REWRITE_TAC</a>[] <a s=96>THEN</a>
+      <a s=140>PRINT_GOAL_TAC</a> <a s=96>THEN</a> <a s=95>NO_TAC</a>
+    ]) (<a href="#L697">asl</a>,<a href="#L697">w</a>);;
+
+<c>(* Given a goal
+  `.. |- ensures _
+          (\s. .. /\ exists e2.
+              read events s = APPEND e2 e /\
+              e2 = e_tail /\
+              memaccess_inbounds e2 [..])
+          (\s. .. /\ exists e2.
+              read events s = APPEND e2 e /\
+              e2 = APPEND e_back (APPEND e_front e_tail) /\
+              memaccess_inbounds e2 [...])
+          (..)`,
+  apply ENSURES_SEQUENCE_TAC by creating a new invariant from inv such that
+  if inv is `\s. P s`, the new invariant is
+  `\s. P s /\
+       exists e2.
+         read events s = APPEND e2 e /\
+         e2 = APPEND e_front e_tail /\
+         memaccess_inbounds e2 [...]`
+*)</c>
+<k>let</k> <d s=210>ENSURES_EVENTS_SEQUENCE_TAC</d> (pc:term) (inv:term): tactic =
+  <k>let</k> find_e2_def (pred:term) : term*term*term*term =
+    <k>let</k> t_exists_e2 = <a s=4>find_term</a>
+      (<k>fun</k> t -&gt; <a s=211>is_exists</a> <a href="#L748">t</a> &amp;&amp;
+        <k>let</k> v = fst (<a s=178>dest_exists</a> <a href="#L748">t</a>) <k>in</k>
+        <a s=9>name_of</a> <a href="#L749">v</a> = <g>"e2"</g> &amp;&amp; <a s=1>is_uarch_event_list_ty</a> (<a s=22>type_of</a> <a href="#L749">v</a>))
+      <a href="#L746">pred</a> <k>in</k>
+    <k>let</k> var_e2 = fst (<a s=178>dest_exists</a> <a href="#L747">t_exists_e2</a>) <k>in</k>
+    <k>let</k> clause1,e2_equals,clause3 =
+      <k>match</k> <a s=212>conjuncts</a> (snd (<a s=178>dest_exists</a> <a href="#L747">t_exists_e2</a>)) <k>with</k>
+        [clause1;e2_equals;clause3] -&gt; <a href="#L755">clause1</a>,<a href="#L755">e2_equals</a>,<a href="#L755">clause3</a>
+      | _ -&gt; failwith <g>"find_e2_def: expected three conjuncts"</g> <k>in</k>
+
+    <k>if</k> not (<a s=73>is_eq</a> e2_equals)
+    <k>then</k> failwith (<g>"expected `e2 = ...`, but got "</g> ^
+                   (<a s=70>string_of_term</a> e2_equals)) <k>else</k>
+    <k>let</k> the_def = <a s=165>rhs</a> e2_equals <k>in</k>
+    (<a href="#L752">var_e2</a>,<a href="#L753">clause1</a>,<a href="#L761">the_def</a>,clause3)
+  <k>and</k> is_nil (t:term): bool = <a s=56>is_const</a> <a href="#L763">t</a> &amp;&amp; <a s=9>name_of</a> <a href="#L763">t</a> = <g>"NIL"</g> <k>in</k>
+
+  <k>fun</k> (asl,w) -&gt;
+    <k>let</k> t_ensures,args = <a s=39>strip_comb</a> <a href="#L765">w</a> <k>in</k>
+    <k>if</k> <a s=9>name_of</a> <a href="#L766">t_ensures</a> &lt;&gt; <g>"ensures"</g> <k>then</k> failwith <g>"not ensures"</g> <k>else</k>
+    <k>let</k> t_arm,precond,postcond =
+      <k>match</k> args <k>with</k>
+        t_arm::precond::postcond::_::[] -&gt; <a href="#L770">t_arm</a>,<a href="#L770">precond</a>,<a href="#L770">postcond</a>
+      | _ -&gt; failwith <g>"expected ensures with four arguments"</g> <k>in</k>
+
+    <c>(* extract the 'e2 = APPEND ...' subterm, from 'exists e2. ...'. *)</c>
+    <k>let</k> var_e2,clause1,e2_def_post,clause3 = <a href="#L746">find_e2_def</a> postcond <k>in</k>
+
+    <k>if</k> not (<a s=46>is_comb</a> e2_def_post) ||
+        <a s=9>name_of</a> (fst (<a s=39>strip_comb</a> e2_def_post)) &lt;&gt; <g>"APPEND"</g>
+    <k>then</k> failwith (<g>"expected `e2 = APPEND ..`, but got "</g> ^
+        (<a s=70>string_of_term</a> e2_def_post)) <k>else</k>
+
+    <k>let</k> e_back,e_front_tail =
+      <k>match</k> snd (<a s=39>strip_comb</a> e2_def_post) <k>with</k>
+        [e_back;e_front_tail] -&gt; <a href="#L783">e_back</a>,<a href="#L783">e_front_tail</a>
+      | _ -&gt; failwith <g>"ENSURES_EVENTS_SEQUENCE_TAC: expected APPEND _ _"</g> <k>in</k>
+
+    <k>let</k> e2_def_pre = <k>try</k> Some (<a href="#L746">find_e2_def</a> precond) <k>with</k> Failure _ -&gt; None <k>in</k>
+    <k>let</k> _ = <k>match</k> <a href="#L786">e2_def_pre</a> <k>with</k>
+      | Some (_,_,e2_def_pre,_) -&gt;
+        <k>if</k> not (<a href="#L763">is_nil</a> <a href="#L788">e2_def_pre</a> ||
+          (<a s=60>is_binary</a> <g>"APPEND"</g> e_front_tail &amp;&amp; <a s=51>rand</a> e_front_tail = <a href="#L788">e2_def_pre</a>))
+        <k>then</k> failwith (<g>"e2 in postcond must start with e2 in precond!"</g>)
+      | None -&gt; () <k>in</k>
+
+    <c>(* Let's discard e_back, and use e_front to reconstruct 'exists e2. ...'! *)</c>
+    <k>let</k> new_exists_e2 = <a s=83>mk_exists</a> (<a href="#L774">var_e2</a>,
+      <a s=77>list_mk_conj</a> [<a href="#L753">clause1</a>;<a s=78>mk_eq</a>(<a href="#L774">var_e2</a>,e_front_tail);clause3]) <k>in</k>
+    <k>let</k> new_inv = <k>let</k> bvar,body = <a s=40>dest_abs</a> <a href="#L745">inv</a> <k>in</k>
+      <a s=86>mk_abs</a>(<a href="#L797">bvar</a>,<a s=82>mk_conj</a>(<a s=205>body</a>,<a href="#L795">new_exists_e2</a>)) <k>in</k>
+    <a s=213>ENSURES_SEQUENCE_TAC</a> <a href="#L745">pc</a> <a href="#L797">new_inv</a> (<a href="#L765">asl</a>,<a href="#L765">w</a>);;
+
+<c>(* Given a goal
+  `.. |- ensures _ (\s. ..)
+          (\s. .. /\ exists e2.
+              read events s = APPEND e2 e /\
+              e2 = APPEND
+                (APPEND e_back
+                  (APPEND (ENUMERATEL n e_loop)
+                          (APPEND e_front))
+                e_prev) /\
+              memaccess_inbounds e2 [...])
+          (..)`,
+  where
+  (1) e_back is the event trace from conditional branch to the postcondition,
+  (2) e_front is the event trace from precondition to the first instruction of
+      loop body,
+  (3) e_loop is the event trace of the loop body, and
+  (4) e_prev is the event trace until the precondition (e_prev can be omitted)
+  apply ENSURES_WHILE_{A}UP2_TAC by creating a new loop invariant from loop_inv
+  such that, if loop_inv is `\i s. P i s`, the new invariant is
+  `\i s. P i s /\
+       exists e2.
+         read events s = APPEND e2 e /\
+         e2 = APPEND (ENUMERATEL i e_loop) (APPEND e_front e_prev) /\
+         memaccess_inbounds e2 [...]`
+
+  NOTE: For WHILE tactics involving events, only one version is provided:
+  ENSURES_EVENTS_WHILE_UP2_TAC . This is because automated constant-time tactics
+  are tailored to the output of ENSURES_EVENTS_WHILE_UP2_TAC.
+  Proofs that use other variants like ENSURES_WHILE_AUP_TAC,
+  ENSURES_WHILE_ADOWN_TAC must be slightly modified to use
+  ENSURES_EVENTS_WHILE_UP2_TAC.
+*)</c>
+<k>let</k> <d s=214>ENSURES_EVENTS_WHILE_UP2_TAC</d> =
+  <k>let</k> mk_new_inv loop_inv (itrbegin:term option) (numitr:term option) (asl,w) =
+    <k>let</k> t_ensures,args = <a s=39>strip_comb</a> <a href="#L834">w</a> <k>in</k>
+    <k>if</k> <a s=9>name_of</a> <a href="#L835">t_ensures</a> &lt;&gt; <g>"ensures"</g> <k>then</k> failwith <g>"not ensures"</g> <k>else</k>
+    <k>let</k> t_arm,precond,postcond =
+      <k>match</k> args <k>with</k>
+        t_arm::precond::postcond::_::[] -&gt; <a href="#L839">t_arm</a>,<a href="#L839">precond</a>,<a href="#L839">postcond</a>
+      | _ -&gt; failwith <g>"expected ensures with four arguments"</g> <k>in</k>
+
+    <c>(* extract the 'e2 = APPEND ...' subterm, from 'exists e2. ...'. *)</c>
+    <k>let</k> t_exists_e2 = <a s=4>find_term</a>
+      (<k>fun</k> t -&gt; <a s=211>is_exists</a> <a href="#L844">t</a> &amp;&amp;
+        <k>let</k> v = fst (<a s=178>dest_exists</a> <a href="#L844">t</a>) <k>in</k>
+        <a s=9>name_of</a> <a href="#L845">v</a> = <g>"e2"</g> &amp;&amp; <a s=1>is_uarch_event_list_ty</a> (<a s=22>type_of</a> <a href="#L845">v</a>))
+      postcond <k>in</k>
+    <k>let</k> var_e2 = fst (<a s=178>dest_exists</a> <a href="#L843">t_exists_e2</a>) <k>in</k>
+    <k>let</k> t_exists_e2_in_pre = <a s=30>can</a> (<a s=4>find_term</a>
+      (<k>fun</k> t -&gt; <a s=211>is_exists</a> <a href="#L850">t</a> &amp;&amp;
+        <k>let</k> v = fst (<a s=178>dest_exists</a> <a href="#L850">t</a>) <k>in</k>
+        <a s=9>name_of</a> <a href="#L851">v</a> = <g>"e2"</g> &amp;&amp; <a s=22>type_of</a> <a href="#L851">v</a> = <a s=22>type_of</a> <a href="#L848">var_e2</a>)) precond <k>in</k>
+    <k>let</k> clause1,e2_equals,clause3 =
+      <k>match</k> <a s=212>conjuncts</a> (snd (<a s=178>dest_exists</a> <a href="#L843">t_exists_e2</a>)) <k>with</k>
+        [clause1;e2_equals;clause3] -&gt; <a href="#L855">clause1</a>,<a href="#L855">e2_equals</a>,<a href="#L855">clause3</a>
+      | _ -&gt; failwith <g>"find_e2_def: expected three conjuncts"</g> <k>in</k>
+
+    <k>let</k> failmsg () =
+      <k>if</k> <a href="#L849">t_exists_e2_in_pre</a> <k>then</k>
+        failwith
+          (<g>"expected `e2 = APPEND (APPEND &lt;epilogue&gt; (APPEND (ENUMERATEL n "</g> ^
+           <g>"&lt;loopiter&gt;) &lt;prologue&gt;)) ...`, but got "</g> ^
+           (<a s=70>string_of_term</a> e2_equals))
+      <k>else</k> failwith
+        (<g>"expected `e2 = APPEND &lt;epilogue&gt; (APPEND (ENUMERATEL n &lt;loopiter&gt;) "</g> ^
+         <g>"&lt;prologue&gt;)`, but got "</g> ^
+            (<a s=70>string_of_term</a> e2_equals)) <k>in</k>
+
+    <k>let</k> the_enumeratel,counter,e_loop,e_front,(e_prev_trace:term option) =
+      <k>try</k>
+        <k>let</k> the_append = snd (<a s=180>dest_eq</a> e2_equals) <k>in</k>
+        <k>let</k> the_append,e_prev_trace =
+          <k>if</k> <a href="#L849">t_exists_e2_in_pre</a> <k>then</k>
+            <k>let</k> e,e_prev_trace = <a s=61>dest_binary</a> <g>"APPEND"</g> <a href="#L871">the_append</a> <k>in</k>
+            (<a href="#L874">e</a>,Some <a href="#L872">e_prev_trace</a>)
+          <k>else</k> <a href="#L871">the_append</a>,None <k>in</k>
+        <k>let</k> e_back,e_middle = <a s=61>dest_binary</a> <g>"APPEND"</g> <a href="#L872">the_append</a> <k>in</k>
+        <k>let</k> e_enumeratel,e_front = <a s=61>dest_binary</a> <g>"APPEND"</g> e_middle <k>in</k>
+        <c>(* e_enumeratel is supposed to be 'ENUMERATEL n ...' *)</c>
+        <k>let</k> the_enumeratel,counter,e_loop =
+          <k>match</k> <a s=39>strip_comb</a> <a href="#L878">e_enumeratel</a> <k>with</k>
+            the_enumeratel,[counter;e_loop] -&gt; <a href="#L882">the_enumeratel</a>,<a href="#L882">counter</a>,<a href="#L882">e_loop</a>
+          | _ -&gt; failwith <g>"expected ENUMERATEL with two arguments"</g> <k>in</k>
+        <c>(* discard e_back! *)</c>
+        <a href="#L880">the_enumeratel</a>,<a href="#L869">counter</a>,<a href="#L869">e_loop</a>,<a href="#L869">e_front</a>,<a href="#L869">e_prev_trace</a>
+      <k>with</k> Failure _ -&gt; <a href="#L858">failmsg</a>() <k>in</k>
+
+    <k>let</k> _ = <k>match</k> <a href="#L834">numitr</a> <k>with</k>
+     | None -&gt; ()
+     | Some numitr -&gt;
+      <k>if</k> counter &lt;&gt; <a href="#L890">numitr</a> <k>then</k>
+        failwith (<g>"Counter mismatch: "</g> ^ (<a s=70>string_of_term</a> <a href="#L890">numitr</a>) ^ <g>" &lt;&gt; "</g> ^
+          (<a s=70>string_of_term</a> counter)) <k>in</k>
+
+    <c>(* Let's discard e_back, and use e_loop and counter to reconstruct
+      'exists e2. ...'! *)</c>
+    <k>let</k> new_exists_e2 =
+      <k>let</k> loop_i = <a s=179>hd</a> (fst (<a s=215>strip_abs</a> <a href="#L834">loop_inv</a>)) <k>in</k> <c>(* 'i' *)</c>
+      <c>(* if there is lowerbound, like ENSURES_WHILE_AUP, subtract it *)</c>
+      <k>let</k> loop_i = <k>match</k> <a href="#L834">itrbegin</a> <k>with</k>
+        | None -&gt; <a href="#L898">loop_i</a>
+        | Some lb -&gt; <a s=20>mk_binary</a> <g>"-"</g> (<a href="#L898">loop_i</a>,<a href="#L902">lb</a>) <k>in</k>
+      <k>let</k> new_enumeratel = <a s=85>list_mk_comb</a> (<a href="#L869">the_enumeratel</a>, [<a href="#L900">loop_i</a>;e_loop]) <k>in</k>
+      <k>let</k> new_e2_expr =
+        <k>match</k> e_prev_trace <k>with</k>
+        | None -&gt; <a s=84>list_mk_icomb</a> <g>"APPEND"</g> [<a href="#L903">new_enumeratel</a>;e_front]
+        | Some e_prev_trace -&gt;
+          <a s=84>list_mk_icomb</a> <g>"APPEND"</g>
+            [<a href="#L903">new_enumeratel</a>;
+             <a s=84>list_mk_icomb</a> <g>"APPEND"</g> [e_front;<a href="#L907">e_prev_trace</a>]] <k>in</k>
+      <a s=83>mk_exists</a> (<a href="#L848">var_e2</a>,
+        <a s=77>list_mk_conj</a> [<a href="#L853">clause1</a>;<a s=78>mk_eq</a>(<a href="#L848">var_e2</a>,<a href="#L904">new_e2_expr</a>);clause3]) <k>in</k>
+    <k>let</k> new_inv = <k>let</k> bvars,body = <a s=215>strip_abs</a> <a href="#L834">loop_inv</a> <k>in</k>
+      <a s=151>list_mk_abs</a>(<a href="#L913">bvars</a>,<a s=82>mk_conj</a>(<a s=205>body</a>,<a href="#L897">new_exists_e2</a>)) <k>in</k>
+    <a href="#L913">new_inv</a> <k>in</k>
+  <c>(* ENSURES_EVENTS_WHILE_UP2_TAC *)</c>
+  (<k>fun</k> (k:term) (pc1:term) (pc2:term) (loop_inv:term) (asl,w) -&gt;
+    <k>let</k> new_inv = <a href="#L834">mk_new_inv</a> <a href="#L917">loop_inv</a> None (<a href="#L907">Some</a> <a href="#L917">k</a>) (<a href="#L917">asl</a>,<a href="#L917">w</a>) <k>in</k>
+    <a s=216>ENSURES_WHILE_UP2_TAC</a> <a href="#L917">k</a> <a href="#L917">pc1</a> <a href="#L917">pc2</a> <a href="#L918">new_inv</a> (<a href="#L917">asl</a>,<a href="#L917">w</a>));;
+
+<k>let</k> <d s=217>UNIFY_F_EVENTS_TAC</d> =
+  <c>(* If rhs is "f_events e1 e2 .." and there exists en which is "word k",
+     abbreviate "word k" to wk and replace k with "val wk". *)</c>
+  <a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+    <k>let</k> _,the_rhs = <a s=180>dest_eq</a> <a href="#L924">w</a> <k>in</k>
+    <k>let</k> f_events,args = <a s=39>strip_comb</a> the_rhs <k>in</k>
+    <k>if</k> not (<a s=8>is_var</a> <a href="#L926">f_events</a>) <k>then</k> failwith <g>"Not a var"</g> <k>else</k>
+    <k>let</k> word_args = List.filter (<k>fun</k> t -&gt;
+      <k>if</k> not (<a s=46>is_comb</a> <a href="#L928">t</a>) <k>then</k> <k>false</k> <k>else</k>
+      <k>let</k> w,a = <a s=47>dest_comb</a> <a href="#L928">t</a> <k>in</k>
+      <k>if</k> not (<a s=56>is_const</a> <a href="#L930">w</a> &amp;&amp; <a s=9>name_of</a> <a href="#L930">w</a> = <g>"word"</g>) <k>then</k> <k>false</k> <k>else</k>
+      <a s=8>is_var</a> <a s=218>a</a>) args <k>in</k>
+    <c>(* unique *)</c>
+    <k>let</k> word_args = <a s=219>sort</a> (&lt;) <a href="#L928">word_args</a> <k>in</k>
+    <k>let</k> word_args = <a s=220>uniq</a> <a href="#L934">word_args</a> <k>in</k>
+    <a s=221>MAP_EVERY</a> (<k>fun</k> t -&gt; <c>(* t is "word x" *)</c>
+      <k>let</k> _,x = <a s=47>dest_comb</a> <a href="#L936">t</a> <k>in</k>
+      <k>let</k> new_v = <a s=222>genvar</a> (<a s=22>type_of</a> <a href="#L936">t</a>) <k>in</k>
+      <k>let</k> eq_val = <a s=78>mk_eq</a> (x,<a s=23>mk_icomb</a>(<t>`<a s=24>val</a>:(N)<a s=25>word</a>-&gt;<a s=26>num</a>`</t>,<a href="#L938">new_v</a>)) <k>in</k> <c>(* wx = val (x) *)</c>
+      <a s=150>ABBREV_TAC</a> (<a s=78>mk_eq</a> (<a href="#L938">new_v</a>,<a href="#L936">t</a>)) <a s=96>THEN</a>
+      <a s=145>SUBGOAL_THEN</a> <a href="#L939">eq_val</a> <a s=155>SUBST_ALL_TAC</a> <a s=137>THENL</a>
+      [ (<a s=223>ASM_SIMP_TAC</a>[<a s=224>WORD_VAL</a>] <a s=96>THEN</a> <a s=95>NO_TAC</a>) <a s=114>ORELSE</a>
+        (<a s=225>EXPAND_TAC</a> (<a s=9>name_of</a> <a href="#L938">new_v</a>) <a s=96>THEN</a> <a s=225>EXPAND_TAC</a> (<a s=9>name_of</a> x) <a s=96>THEN</a>
+         <a s=101>REWRITE_TAC</a>[<a s=224>WORD_VAL</a>] <a s=96>THEN</a> <a s=95>NO_TAC</a>) <a s=114>ORELSE</a>
+        (<a s=140>PRINT_GOAL_TAC</a> <a s=96>THEN</a>
+         <a s=142>FAIL_TAC</a> (<g>"This variable may not fit in bitwidth of word: "</g> ^
+            (<a s=70>string_of_term</a> x)));
+        <a s=99>ALL_TAC</a> ]) <a href="#L935">word_args</a>)
+  <a s=96>THEN</a>
+  (<a s=200>SAFE_UNIFY_REFL_TAC</a> (ref [])
+      (ref [<g>"f_events_callee"</g><c>(* allow callee's f_events *)</c>]) <a s=114>ORELSE</a>
+    (<a s=140>PRINT_GOAL_TAC</a> <a s=96>THEN</a> <a s=142>FAIL_TAC</a> <g>"UNIFY_F_EVENTS_TAC"</g>));;
+
+<c>(* An extra wrapper on top of UNIFY_F_EVENTS_TAC. Canonicalizes
+   APPEND and ENUMERATEL before trying UNIFY_F_EVENTS_TAC. *)</c>
+<k>let</k> <d s=226>CANONICALIZE_UNIFY_F_EVENTS_TAC</d>:tactic =
+  <a s=227>PURE_REWRITE_TAC</a>[<a s=119>APPEND_NIL</a>;<a s=141>CONJUNCT1</a> <a s=103>APPEND</a>] <a s=96>THEN</a>
+  <a s=134>GEN_REWRITE_TAC</a> (<a s=202>ONCE_DEPTH_CONV</a> <a s=131>o</a> <a s=201>LAND_CONV</a>) [<a s=228>ENUMERATEL_ADD1</a>] <a s=96>THEN</a>
+  <a s=134>GEN_REWRITE_TAC</a> <a s=229>REDEPTH_CONV</a> [<a s=163>APPEND_ASSOC</a>] <a s=96>THEN</a>
+  <a s=92>REPEAT</a> (<a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a>) <a s=96>THEN</a>
+  <a s=129>CONV_TAC</a> (<a s=230>REPEATC</a> (<a s=132>RAND_CONV</a> <a s=231>BETA_CONV</a>)) <a s=96>THEN</a>
+  <a s=217>UNIFY_F_EVENTS_TAC</a>;;
+
+<c>(* When the goal has conclusion
+    ... = f_events ...  or
+    ... = (APPEND or CONS) ... f_events ...,
+  unify f_events with the concrete expression in LHS. *)</c>
+<k>let</k> <d s=232>FULL_UNIFY_F_EVENTS_TAC</d>:tactic =
+  <c>(* If t is `APPEND a b`, return Some (a,b) *)</c>
+  <k>let</k> dest_append (t:term):(term*term) option =
+    <k>let</k> c,args = <a s=39>strip_comb</a> <a href="#L970">t</a> <k>in</k>
+    <k>if</k> <a s=9>name_of</a> <a href="#L971">c</a> = <g>"APPEND"</g> <k>then</k> <k>let</k> l::r::[] = args <k>in</k> Some (<a href="#L972">l</a>,<a s=233>r</a>) <k>else</k> None
+  <c>(* If t is `ENUMERATEL a b`, return Some (a,b) *)</c>
+  <k>and</k> dest_enumeratel (t:term):(term*term) option =
+    <k>let</k> c,args = <a s=39>strip_comb</a> <a href="#L974">t</a> <k>in</k>
+    <k>if</k> <a s=9>name_of</a> <a href="#L975">c</a> = <g>"ENUMERATEL"</g>
+    <k>then</k> <k>let</k> l::r::[] = args <k>in</k> Some (<a href="#L977">l</a>,<a s=233>r</a>) <k>else</k> None
+  <c>(* If t is `f_events a b c ...`, return true *)</c>
+  <k>and</k> is_f_events_comb (t:term): bool =
+    <k>let</k> c,args = <a s=39>strip_comb</a> <a href="#L979">t</a> <k>in</k>
+    <a s=8>is_var</a> <a href="#L980">c</a> &amp;&amp; <a s=234>find_substring</a> (<a s=9>name_of</a> <a href="#L980">c</a>) (<g>"f_events_callee"</g>) = None <k>in</k>
+
+  <k>let</k> do_fail msg =
+    failwith (<g>"FULL_UNIFY_F_EVENTS_TAC: could not instantiate f_ev*: "</g> ^ <a href="#L983">msg</a>)
+    <k>in</k>
+
+  <a s=227>PURE_REWRITE_TAC</a>[<a s=119>APPEND_NIL</a>;<a s=141>CONJUNCT1</a> <a s=103>APPEND</a>] <a s=96>THEN</a>
+  (<k>fun</k> (asl,w) -&gt;
+    <k>let</k> l,r = <a s=180>dest_eq</a> <a href="#L988">w</a> <k>in</k>
+    <c>(* When the goal is `x = f_events ...` *)</c>
+    <k>if</k> <a href="#L979">is_f_events_comb</a> <a s=233>r</a> <k>then</k> <a s=217>UNIFY_F_EVENTS_TAC</a> (<a href="#L988">asl</a>,<a href="#L988">w</a>) <k>else</k>
+
+    <c>(* Simple case: when RHS is APPEND, and LHS can be anything *)</c>
+    <k>try</k> <k>match</k> (<a href="#L970">dest_append</a> <a s=233>r</a>) <k>with</k>
+    | None -&gt; <a href="#L983">do_fail</a> <g>"simple case failed."</g>
+    | Some (r1,r2) -&gt;
+      <k>begin</k> <k>match</k> (<a href="#L974">dest_enumeratel</a> <a href="#L996">r1</a>, <a href="#L970">dest_append</a> <a href="#L996">r2</a>) <k>with</k>
+      | None, _ <k>when</k> <a href="#L979">is_f_events_comb</a> <a href="#L996">r1</a> &amp;&amp; <a href="#L989">l</a> = <a href="#L996">r2</a> -&gt;
+        <c>(* l = APPEND (f_events_.. ..) l.
+           f_ev must be [] *)</c>
+        (<a s=120>MATCH_MP_TAC</a> <a s=196>NIL_IMPLIES_APPEND_EQ</a> <a s=96>THEN</a> <a s=110>CONJ_TAC</a> <a s=137>THENL</a>
+        [<a s=199>REFL_TAC</a>; <a s=217>UNIFY_F_EVENTS_TAC</a>])
+
+      | Some (cnt,_), Some (r21,r22) <k>when</k>
+          cnt = <t>`0`</t> &amp;&amp; <a href="#L979">is_f_events_comb</a> r21 &amp;&amp; r22 = <a href="#L989">l</a> -&gt;
+        <c>(* l = APPEND (ENUMERATEL 0 ..) (APPEND f_ev l).
+           f_ev must be [] *)</c>
+        (<a s=101>REWRITE_TAC</a>[<a s=235>ENUMERATEL_APPEND_ZERO</a>] <a s=96>THEN</a>
+        <a s=120>MATCH_MP_TAC</a> <a s=196>NIL_IMPLIES_APPEND_EQ</a> <a s=96>THEN</a> <a s=110>CONJ_TAC</a> <a s=137>THENL</a>
+        [<a s=199>REFL_TAC</a>; <a s=217>UNIFY_F_EVENTS_TAC</a>])
+
+      | Some (cnt,_), None <k>when</k> cnt = <t>`0`</t> &amp;&amp; <a href="#L979">is_f_events_comb</a> <a href="#L996">r2</a> -&gt;
+        <c>(* l = APPEND (ENUMERATEL 0 ..) f_ev` *)</c>
+        (<a s=101>REWRITE_TAC</a>[<a s=235>ENUMERATEL_APPEND_ZERO</a>] <a s=96>THEN</a> <a s=217>UNIFY_F_EVENTS_TAC</a>)
+
+      | _, _ -&gt; failwith <g>"simple case failed"</g>
+      <k>end</k> (<a href="#L988">asl</a>,<a href="#L988">w</a>)
+    <k>with</k> Failure _ -&gt;
+
+    <c>(* If LHS is 'APPEND _ _', do more. *)</c>
+    (<k>match</k> (<a href="#L970">dest_append</a> <a href="#L989">l</a>, <a href="#L970">dest_append</a> <a s=233>r</a>) <k>with</k>
+    | None, _ -&gt; <a href="#L983">do_fail</a> <g>"LHS is not APPEND whereas RHS is APPEND"</g>
+    | Some (l1,l2), None -&gt;
+      <k>begin</k> <k>match</k> (<a href="#L974">dest_enumeratel</a> <a href="#L1023">l2</a>, <a href="#L974">dest_enumeratel</a> <a s=233>r</a>) <k>with</k>
+      | Some (lcnt,lbody), Some (rcnt,rbody) <k>when</k>
+          lbody = rbody &amp;&amp; rcnt = <a s=20>mk_binary</a> <g>"+"</g> (lcnt,<t>`1`</t>) -&gt;
+        <c>(* APPEND l1 (APPEND (ENUMERATEL i loop) l22) =
+          ENUMERATEL (i + 1) loop
+        *)</c>
+        <a s=134>GEN_REWRITE_TAC</a> <a s=132>RAND_CONV</a> [<a s=228>ENUMERATEL_ADD1</a>] <a s=96>THEN</a>
+        <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a> <a s=129>CONV_TAC</a> (<a s=132>RAND_CONV</a> <a s=231>BETA_CONV</a>) <a s=96>THEN</a>
+        <a s=217>UNIFY_F_EVENTS_TAC</a>
+      | _, _ -&gt; <a href="#L983">do_fail</a> <g>"Unknown 'APPEND _ _ = _' case"</g>
+      <k>end</k>
+
+    <c>(* The main case. *)</c>
+    | Some (l1,l2), Some (r1,r2) -&gt;
+      <k>if</k> <a href="#L1037">l2</a> = <a href="#L1037">r2</a> &amp;&amp; <a href="#L979">is_f_events_comb</a> <a href="#L1037">r1</a> <k>then</k>
+        <c>(* APPEND t x = APPEND (f_events_.. ..) x *)</c>
+        (<a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a> <a s=217>UNIFY_F_EVENTS_TAC</a>)
+
+      <k>else</k>
+        <c>(* APPEND [..] x = APPEND (ENUMERATEL 0 ..) (APPEND f_ev x) *)</c>
+        <k>begin</k> <k>match</k> (<a href="#L974">dest_enumeratel</a> <a href="#L1037">r1</a>, <a href="#L970">dest_append</a> <a href="#L1037">r2</a>) <k>with</k>
+        | Some (cnt,_), Some (r21,r22) <k>when</k>
+            cnt = <t>`0`</t> &amp;&amp; <a href="#L979">is_f_events_comb</a> r21 &amp;&amp; r22 = <a href="#L1037">l2</a> -&gt;
+          (<a s=101>REWRITE_TAC</a>[<a s=235>ENUMERATEL_APPEND_ZERO</a>] <a s=96>THEN</a> <a s=190>AP_THM_TAC</a> <a s=96>THEN</a>
+          <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a> <a s=217>UNIFY_F_EVENTS_TAC</a>)
+        | _, _ -&gt;
+
+        <k>begin</k> <k>match</k> (<a href="#L970">dest_append</a> <a href="#L1037">l2</a>, <a href="#L970">dest_append</a> <a href="#L1037">r1</a>) <k>with</k>
+        | Some (l21, l22), Some (r11, r12) -&gt;
+          <k>if</k> <a href="#L979">is_f_events_comb</a> <a href="#L1052">r11</a> &amp;&amp; <a href="#L970">dest_append</a> <a href="#L1052">r12</a> = <a href="#L1052">Some</a> (<a href="#L1037">l1</a>, <a href="#L1052">l21</a>) &amp;&amp;
+            <a href="#L1037">r2</a> = <a href="#L1052">l22</a> <k>then</k>
+            <c>(* APPEND l1 (APPEND l21 l22) =
+              APPEND (APPEND f_ev (APPEND l1 l21)) l22
+              f_ev = []!
+            *)</c>
+            (<a s=101>REWRITE_TAC</a>[<a s=153>GSYM</a> <a s=163>APPEND_ASSOC</a>] <a s=96>THEN</a>
+            <a s=120>MATCH_MP_TAC</a> <a s=196>NIL_IMPLIES_APPEND_EQ</a> <a s=96>THEN</a> <a s=110>CONJ_TAC</a> <a s=137>THENL</a>
+            [<a s=199>REFL_TAC</a>; <a s=217>UNIFY_F_EVENTS_TAC</a>])
+          <k>else</k> <k>if</k> <a href="#L979">is_f_events_comb</a> <a href="#L1052">r11</a> &amp;&amp; <a href="#L1052">r12</a> = <a href="#L1052">l21</a> &amp;&amp; <a href="#L1037">r2</a> = <a href="#L1052">l22</a> <k>then</k>
+            <c>(* APPEND l1 (APPEND l21 l22) = APPEND (APPEND f_ev l21) l22
+              f_ev = l1
+            *)</c>
+            (<a s=101>REWRITE_TAC</a>[<a s=153>GSYM</a> <a s=163>APPEND_ASSOC</a>] <a s=96>THEN</a>
+            <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a> <a s=217>UNIFY_F_EVENTS_TAC</a>)
+          <k>else</k> <k>if</k> <a href="#L979">is_f_events_comb</a> <a href="#L1052">r11</a> &amp;&amp;
+              (<k>match</k> <a href="#L970">dest_append</a> <a href="#L1052">l22</a> <k>with</k>
+               | None -&gt; <k>false</k>
+               | Some (l221,l222) -&gt; <a href="#L970">dest_append</a> <a href="#L1052">r12</a> = <a href="#L1071">Some</a> (<a href="#L1052">l21</a>,<a href="#L1071">l221</a>)
+                  &amp;&amp; <a href="#L1071">l222</a> = <a href="#L1037">r2</a>) <k>then</k>
+            <c>(* APPEND l1 (APPEND l21 (APPEND l221 l222)) =
+               APPEND (APPEND f_ev (APPEND l21 l221)) l222
+              f_ev = l1
+            *)</c>
+            (<a s=101>REWRITE_TAC</a>[<a s=153>GSYM</a> <a s=163>APPEND_ASSOC</a>] <a s=96>THEN</a>
+            <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a> <a s=217>UNIFY_F_EVENTS_TAC</a>)
+          <k>else</k>
+            <a href="#L983">do_fail</a> <g>"Unknown 'APPEND _ (APPEND _ _) = APPEND (APPEND _ _) _' case"</g>
+
+        | Some (l21, l22), None -&gt;
+          <k>begin</k> <k>match</k> (<a href="#L974">dest_enumeratel</a> <a href="#L1082">l21</a>, <a href="#L974">dest_enumeratel</a> <a href="#L1037">r1</a>) <k>with</k>
+          | Some (lcnt,lbody), Some (rcnt,rbody) -&gt;
+            <k>if</k> <a href="#L1084">rcnt</a> = <a s=20>mk_binary</a> <g>"+"</g> (<a href="#L1084">lcnt</a>,<t>`1`</t>) &amp;&amp; <a href="#L1084">lbody</a> = <a href="#L1084">rbody</a> &amp;&amp;
+              <a href="#L1082">l22</a> = <a href="#L1037">r2</a> <k>then</k>
+              <c>(* APPEND l1 (APPEND (ENUMERATEL i loop) l22) =
+                APPEND (ENUMERATEL (i + 1) loop) l22
+                loop is l1
+              *)</c>
+              (<a s=134>GEN_REWRITE_TAC</a> <a s=201>LAND_CONV</a> [<a s=163>APPEND_ASSOC</a>] <a s=96>THEN</a>
+              <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a>
+              <a s=101>REWRITE_TAC</a>[<a s=228>ENUMERATEL_ADD1</a>] <a s=96>THEN</a>
+              <a s=190>AP_THM_TAC</a> <a s=96>THEN</a> <a s=191>AP_TERM_TAC</a> <a s=96>THEN</a>
+              <a s=217>UNIFY_F_EVENTS_TAC</a>)
+            <k>else</k> <a href="#L983">do_fail</a> <g>"Unknown 'APPEND _ (APPEND _ _) = APPEND _ _' case"</g>
+          | _, _ -&gt; <a href="#L983">do_fail</a> <g>"Unknown 'APPEND _ (APPEND _ _) = APPEND _ _' case"</g>
+          <k>end</k>
+
+        | _, _ -&gt;
+          <a href="#L983">do_fail</a> <g>"Unknown case"</g>
+        <k>end</k>
+      <k>end</k>) (<a href="#L988">asl</a>,<a href="#L988">w</a>)) <a s=114>ORELSE</a> <a s=226>CANONICALIZE_UNIFY_F_EVENTS_TAC</a>;;
+
+<c>(* The input goal:
+  exists e2.
+    read events s = APPEND e2 e /\
+    e2 = f_events &lt;public args&gt; /\     &lt;--- this clause is optional.
+    memaccess_inbounds e2 ...'
+*)</c>
+<k>let</k> <d s=236>DISCHARGE_SAFETY_PROPERTY_TAC</d> =
+  <a s=237>SAFE_META_EXISTS_TAC</a> <a s=195>allowed_vars_e</a> <a s=96>THEN</a>
+  <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [ <a s=198>EXISTS_E2_TAC</a> <a s=195>allowed_vars_e</a>; <a s=99>ALL_TAC</a> ] <a s=96>THEN</a>
+  <a s=91>W</a> (<k>fun</k> (asl,w) -&gt;
+    (<k>if</k> <a s=238>is_conj</a> <a href="#L1114">w</a> <k>then</k>
+      (<a s=110>CONJ_TAC</a> <a s=137>THENL</a> [ <a s=232>FULL_UNIFY_F_EVENTS_TAC</a>; <a s=99>ALL_TAC</a> ])
+    <k>else</k> <a s=99>ALL_TAC</a>) <a s=96>THEN</a>
+    <c>(* Prove memaccess_inbounds predicates *)</c>
+    <a s=125>DISCHARGE_MEMACCESS_INBOUNDS_TAC</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Loop-body memory-safety helpers.                                          *)</c>
+<c>(*                                                                           *)</c>
+<c>(* These support memory-safety proofs of loops whose event trace is          *)</c>
+<c>(* accumulated across iterations via an existential in the loop invariant    *)</c>
+<c>(* (as opposed to the constant-time `exists f_events` framing handled by     *)</c>
+<c>(* DISCHARGE_SAFETY_PROPERTY_TAC above).                                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* Like SIMPLE_ARITH_TAC but allows `val` in assumptions since
+   contained_modulo bounds may involve val terms. Filters out
+   read/write/word simulation cruft that makes ASM_ARITH_TAC slow.
+*)</c>
+<k>let</k> (<d s=239>MEMSAFE_ARITH_TAC</d>:tactic) =
+  <k>let</k> numty = <t>`:<a s=26>num</a>`</t> <k>in</k>
+  <k>let</k> is_num_relop tm =
+    <a s=7>exists</a> (<k>fun</k> op -&gt; <a s=60>is_binary</a> <a href="#L1137">op</a> <a href="#L1136">tm</a> &amp;&amp;
+                      (<k>let</k> x,_ = <a s=61>dest_binary</a> <a href="#L1137">op</a> <a href="#L1136">tm</a> <k>in</k> <a s=22>type_of</a> <a href="#L1138">x</a> = <a href="#L1135">numty</a>))
+           [<g>"="</g>;<g>"&lt;"</g>;<g>"&lt;="</g>;<g>"&gt;"</g>;<g>"&gt;="</g>]
+  <k>and</k> avoiders = [<g>"lowdigits"</g>; <g>"highdigits"</g>; <g>"bigdigit"</g>;
+                  <g>"read"</g>; <g>"write"</g>; <g>"word"</g>] <k>in</k>
+  <k>let</k> avoiderp tm =
+    <k>match</k> <a href="#L1142">tm</a> <k>with</k> Const(n,_) -&gt; <a s=71>mem</a> <a href="#L1143">n</a> <a href="#L1140">avoiders</a> | _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> filtered tm =
+    (<a href="#L1136">is_num_relop</a> <a href="#L1144">tm</a> || (<a s=240>is_neg</a> <a href="#L1144">tm</a> &amp;&amp; <a href="#L1136">is_num_relop</a> (<a s=241>dest_neg</a> <a href="#L1144">tm</a>))) &amp;&amp;
+    not(<a s=30>can</a> (<a s=4>find_term</a> <a href="#L1142">avoiderp</a>) <a href="#L1144">tm</a>) <k>in</k>
+  <k>let</k> tweak = <a s=242>GEN_REWRITE_RULE</a> <a s=158>TRY_CONV</a> [<a s=243>ARITH_RULE</a> <t>`<a s=244>~</a>(n = 0) &lt;=&gt; 1 <m c=7>&lt;=</m> n`</t>] <k>in</k>
+  <a s=91>W</a>(<k>fun</k> (asl,w) -&gt;
+    <k>let</k> asl' = <a s=57>filter</a> (<k>fun</k> (_,th) -&gt; <a href="#L1144">filtered</a>(<a s=35>concl</a> <a href="#L1149">th</a>)) <a href="#L1148">asl</a> <k>in</k>
+    <a s=221>MAP_EVERY</a> (<a s=146>MP_TAC</a> <a s=131>o</a> <a href="#L1147">tweak</a> <a s=131>o</a> snd) <a href="#L1149">asl'</a> <a s=96>THEN</a> <a s=129>CONV_TAC</a> <a s=243>ARITH_RULE</a>);;
+
+<c>(* ASM-aware version of CONTAINED_TAC for loop-body proofs where
+   memory addresses involve symbolic loop variables. Uses MEMSAFE_ARITH_TAC
+   which filters assumptions to avoid the performance issues of ASM_ARITH_TAC
+   with hundreds of symbolic simulation assumptions.
+*)</c>
+<k>let</k> <d s=247>CONTAINED_ASM_TAC</d> =
+  <a s=134>GEN_REWRITE_TAC</a> <a s=135>I</a> [<a s=153>GSYM</a> <a s=248>CONTAINED_MODULO_MOD2</a>] <a s=96>THEN</a>
+  <a s=134>GEN_REWRITE_TAC</a> (<a s=249>BINOP_CONV</a> <a s=131>o</a> <a s=201>LAND_CONV</a> <a s=131>o</a> <a s=201>LAND_CONV</a> <a s=131>o</a> <a s=250>TOP_DEPTH_CONV</a>)
+   [<a s=251>VAL_WORD_ADD</a>; <a s=252>VAL_WORD</a>] <a s=96>THEN</a>
+  <a s=129>CONV_TAC</a>(<a s=202>ONCE_DEPTH_CONV</a> <a s=253>DIMINDEX_CONV</a>) <a s=96>THEN</a>
+  <a s=129>CONV_TAC</a>(<a s=249>BINOP_CONV</a>(<a s=201>LAND_CONV</a> <a s=254>MOD_DOWN_CONV</a>)) <a s=96>THEN</a>
+  <a s=134>GEN_REWRITE_TAC</a> <a s=135>I</a> [<a s=248>CONTAINED_MODULO_MOD2</a>] <a s=96>THEN</a>
+  ((<a s=134>GEN_REWRITE_TAC</a> <a s=135>I</a> [<a s=255>CONTAINED_MODULO_REFL</a>] <a s=96>THEN</a>
+    <m c=8>MEMSAFE_ARITH_TAC</m>) <a s=114>ORELSE</a>
+   (<a s=120>MATCH_MP_TAC</a> <a s=262>CONTAINED_MODULO_OFFSET_SIMPLE</a> <a s=96>THEN</a>
+    <m c=8>MEMSAFE_ARITH_TAC</m>) <a s=114>ORELSE</a>
+   (<a s=120>MATCH_MP_TAC</a> <a s=263>CONTAINED_MODULO_SIMPLE</a> <a s=96>THEN</a> <m c=8>MEMSAFE_ARITH_TAC</m>));;
+
+<c>(* ASM-aware version of DISCHARGE_SAFETY_PROPERTY_TAC for loop bodies (minus
+   the f_events unification). Uses MEMACCESS_INBOUNDS_APPEND to split the new
+   events of the current iteration from the accumulated ones (discharged from
+   the invariant's event accumulator), and MEMSAFE_ARITH_TAC for the
+   contained_modulo bounds with symbolic loop variables.
+*)</c>
+<k>let</k> <d s=264>DISCHARGE_MEMSAFE_ASM_TAC</d>:tactic =
+  <a s=237>SAFE_META_EXISTS_TAC</a> <a s=195>allowed_vars_e</a> <a s=96>THEN</a>
+  <a s=110>CONJ_TAC</a> <a s=137>THENL</a> [ <a s=198>EXISTS_E2_TAC</a> <a s=195>allowed_vars_e</a>; <a s=99>ALL_TAC</a> ] <a s=96>THEN</a>
+  <a s=101>REWRITE_TAC</a>[<a s=136>MEMACCESS_INBOUNDS_APPEND</a>] <a s=96>THEN</a>
+  <a s=110>CONJ_TAC</a> <a s=137>THENL</a>
+   [<a s=101>REWRITE_TAC</a>[<a s=105>memaccess_inbounds</a>; <a s=106>memaccess_inbounds_def</a>;
+                <a s=107>ALL</a>; <a s=108>EX</a>; <a s=265>FST</a>; <a s=266>SND</a>] <a s=96>THEN</a>
+    <a s=92>REPEAT</a> <a s=110>CONJ_TAC</a> <a s=96>THEN</a>
+    <a s=111>TRY</a>(<a s=92>REPEAT</a> ((<a s=112>DISJ1_TAC</a> <a s=96>THEN</a> <m c=9>CONTAINED_ASM_TAC</m>) <a s=114>ORELSE</a> <a s=115>DISJ2_TAC</a> <a s=114>ORELSE</a>
+                <m c=9>CONTAINED_ASM_TAC</m>) <a s=96>THEN</a> <a s=95>NO_TAC</a>);
+    <a s=101>REWRITE_TAC</a>[<a s=103>APPEND</a>; <a s=119>APPEND_NIL</a>] <a s=96>THEN</a>
+    <a s=273>FIRST_ASSUM</a> <a s=274>ACCEPT_TAC</a>];;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[537,""],[72,"../../hol-light/fusion.ml.html"],[58,"../../hol-light/basics.ml.html"],[98,"../../hol-light/pair.ml.html"],[88,"../../hol-light/lib.ml.html"],[101,"../../hol-light/printer.ml.html"],[97,"../../hol-light/nums.ml.html"],[564,"relational.ml.html"],[31,"../../hol-light/Library/components.ml.html"],[85,"../../hol-light/int.ml.html"],[57,"../../hol-light/arith.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[546,"for_hollight.ml.html"],[128,"../arm/proofs/arm.ml.html"],[575,"../riscv/proofs/riscv.ml.html"],[1192,"../x86/proofs/x86.ml.html"],[28,"../../hol-light/Library/bitmatch.ml.html"],[83,"../../hol-light/ind_types.ml.html"],[89,"../../hol-light/lists.ml.html"],[70,"../../hol-light/equal.ml.html"],[60,"../../hol-light/bool.ml.html"],[112,"../../hol-light/tactics.ml.html"],[557,"misc.ml.html"],[109,"../../hol-light/simp.ml.html"],[93,"../../hol-light/meson.ml.html"],[567,"safety.ml.html"],[559,"overlap.ml.html"],[536,"components.ml.html"],[69,"../../hol-light/drule.ml.html"],[387,"../arm/proofs/instruction.ml.html"],[556,"maychange.ml.html"],[86,"../../hol-light/itab.ml.html"],[99,"../../hol-light/parser.ml.html"],[65,"../../hol-light/cart.ml.html"],[402,"../arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml.html"],[403,"../arm/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml.html"],[404,"../arm/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml.html"],[1100,"../x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml.html"],[1101,"../x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml.html"],[1102,"../x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,154,7],[1,23,1],[3,259,27],[4,117,23],[4,119,24],[5,205,36],[2,245,20],[6,160,32],[2,295,32],[7,240,28],[8,631,204],[9,121,54],[10,130,572],[11,146,271],[12,2262,982],[12,535,956],[1,46,2],[13,43,7],[3,126,16],[7,238,27],[2,234,19],[3,220,23],[12,526,955],[12,397,1034],[7,62,38],[5,298,56],[12,422,1039],[5,194,34],[5,93,19],[1,104,3],[14,392,24],[15,81,6],[16,5964,591],[2,492,52],[3,332,44],[3,327,40],[3,328,41],[3,106,12],[2,288,31],[3,75,5],[5,55,13],[12,407,68],[17,284,29],[2,141,5],[2,251,23],[2,285,30],[5,312,58],[3,356,57],[13,12,0],[2,410,41],[5,48,12],[3,267,28],[5,118,23],[5,282,50],[2,247,21],[5,215,38],[2,257,24],[2,649,69],[3,116,14],[3,121,15],[2,377,39],[2,269,27],[3,160,19],[18,976,92],[10,105,570],[11,49,270],[19,43,153],[6,748,70],[6,749,71],[5,274,48],[5,70,16],[2,652,71],[20,24,1],[2,350,38],[3,402,62],[21,101,11],[2,657,72],[9,76,51],[19,708,132],[4,121,25],[21,100,10],[21,328,41],[3,229,24],[3,102,10],[2,264,26],[21,161,18],[21,247,30],[1,320,4],[2,405,40],[5,26,6],[22,183,16],[22,518,65],[3,331,43],[22,174,13],[22,134,8],[23,1229,109],[1,345,5],[22,177,14],[1,347,6],[24,666,55],[25,987,72],[19,34,3],[19,35,151],[26,216,9],[26,178,7],[19,65,11],[19,69,12],[27,684,57],[22,538,67],[22,180,15],[22,544,68],[28,3023,286],[22,167,11],[22,550,69],[1,358,7],[22,458,60],[24,675,59],[19,157,31],[22,582,73],[26,256,14],[19,77,14],[26,312,16],[5,128,25],[1,387,8],[26,179,20],[21,98,68],[21,136,14],[22,350,46],[20,133,21],[5,28,7],[20,139,22],[23,165,16],[24,662,53],[5,20,3],[26,219,10],[22,134,9],[26,349,17],[23,2081,187],[22,843,108],[21,124,13],[22,171,12],[1,465,9],[1,472,10],[22,705,92],[22,446,58],[23,1342,121],[22,432,57],[21,79,6],[24,748,79],[3,104,11],[22,259,34],[20,373,43],[22,639,79],[22,407,54],[22,276,39],[20,344,40],[20,127,20],[5,95,20],[20,95,13],[20,101,14],[24,644,46],[19,161,32],[29,165,10],[20,26,2],[1,533,11],[1,538,12],[22,907,115],[26,48,21],[25,981,71],[30,592,196],[15,391,40],[16,4475,458],[19,132,26],[30,579,195],[15,388,39],[16,4465,457],[3,335,46],[5,38,10],[2,423,43],[22,725,95],[23,1436,130],[8,1291,133],[23,1337,120],[5,286,52],[23,1419,127],[31,242,4],[23,1388,125],[8,2327,165],[22,396,51],[22,392,50],[32,27,1],[22,574,72],[1,640,13],[1,653,14],[1,655,15],[21,159,69],[1,661,16],[22,366,47],[23,2123,190],[20,145,23],[20,214,31],[20,215,32],[1,696,17],[3,98,9],[21,329,42],[22,410,55],[22,688,89],[22,474,64],[1,745,18],[3,334,45],[3,325,39],[8,1494,147],[1,833,19],[3,108,13],[8,2065,158],[1,921,20],[33,76,12],[5,345,62],[5,356,63],[22,192,19],[3,17,0],[24,738,76],[12,571,99],[24,766,80],[1,956,21],[24,664,54],[23,2174,193],[20,216,33],[20,116,18],[20,46,4],[1,968,22],[22,936,120],[13,407,39],[23,2178,194],[1,1111,23],[23,2117,189],[3,323,37],[1,1134,24],[3,342,51],[3,346,52],[24,640,44],[10,2159,492],[21,429,74],[10,75,564],[11,274,273],[1,1157,25],[27,200,19],[20,195,29],[20,217,34],[12,2167,336],[12,588,100],[34,388,66],[11,1700,251],[27,115,10],[35,1608,27],[36,3134,99],[37,2732,87],[38,4185,76],[39,8431,388],[40,7425,312],[27,646,54],[27,635,53],[1,1176,26],[4,87,18],[4,91,19],[35,1630,28],[36,3153,100],[37,2752,88],[38,4218,78],[39,8466,390],[40,7460,314],[22,273,38],[22,337,45]];window.HOLDOC_SETS=[[14,15],[32,33,34],[43,44],[49,50],[66,67],[171,172,173],[175,176,177],[245,246],[239,256,257,258,259,260,261],[247,267,268,269,270,271,272]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

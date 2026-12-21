@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/tuple-apply-conv.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/tuple-apply-conv.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/tuple-apply-conv.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (1)</summary><ul class="outline"><li class="k-value"><a href="#L14" title="SAIL_HL_TUPLE_APPLY_CONV">SAIL_HL_TUPLE_APPLY_CONV</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (4)</summary><ul><li><a href="arm-addsub.ml.html">tools/sail/proofs/arm-addsub.ml</a></li><li><a href="arm-memory-support.ml.html">tools/sail/proofs/arm-memory-support.ml</a></li><li><a href="x86-rems-lemmas.ml.html">tools/sail/proofs/x86-rems-lemmas.ml</a></li><li><a href="x86-vector-lemmas.ml.html">tools/sail/proofs/x86-vector-lemmas.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="114"></pre><pre class="src"><c>(* Generated Sail functions contain paired let bindings. Prove the small
+   tuple-application equation once with a placeholder for the body, then
+   insert the actual body and arguments. By default return an ordinary
+   curried application, so Compute can retain its argument closures.
+   An eager evaluator can request the direct substituted body instead.
+   Contract that application before inserting the supplied arguments,
+   when each binder is still its own argument: kernel BETA then avoids
+   scanning the large body separately for every tuple field.
+   This cache stores kernel theorems, never instruction proof results. *)</c>
+<k>type</k> sail_hl_tuple_shape =
+  | Sail_hl_tuple_leaf <k>of</k> hol_type
+  | Sail_hl_tuple_pair <k>of</k> sail_hl_tuple_shape * sail_hl_tuple_shape;;
+
+<k>let</k> <d s=0>SAIL_HL_TUPLE_APPLY_CONV</d> ?(contract_result=<k>false</k>) () =
+  <k>let</k> templates = ref [] <k>in</k>
+  <k>let</k> <k>rec</k> shape pattern =
+    <k>if</k> <a s=1>is_var</a> <a href="#L16">pattern</a> <k>then</k> Sail_hl_tuple_leaf(<a s=2>type_of</a> <a href="#L16">pattern</a>),[<a href="#L16">pattern</a>] <k>else</k>
+    <k>let</k> left,right = <a s=3>dest_pair</a> <a href="#L16">pattern</a> <k>in</k>
+    <k>let</k> left_shape,left_vars = <a href="#L16">shape</a> <a href="#L18">left</a>
+    <k>and</k> right_shape,right_vars = <a href="#L16">shape</a> right <k>in</k>
+    Sail_hl_tuple_pair(<a href="#L19">left_shape</a>,<a href="#L20">right_shape</a>),left_vars @ right_vars <k>in</k>
+  <k>let</k> <k>rec</k> make = <k>function</k>
+    | Sail_hl_tuple_leaf typ -&gt; <k>let</k> variable = <a s=4>genvar</a> <a href="#L23">typ</a> <k>in</k> <a href="#L23">variable</a>,[<a href="#L23">variable</a>]
+    | Sail_hl_tuple_pair(left,right) -&gt;
+        <k>let</k> left,left_vars = <a href="#L22">make</a> <a href="#L24">left</a> <k>and</k> right,right_vars = <a href="#L22">make</a> <a href="#L24">right</a> <k>in</k>
+        <a s=5>mk_pair</a>(<a href="#L25">left</a>,<a href="#L25">right</a>),left_vars @ right_vars <k>in</k>
+  <k>let</k> <k>rec</k> arguments shape argument =
+    <k>match</k> <a href="#L27">shape</a> <k>with</k>
+    | Sail_hl_tuple_leaf _ -&gt; [<a href="#L27">argument</a>]
+    | Sail_hl_tuple_pair(left,right) -&gt;
+        <k>let</k> first,second = <a s=3>dest_pair</a> <a href="#L27">argument</a> <k>in</k>
+        <a href="#L27">arguments</a> <a href="#L30">left</a> <a href="#L31">first</a> @ <a href="#L27">arguments</a> <a href="#L30">right</a> second <k>in</k>
+  <k>fun</k> term -&gt;
+    <k>let</k> abstraction,argument = <a s=6>dest_comb</a> <a href="#L33">term</a> <k>in</k>
+    <k>let</k> pattern,body = <a s=7>dest_gabs</a> <a href="#L34">abstraction</a> <k>in</k>
+    <k>if</k> <a s=1>is_var</a> <a href="#L35">pattern</a> <k>then</k> failwith <g>"tuple beta: plain abstraction"</g>;
+    <k>let</k> pattern_shape,variables = <a href="#L16">shape</a> <a href="#L35">pattern</a> <k>in</k>
+    <k>if</k> <a s=8>length</a>(<a s=9>setify</a> <a s=10>variables</a>) &lt;&gt; <a s=8>length</a> <a s=10>variables</a> <k>then</k>
+      failwith <g>"tuple beta: repeated variable"</g>;
+    <k>let</k> values = <a href="#L27">arguments</a> <a href="#L37">pattern_shape</a> argument <k>in</k>
+    <k>let</k> key = <a href="#L37">pattern_shape</a>,<a s=2>type_of</a> <a s=11>body</a> <k>in</k>
+    <k>let</k> placeholder,template_variables,equation =
+      <k>try</k> <a s=12>assoc</a> <a href="#L41">key</a> !<a href="#L15">templates</a> <k>with</k> Failure _ -&gt;
+        <k>let</k> template_pattern,template_variables = <a href="#L22">make</a> <a href="#L37">pattern_shape</a> <k>in</k>
+        <k>let</k> function_type = <a s=13>itlist</a> (<a s=14>mk_fun_ty</a> <a s=15>o</a> <a s=2>type_of</a>)
+          <a href="#L42">template_variables</a> (<a s=2>type_of</a> <a s=11>body</a>) <k>in</k>
+        <k>let</k> placeholder = <a s=4>genvar</a> <a href="#L45">function_type</a> <k>in</k>
+        <k>let</k> template_abstraction = <a s=16>mk_gabs</a>(<a href="#L44">template_pattern</a>,
+          <a s=17>list_mk_comb</a>(<a href="#L47">placeholder</a>,<a href="#L42">template_variables</a>)) <k>in</k>
+        <k>let</k> equation = <a s=18>GEN_BETA_CONV</a>
+          (<a s=19>mk_comb</a>(<a href="#L48">template_abstraction</a>,<a href="#L44">template_pattern</a>)) <k>in</k>
+        <k>let</k> entry = <a href="#L47">placeholder</a>,<a href="#L42">template_variables</a>,<a href="#L50">equation</a> <k>in</k>
+        <a href="#L15">templates</a> := (<a href="#L41">key</a>,<a href="#L52">entry</a>) :: !<a href="#L15">templates</a>;
+        <a href="#L52">entry</a> <k>in</k>
+    <c>(* Align the SMALL schema before inserting the body. Both subsequent
+       beta contractions on the LEFT have each binder as its own argument,
+       so they use HOL's trivial BETA rule rather than scan the large body
+       separately for every tuple field. The default keeps the right-hand
+       application; the direct option contracts it before substituting all
+       supplied values together. *)</c>
+    <c>(* A genvar is already fresh. It is instantiated away below, so it
+       never reaches the result; scanning the large term for its free
+       variables was most of this conversion's cost. *)</c>
+    <k>let</k> function_variable = <a s=4>genvar</a>(<a s=2>type_of</a> <a href="#L42">placeholder</a>) <k>in</k>
+    <k>let</k> renamed = <a s=20>INST</a>
+      ((<a href="#L64">function_variable</a>,<a href="#L42">placeholder</a>) :: <a s=21>zip</a> <a s=10>variables</a> template_variables)
+      <a href="#L50">equation</a> <k>in</k>
+    <k>let</k> aligned_left = <a s=19>mk_comb</a>(<a s=16>mk_gabs</a>(<a href="#L35">pattern</a>,
+      <a s=17>list_mk_comb</a>(<a href="#L64">function_variable</a>,<a s=10>variables</a>)),<a href="#L35">pattern</a>) <k>in</k>
+    <k>let</k> aligned = <a s=22>TRANS</a>(<a s=23>ALPHA</a> <a href="#L68">aligned_left</a> (<a s=24>lhand</a>(<a s=25>concl</a> <a href="#L65">renamed</a>))) <a href="#L65">renamed</a> <k>in</k>
+    <k>let</k> instantiated = <a s=20>INST</a>
+      [<a s=26>list_mk_abs</a>(<a s=10>variables</a>,<a s=11>body</a>),<a href="#L64">function_variable</a>] <a href="#L70">aligned</a> <k>in</k>
+    <k>let</k> reduced = <m c=0>CONV_RULE</m>
+      (<a s=29>LAND_CONV</a>(<a s=30>RATOR_CONV</a>(<a s=31>GABS_CONV</a> <a s=32>BETAS_CONV</a>))) <a href="#L71">instantiated</a> <k>in</k>
+    <k>let</k> reduced = <k>if</k> <a href="#L14">contract_result</a> <k>then</k>
+      <m c=0>CONV_RULE</m> (<a s=33>RAND_CONV</a> <a s=32>BETAS_CONV</a>) <a href="#L73">reduced</a> <k>else</k> <a href="#L73">reduced</a> <k>in</k>
+    <k>let</k> reduced = <a s=20>INST</a> (<a s=21>zip</a> <a href="#L40">values</a> <a s=10>variables</a>) <a href="#L75">reduced</a> <k>in</k>
+    <k>let</k> left = <a s=24>lhand</a>(<a s=25>concl</a> <a href="#L77">reduced</a>) <k>in</k>
+    <k>if</k> not(<a s=34>aconv</a> <a href="#L78">left</a> <a href="#L33">term</a>) || <a s=35>hyp</a> <a href="#L77">reduced</a> &lt;&gt; [] <k>then</k>
+      failwith <g>"tuple beta: mismatched or open equality"</g>;
+    <c>(* compare, unlike =, stops at physically shared subterms such as the
+       body, so the usual identical left side costs only its spine. *)</c>
+    <k>if</k> compare <a href="#L78">left</a> <a href="#L33">term</a> = 0 <k>then</k> <a href="#L77">reduced</a> <k>else</k> <a s=22>TRANS</a>(<a s=23>ALPHA</a> <a href="#L33">term</a> <a href="#L78">left</a>) <a href="#L77">reduced</a>;;
+
+<c>(* Check both results with aliases, typed homonyms and a free higher-order
+   variable. Compare with stock kernel beta conversion; nonlinear patterns
+   must refuse. Repeating a direct conversion also exercises schema reuse. *)</c>
+<k>let</k> () =
+  List.iter (<k>fun</k> contract_result -&gt;
+    <k>let</k> convert = <a s=0>SAIL_HL_TUPLE_APPLY_CONV</a> ~contract_result () <k>in</k>
+    List.iter (<k>fun</k> text -&gt;
+      <k>let</k> term = <a s=36>parse_term</a> text <k>in</k>
+      <k>let</k> converted = convert term <k>in</k>
+      <k>let</k> actual = <k>if</k> contract_result <k>then</k> converted <k>else</k>
+        <m c=0>CONV_RULE</m> (<a s=33>RAND_CONV</a> <a s=32>BETAS_CONV</a>) converted
+      <k>and</k> expected = <a s=18>GEN_BETA_CONV</a> term <k>in</k>
+      <k>if</k> not(<a s=34>aconv</a> (<a s=25>concl</a> actual) (<a s=25>concl</a> expected)) || <a s=35>hyp</a> actual &lt;&gt; [] <k>then</k>
+        failwith <g>"tuple application fixture differs from kernel beta conversion"</g>;
+      <k>if</k> contract_result &amp;&amp;
+         not(<a s=34>aconv</a> (<a s=25>concl</a>(convert term)) (<a s=25>concl</a> expected)) <k>then</k>
+        failwith <g>"direct tuple fixture retained a curried application"</g>)
+     [<g>"(\\(x:num,y:bool). x,x,y) (a,T)"</g>;
+      <g>"(\\(x:num,y:bool,z:num). x+z,y,x) (a,T,b)"</g>;
+      <g>"(\\(x:num,y:num). x+y,y,x) (a,a)"</g>;
+      <g>"(\\(x:num,y:num). k x y,x) (y,x)"</g>;
+      <g>"(\\(x:num,y:bool). (f:(num#bool)-&gt;num) (x,y)) (y:num,x:bool)"</g>;
+      <g>"(\\(x:64 word,y:bool,z:64 word). word_add x z,y,x) (a,T,b)"</g>;
+      <g>"(\\((a:num,b:bool),(c:num,d:bool)). (a+c,b,c,d)) ((x,T),(x,F))"</g>];
+    (<k>try</k>
+       ignore(convert(<a s=36>parse_term</a> <g>"(\\(x:num,x:num). x) (a,a)"</g>));
+       failwith <g>"tuple application fixture accepted a repeated variable"</g>
+     <k>with</k> Failure <g>"tuple beta: repeated variable"</g> -&gt; ()))
+   [<k>false</k>;<k>true</k>];
+  print_endline <g>"SAIL_HOL_TUPLE_APPLY_CONV_OK"</g>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[768,""],[72,"../../../../hol-light/fusion.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[703,"arm-memory-model-loader.ml.html"],[69,"../../../../hol-light/drule.ml.html"],[99,"../../../../hol-light/parser.ml.html"]];window.HOLDOC_SYMBOLS=[[0,14,0],[1,245,20],[1,234,19],[2,119,24],[3,17,0],[2,121,25],[1,285,30],[3,390,60],[4,210,37],[4,367,64],[3,145,18],[3,98,9],[4,298,56],[4,118,23],[1,649,69],[4,28,7],[3,402,62],[3,102,10],[2,220,32],[1,269,27],[1,563,61],[4,312,58],[1,501,54],[5,72,8],[5,22,0],[1,492,52],[3,104,11],[5,344,40],[6,76,8],[5,145,23],[5,133,21],[2,209,31],[7,61,6],[5,139,22],[1,669,73],[1,490,51],[8,564,24]];window.HOLDOC_SETS=[[27,28]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

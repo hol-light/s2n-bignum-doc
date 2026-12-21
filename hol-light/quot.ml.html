@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: quot.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../static/style.css">
+</head>
+<body data-root="..">
+<header>
+<a class="home" href="../index.html">s2n-bignum</a>
+<span class="path">HOL Light: quot.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/quot.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (3)</summary><ul class="outline"><li class="k-value"><a href="#L23" title="define_quotient_type">define_quotient_type</a></li>
+<li class="k-value"><a href="#L52" title="lift_function">lift_function</a></li>
+<li class="k-value"><a href="#L129" title="lift_theorem">lift_theorem</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="162"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* Tools for defining quotient types and lifting first order theorems.       *)</c>
+<c>(*                                                                           *)</c>
+<c>(*       John Harrison, University of Cambridge Computer Laboratory          *)</c>
+<c>(*                                                                           *)</c>
+<c>(*            (c) Copyright, University of Cambridge 1998                    *)</c>
+<c>(*              (c) Copyright, John Harrison 1998-2007                       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <g>"thecops.ml"</g>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Given a type name "ty" and a curried binary relation R, this defines      *)</c>
+<c>(* a new type "ty" of R-equivalence classes. The abstraction and             *)</c>
+<c>(* representation functions for the new type are called "mk_ty" and          *)</c>
+<c>(* "dest_ty". The type bijections (after beta-conversion) are returned:      *)</c>
+<c>(*                                                                           *)</c>
+<c>(*             |- mk_ty (dest_ty a) = a                                      *)</c>
+<c>(*                                                                           *)</c>
+<c>(*             |- (?x. r = R x) &lt;=&gt; (dest_ty (mk_ty r) = r)                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=1>define_quotient_type</d> =
+  <k>fun</k> tyname (absname,repname) eqv -&gt;
+    <k>let</k> ty = <a s=2>hd</a>(snd(<a s=3>dest_type</a>(<a s=4>type_of</a> <a href="#L24">eqv</a>))) <k>in</k>
+    <k>let</k> pty = <a s=5>mk_fun_ty</a> <a href="#L25">ty</a> <a s=6>bool_ty</a> <k>in</k>
+    <k>let</k> s = <a s=7>mk_var</a>(<g>"s"</g>,<a href="#L26">pty</a>) <k>and</k> x = <a s=7>mk_var</a>(<g>"x"</g>,<a href="#L25">ty</a>) <k>in</k>
+    <k>let</k> eqvx = <a s=8>mk_comb</a>(<a href="#L24">eqv</a>,<a href="#L27">x</a>) <k>in</k>
+    <k>let</k> pred = <a s=9>mk_abs</a>(<a href="#L27">s</a>,<a s=10>mk_exists</a>(<a href="#L27">x</a>,<a s=11>mk_eq</a>(<a href="#L27">s</a>,<a href="#L28">eqvx</a>))) <k>in</k>
+    <k>let</k> th0 = <a s=12>BETA_CONV</a>(<a s=8>mk_comb</a>(<a href="#L29">pred</a>,<a href="#L28">eqvx</a>)) <k>in</k>
+    <k>let</k> th1 = <a s=13>EXISTS</a>(<a s=14>rand</a>(<a s=15>concl</a> <a href="#L30">th0</a>),<a href="#L27">x</a>) (<a s=16>REFL</a> <a href="#L28">eqvx</a>) <k>in</k>
+    <k>let</k> th2 = <a s=17>EQ_MP</a> (<a s=18>SYM</a> <a href="#L30">th0</a>) <a href="#L31">th1</a> <k>in</k>
+    <k>let</k> abs,rep = <a s=19>new_basic_type_definition</a> <a href="#L24">tyname</a> (<a href="#L24">absname</a>,<a href="#L24">repname</a>) <a href="#L32">th2</a> <k>in</k>
+    <a href="#L33">abs</a>,<a s=20>CONV_RULE</a>(<a s=21>LAND_CONV</a> <a s=12>BETA_CONV</a>) rep;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Given a welldefinedness theorem for a curried function f, of the form:    *)</c>
+<c>(*                                                                           *)</c>
+<c>(* |- !x1 x1' .. xn xn'. (x1 == x1') /\ ... /\ (xn == xn')                   *)</c>
+<c>(*                       ==&gt; (f x1 .. xn == f x1' .. f nx')                  *)</c>
+<c>(*                                                                           *)</c>
+<c>(* where each "==" is either equality or some fixed binary relation R, a     *)</c>
+<c>(* new operator called "opname" is introduced which lifts "f" up to the      *)</c>
+<c>(* R-equivalence classes. Two theorems are returned: the actual definition   *)</c>
+<c>(* and a useful consequence for lifting theorems.                            *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The function also needs the second (more complicated) type bijection, and *)</c>
+<c>(* the reflexivity and transitivity (not symmetry!) of the equivalence       *)</c>
+<c>(* relation. The use also gives a name for the new function.                 *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=22>lift_function</d> =
+  <k>let</k> SELECT_LEMMA = <a s=23>prove</a>
+   (<t>`<a s=24>!</a><v>x</v>:A. (@<v>y</v>. <v>x</v> = <v>y</v>) = <v>x</v>`</t>,
+    <a s=25>GEN_TAC</a> <a s=26>THEN</a> <a s=27>GEN_REWRITE_TAC</a> (<a s=21>LAND_CONV</a> <a s=28>o</a> <a s=29>BINDER_CONV</a>) [<a s=30>EQ_SYM_EQ</a>] <a s=26>THEN</a>
+    <a s=31>MATCH_ACCEPT_TAC</a> <a s=32>SELECT_REFL</a>) <k>in</k>
+  <k>fun</k> tybij2 -&gt;
+    <k>let</k> tybl,tybr = <a s=33>dest_comb</a>(<a s=15>concl</a> <a href="#L57">tybij2</a>) <k>in</k>
+    <k>let</k> eqvx = <a s=14>rand</a>(<a s=34>body</a>(<a s=14>rand</a>(<a s=14>rand</a> <a href="#L58">tybl</a>))) <k>in</k>
+    <k>let</k> eqv,xtm = <a s=33>dest_comb</a> <a href="#L59">eqvx</a> <k>in</k>
+    <k>let</k> dmr,rtm = <a s=35>dest_eq</a> tybr <k>in</k>
+    <k>let</k> dest,mrt = <a s=33>dest_comb</a> <a href="#L61">dmr</a> <k>in</k>
+    <k>let</k> mk = <a s=36>rator</a> mrt <k>in</k>
+    <k>let</k> ety = <a s=4>type_of</a> mrt <k>in</k>
+    <k>fun</k> (refl_th,trans_th) fname wth -&gt;
+      <k>let</k> wtm = <a s=37>repeat</a> (snd <a s=28>o</a> <a s=38>dest_forall</a>) (<a s=15>concl</a> <a href="#L65">wth</a>) <k>in</k>
+      <k>let</k> wfvs = <a s=39>frees</a> <a href="#L66">wtm</a> <k>in</k>
+      <k>let</k> hyps,con = <k>try</k> (<a s=40>conjuncts</a> <a s=41>F_F</a> <a s=42>I</a>) (<a s=43>dest_imp</a> <a href="#L66">wtm</a>)
+                     <k>with</k> Failure _ -&gt; [],<a href="#L66">wtm</a> <k>in</k>
+      <k>let</k> eqs,rels = <a s=44>partition</a> <a s=45>is_eq</a> <a href="#L68">hyps</a> <k>in</k>
+      <k>let</k> rvs = <a s=46>map</a> <a s=47>lhand</a> rels <k>in</k>
+      <k>let</k> qvs = <a s=46>map</a> <a s=48>lhs</a> <a href="#L70">eqs</a> <k>in</k>
+      <k>let</k> evs =
+        <a s=49>variants</a> <a href="#L67">wfvs</a> (<a s=46>map</a> (<k>fun</k> v -&gt; <a s=7>mk_var</a>(fst(<a s=50>dest_var</a> <a href="#L74">v</a>),<a href="#L64">ety</a>)) <a href="#L71">rvs</a>) <k>in</k>
+      <k>let</k> mems = <a s=51>map2</a> (<k>fun</k> rv ev -&gt; <a s=8>mk_comb</a>(<a s=8>mk_comb</a>(<a href="#L62">dest</a>,<a href="#L75">ev</a>),<a href="#L75">rv</a>)) <a href="#L71">rvs</a> <a href="#L73">evs</a> <k>in</k>
+      <k>let</k> lcon,rcon = <a s=33>dest_comb</a> con <k>in</k>
+      <k>let</k> u = <a s=52>variant</a> (<a href="#L73">evs</a> @ <a href="#L67">wfvs</a>) (<a s=7>mk_var</a>(<g>"u"</g>,<a s=4>type_of</a> rcon)) <k>in</k>
+      <k>let</k> ucon = <a s=8>mk_comb</a>(<a href="#L76">lcon</a>,<a href="#L77">u</a>) <k>in</k>
+      <k>let</k> dbod = <a s=53>list_mk_conj</a>(<a href="#L78">ucon</a>::<a href="#L75">mems</a>) <k>in</k>
+      <k>let</k> detm = <a s=54>list_mk_exists</a>(<a href="#L71">rvs</a>,<a href="#L79">dbod</a>) <k>in</k>
+      <k>let</k> datm = <a s=9>mk_abs</a>(<a href="#L77">u</a>,<a href="#L80">detm</a>) <k>in</k>
+      <k>let</k> def =
+        <k>if</k> <a s=45>is_eq</a> con <k>then</k> <a s=55>list_mk_icomb</a> <g>"@"</g> [<a href="#L81">datm</a>] <k>else</k> <a s=8>mk_comb</a>(<a href="#L63">mk</a>,<a href="#L81">datm</a>) <k>in</k>
+      <k>let</k> newargs = <a s=46>map</a>
+        (<k>fun</k> e -&gt; <k>try</k> <a s=48>lhs</a> <a href="#L85">e</a> <k>with</k> Failure _ -&gt; <a s=56>assoc</a> (<a s=47>lhand</a> <a href="#L85">e</a>) (<a s=57>zip</a> <a href="#L71">rvs</a> <a href="#L73">evs</a>)) <a href="#L68">hyps</a> <k>in</k>
+      <k>let</k> rdef = <a s=58>list_mk_abs</a>(<a href="#L84">newargs</a>,<a href="#L82">def</a>) <k>in</k>
+      <k>let</k> ldef = <a s=7>mk_var</a>(<a href="#L65">fname</a>,<a s=4>type_of</a> <a href="#L86">rdef</a>) <k>in</k>
+      <k>let</k> dth = <m c=0>new_definition</m>(<a s=11>mk_eq</a>(<a href="#L87">ldef</a>,<a href="#L86">rdef</a>)) <k>in</k>
+      <k>let</k> eth = <a s=61>rev_itlist</a>
+        (<k>fun</k> v th -&gt; <a s=20>CONV_RULE</a>(<a s=62>RAND_CONV</a> <a s=12>BETA_CONV</a>) (<a s=63>AP_THM</a> <a href="#L90">th</a> <a href="#L90">v</a>))
+        <a href="#L84">newargs</a> <a href="#L88">dth</a> <k>in</k>
+      <k>let</k> targs = <a s=46>map</a> (<k>fun</k> v -&gt; <a s=8>mk_comb</a>(<a href="#L63">mk</a>,<a s=8>mk_comb</a>(<a href="#L60">eqv</a>,<a href="#L92">v</a>))) <a href="#L71">rvs</a> <k>in</k>
+      <k>let</k> dme_th =
+        <k>let</k> th = <a s=64>INST</a> [<a href="#L59">eqvx</a>,rtm] <a href="#L57">tybij2</a> <k>in</k>
+        <a s=17>EQ_MP</a> <a href="#L94">th</a> (<a s=13>EXISTS</a>(<a s=48>lhs</a>(<a s=15>concl</a> <a href="#L94">th</a>),xtm) (<a s=16>REFL</a> <a href="#L59">eqvx</a>)) <k>in</k>
+      <k>let</k> ith = <a s=64>INST</a> (<a s=57>zip</a> <a href="#L92">targs</a> <a href="#L73">evs</a>) <a href="#L89">eth</a> <k>in</k>
+      <k>let</k> jth = <a s=65>SUBS</a> (<a s=46>map</a> (<k>fun</k> v -&gt; <a s=64>INST</a>[<a href="#L97">v</a>,xtm] <a href="#L93">dme_th</a>) <a href="#L71">rvs</a>) <a href="#L96">ith</a> <k>in</k>
+      <k>let</k> apop,uxtm = <a s=33>dest_comb</a>(<a s=14>rand</a>(<a s=15>concl</a> <a href="#L97">jth</a>)) <k>in</k>
+      <k>let</k> extm = <a s=34>body</a> uxtm <k>in</k>
+      <k>let</k> evs,bod = <a s=66>strip_exists</a> <a href="#L99">extm</a> <k>in</k>
+      <k>let</k> th1 = <a s=67>ASSUME</a> bod <k>in</k>
+      <k>let</k> th2 =
+        <k>if</k> <a href="#L100">evs</a> = [] <k>then</k> <a href="#L101">th1</a> <k>else</k>
+        <k>let</k> th2a,th2b = <a s=68>CONJ_PAIR</a> <a href="#L101">th1</a> <k>in</k>
+        <k>let</k> ethlist = <a s=69>CONJUNCTS</a> th2b @ <a s=46>map</a> <a s=16>REFL</a> <a href="#L72">qvs</a> <k>in</k>
+        <k>let</k> th2c = <a s=70>end_itlist</a> <a s=71>CONJ</a> (<a s=46>map</a>
+          (<k>fun</k> v -&gt; <a s=72>find</a> ((=) (<a s=47>lhand</a> <a href="#L107">v</a>) <a s=28>o</a> <a s=47>lhand</a> <a s=28>o</a> <a s=15>concl</a>) <a href="#L105">ethlist</a>) <a href="#L68">hyps</a>) <k>in</k>
+        <k>let</k> th2d = <a s=73>MATCH_MP</a> <a href="#L65">wth</a> <a href="#L106">th2c</a> <k>in</k>
+        <k>let</k> th2e = <k>try</k> <a s=74>TRANS</a> <a href="#L108">th2d</a> <a href="#L104">th2a</a>
+                   <k>with</k> Failure _ -&gt; <a s=73>MATCH_MP</a> <a href="#L65">trans_th</a> (<a s=71>CONJ</a> <a href="#L108">th2d</a> <a href="#L104">th2a</a>) <k>in</k>
+        <a s=75>itlist</a> <a s=76>SIMPLE_CHOOSE</a> <a href="#L100">evs</a> <a href="#L109">th2e</a> <k>in</k>
+      <k>let</k> th3 = <a s=67>ASSUME</a>(<a s=15>concl</a> <a href="#L102">th2</a>) <k>in</k>
+      <k>let</k> th4 = <a s=70>end_itlist</a> <a s=71>CONJ</a> (<a href="#L112">th3</a>::(<a s=46>map</a> (<a s=77>C</a> <a s=78>SPEC</a> <a href="#L65">refl_th</a>) <a href="#L71">rvs</a>)) <k>in</k>
+      <k>let</k> th5 = <a s=75>itlist</a> <a s=79>SIMPLE_EXISTS</a> <a href="#L100">evs</a> (<a s=67>ASSUME</a> bod) <k>in</k>
+      <k>let</k> th6 = <a s=73>MATCH_MP</a> (<a s=80>DISCH_ALL</a> <a href="#L114">th5</a>) <a href="#L113">th4</a> <k>in</k>
+      <k>let</k> th7 = <a s=81>IMP_ANTISYM_RULE</a> (<a s=80>DISCH_ALL</a> <a href="#L102">th2</a>) (<a s=80>DISCH_ALL</a> <a href="#L115">th6</a>) <k>in</k>
+      <k>let</k> th8 = <a s=74>TRANS</a> <a href="#L97">jth</a> (<a s=82>AP_TERM</a> <a href="#L98">apop</a> (<a s=83>ABS</a> <a href="#L77">u</a> <a href="#L116">th7</a>)) <k>in</k>
+      <k>let</k> fconv = <k>if</k> <a s=45>is_eq</a> con <k>then</k> <a s=84>REWR_CONV</a> <a href="#L53">SELECT_LEMMA</a>
+                  <k>else</k> <a s=62>RAND_CONV</a> <a s=85>ETA_CONV</a> <k>in</k>
+      <k>let</k> th9 = <a s=20>CONV_RULE</a> (<a s=62>RAND_CONV</a> <a href="#L118">fconv</a>) <a href="#L117">th8</a> <k>in</k>
+      <a href="#L89">eth</a>,<a s=86>GSYM</a> <a href="#L120">th9</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Lifts a theorem. This can be done by higher order rewriting alone.        *)</c>
+<c>(*                                                                           *)</c>
+<c>(* NB! All and only the first order variables must be bound by quantifiers.  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=87>lift_theorem</d> =
+  <k>let</k> pth = <a s=23>prove</a>
+   (<t>`(<a s=24>!</a><v>x</v>:Repty. R <v>x</v> <v>x</v>) <a s=88>/\</a>
+     (<a s=24>!</a><v>x</v> <v>y</v>. R <v>x</v> <v>y</v> &lt;=&gt; R <v>y</v> <v>x</v>) <a s=88>/\</a>
+     (<a s=24>!</a><v>x</v> <v>y</v> <v>z</v>. R <v>x</v> <v>y</v> <a s=88>/\</a> R <v>y</v> <v>z</v> <a s=89>==&gt;</a> R <v>x</v> <v>z</v>) <a s=88>/\</a>
+     (<a s=24>!</a><v>a</v>. mk(dest <v>a</v>) = <v>a</v>) <a s=88>/\</a>
+     (<a s=24>!</a><v>r</v>. (<a s=90>?</a><v>x</v>. <v>r</v> = R <v>x</v>) &lt;=&gt; (dest(mk <v>r</v>) = <v>r</v>))
+     <a s=89>==&gt;</a> (<a s=24>!</a><v>x</v> <v>y</v>. R <v>x</v> <v>y</v> &lt;=&gt; (mk(R <v>x</v>) = mk(R <v>y</v>))) <a s=88>/\</a>
+         (<a s=24>!</a><v>P</v>. (<a s=24>!</a><v>x</v>. <v>P</v>(mk(R <v>x</v>))) &lt;=&gt; (<a s=24>!</a><v>x</v>. <v>P</v> <v>x</v>)) <a s=88>/\</a>
+         (<a s=24>!</a><v>P</v>. (<a s=90>?</a><v>x</v>. <v>P</v>(mk(R <v>x</v>))) &lt;=&gt; (<a s=90>?</a><v>x</v>. <v>P</v> <v>x</v>)) <a s=88>/\</a>
+         (<a s=24>!</a><v>x</v>:Absty. mk(R((@)(dest <v>x</v>))) = <v>x</v>)`</t>,
+    <a s=91>STRIP_TAC</a> <a s=26>THEN</a>
+    <a s=92>SUBGOAL_THEN</a>
+     <t>`<a s=24>!</a><v>x</v> <v>y</v>. (mk((R:Repty-&gt;Repty-&gt;<a s=93>bool</a>) <v>x</v>):Absty = mk(R <v>y</v>)) &lt;=&gt; (R <v>x</v> = R <v>y</v>)`</t>
+    <a s=94>ASSUME_TAC</a> <a s=95>THENL</a> [<a s=96>ASM_MESON_TAC</a>[]; <a s=97>ALL_TAC</a>] <a s=26>THEN</a>
+    <a s=98>MATCH_MP_TAC</a>(<m c=1>TAUT</m> <t>`(a <a s=88>/\</a> b <a s=88>/\</a> c) <a s=88>/\</a> (b <a s=89>==&gt;</a> a <a s=89>==&gt;</a> d)
+                       <a s=89>==&gt;</a> a <a s=88>/\</a> b <a s=88>/\</a> c <a s=88>/\</a> d`</t>) <a s=26>THEN</a>
+    <a s=101>CONJ_TAC</a> <a s=95>THENL</a>
+     [<a s=102>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=103>REWRITE_TAC</a>[<a s=104>FUN_EQ_THM</a>] <a s=26>THEN</a> <a s=96>ASM_MESON_TAC</a>[];
+      <a s=97>ALL_TAC</a>] <a s=26>THEN</a>
+    <a s=105>REPEAT</a>(<a s=106>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=103>REWRITE_TAC</a>[<a s=86>GSYM</a> <a href="#L149">th</a>])) <a s=26>THEN</a>
+    <a s=107>X_GEN_TAC</a> <t>`x:Repty`</t> <a s=26>THEN</a>
+    <a s=92>SUBGOAL_THEN</a> <t>`dest(mk((R:Repty-&gt;Repty-&gt;<a s=93>bool</a>) x):Absty) = R x`</t>
+    <a s=108>SUBST1_TAC</a> <a s=95>THENL</a> [<a s=96>ASM_MESON_TAC</a>[]; <a s=97>ALL_TAC</a>] <a s=26>THEN</a>
+    <a s=27>GEN_REWRITE_TAC</a> (<a s=21>LAND_CONV</a> <a s=28>o</a> <a s=62>RAND_CONV</a>) [<a s=86>GSYM</a> <a s=109>ETA_AX</a>] <a s=26>THEN</a>
+    <a s=110>FIRST_ASSUM</a>(<k>fun</k> th -&gt; <a s=27>GEN_REWRITE_TAC</a> <a s=42>I</a> [<a href="#L154">th</a>]) <a s=26>THEN</a>
+    <a s=111>CONV_TAC</a> <a s=112>SELECT_CONV</a> <a s=26>THEN</a> <a s=96>ASM_MESON_TAC</a>[]) <k>in</k>
+  <k>fun</k> tybij (refl_th,sym_th,trans_th) -&gt;
+    <k>let</k> tybij1 = <a s=113>GEN_ALL</a> (fst <a href="#L156">tybij</a>)
+    <k>and</k> tybij2 = <a s=113>GEN_ALL</a> (snd <a href="#L156">tybij</a>) <k>in</k>
+    <k>let</k> cth = <a s=70>end_itlist</a> <a s=71>CONJ</a> [<a href="#L156">refl_th</a>; <a href="#L156">sym_th</a>; <a href="#L156">trans_th</a>; <a href="#L157">tybij1</a>; <a href="#L158">tybij2</a>] <k>in</k>
+    <k>let</k> ith = <a s=73>MATCH_MP</a> <a href="#L130">pth</a> <a href="#L159">cth</a> <k>in</k>
+    <k>fun</k> trths -&gt;
+      <a s=114>REWRITE_RULE</a> (<a href="#L160">ith</a>::<a href="#L161">trths</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"hol_loader.ml.html"],[102,""],[88,"lib.ml.html"],[72,"fusion.ml.html"],[60,"bool.ml.html"],[70,"equal.ml.html"],[112,"tactics.ml.html"],[109,"simp.ml.html"],[114,"theorems.ml.html"],[66,"class.ml.html"],[58,"basics.ml.html"],[69,"drule.ml.html"],[98,"pair.ml.html"],[93,"meson.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,23,0],[2,38,10],[3,154,7],[3,234,19],[3,649,69],[3,195,13],[3,257,24],[3,269,27],[3,264,26],[4,328,41],[3,657,72],[5,46,4],[4,331,43],[3,410,41],[3,492,52],[3,498,53],[3,545,58],[5,66,7],[3,617,68],[5,344,40],[5,145,23],[1,52,1],[6,907,115],[4,244,70],[6,518,65],[6,134,8],[7,662,53],[2,28,7],[5,185,27],[8,29,3],[6,574,72],[9,102,11],[3,285,30],[10,98,9],[3,423,43],[3,405,40],[2,104,22],[10,331,43],[3,295,32],[10,325,39],[2,30,8],[2,20,3],[10,328,41],[2,222,39],[3,652,71],[2,48,12],[5,22,0],[5,24,1],[10,135,17],[3,279,28],[2,77,17],[3,340,37],[4,101,11],[4,329,42],[10,229,24],[2,298,56],[2,312,58],[10,104,11],[11,575,19],[12,150,27],[2,123,24],[5,139,22],[5,62,6],[3,563,61],[5,375,44],[10,336,47],[3,541,57],[4,148,15],[4,152,16],[2,128,25],[4,103,12],[2,235,41],[11,501,17],[3,501,54],[2,118,23],[4,365,46],[2,24,5],[4,249,31],[4,345,44],[4,192,21],[4,204,24],[5,57,5],[3,521,55],[7,22,0],[9,19,1],[5,373,43],[1,129,2],[4,98,68],[4,159,69],[4,326,71],[6,688,89],[6,705,92],[3,114,75],[6,249,32],[6,134,9],[13,979,70],[6,177,14],[6,582,73],[9,171,19],[9,371,52],[6,538,67],[7,675,59],[7,666,55],[9,35,3],[6,183,16],[6,639,79],[6,472,62],[6,404,53],[9,16,0],[6,273,38],[6,350,46],[9,83,10],[4,316,39],[7,644,46]];window.HOLDOC_SETS=[[59,60],[99,100]];</script>
+<script src="../static/app.js"></script>
+</body>
+</html>

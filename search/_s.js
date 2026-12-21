@@ -1,0 +1,1 @@
+HOLDOC.shard("_s",[["_SEQPATTERN","_SEQPATTERN","definition","hol-light/pair.ml.html#L29","HOL Light: pair.ml"],["_SEQPATTERN","_SEQPATTERN","constant","hol-light/pair.ml.html#L30","HOL Light: pair.ml"]]);

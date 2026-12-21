@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: EC/edmont.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">HOL Light: EC/edmont.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/EC/edmont.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (24)</summary><ul class="outline"><li class="k-definition"><a href="#L21" title="mcurve_of_ecurve">mcurve_of_ecurve</a></li>
+<li class="k-constant"><a href="#L22" title="mcurve_of_ecurve">mcurve_of_ecurve</a></li>
+<li class="k-definition"><a href="#L30" title="montgomery_of_edwards">montgomery_of_edwards</a></li>
+<li class="k-constant"><a href="#L31" title="montgomery_of_edwards">montgomery_of_edwards</a></li>
+<li class="k-definition"><a href="#L54" title="ecurve_of_mcurve">ecurve_of_mcurve</a></li>
+<li class="k-constant"><a href="#L55" title="ecurve_of_mcurve">ecurve_of_mcurve</a></li>
+<li class="k-definition"><a href="#L62" title="edwards_of_montgomery">edwards_of_montgomery</a></li>
+<li class="k-constant"><a href="#L63" title="edwards_of_montgomery">edwards_of_montgomery</a></li>
+<li class="k-theorem"><a href="#L75" title="ECURVE_OF_MCURVE_OF_ECURVE">ECURVE_OF_MCURVE_OF_ECURVE</a></li>
+<li class="k-theorem"><a href="#L86" title="MCURVE_OF_ECURVE_OF_MCURVE">MCURVE_OF_ECURVE_OF_MCURVE</a></li>
+<li class="k-theorem"><a href="#L97" title="MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR_EQ">MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR_EQ</a></li>
+<li class="k-theorem"><a href="#L122" title="MCURVE_OF_ECURVE_NONSINGULAR_EQ">MCURVE_OF_ECURVE_NONSINGULAR_EQ</a></li>
+<li class="k-theorem"><a href="#L133" title="MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR">MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR</a></li>
+<li class="k-theorem"><a href="#L151" title="MCURVE_OF_ECURVE_NONSINGULAR">MCURVE_OF_ECURVE_NONSINGULAR</a></li>
+<li class="k-theorem"><a href="#L170" title="MONTGOMERY_OF_EDWARDS">MONTGOMERY_OF_EDWARDS</a></li>
+<li class="k-theorem"><a href="#L190" title="EDWARDS_OF_MONTGOMERY_OF_EDWARDS">EDWARDS_OF_MONTGOMERY_OF_EDWARDS</a></li>
+<li class="k-theorem"><a href="#L210" title="EDWARDS_OF_MONTGOMERY">EDWARDS_OF_MONTGOMERY</a></li>
+<li class="k-theorem"><a href="#L251" title="MONTGOMERY_OF_EDWARDS_OF_MONTGOMERY">MONTGOMERY_OF_EDWARDS_OF_MONTGOMERY</a></li>
+<li class="k-theorem"><a href="#L292" title="MONTGOMERY_OF_EDWARDS_NEG">MONTGOMERY_OF_EDWARDS_NEG</a></li>
+<li class="k-theorem"><a href="#L311" title="GROUP_ISOMORPHISMS_EDWARDS_MONTGOMERY_GROUP">GROUP_ISOMORPHISMS_EDWARDS_MONTGOMERY_GROUP</a></li>
+<li class="k-theorem"><a href="#L596" title="MONTGOMERY_OF_EDWARDS_ADD">MONTGOMERY_OF_EDWARDS_ADD</a></li>
+<li class="k-theorem"><a href="#L621" title="GROUP_ISOMORPHISMS_MONTGOMERY_EDWARDS_GROUP">GROUP_ISOMORPHISMS_MONTGOMERY_EDWARDS_GROUP</a></li>
+<li class="k-theorem"><a href="#L634" title="ISOMORPHIC_EDWARDS_MONTGOMERY_GROUP">ISOMORPHIC_EDWARDS_MONTGOMERY_GROUP</a></li>
+<li class="k-theorem"><a href="#L646" title="ISOMORPHIC_MONTGOMERY_EDWARDS_GROUP">ISOMORPHIC_MONTGOMERY_EDWARDS_GROUP</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="edwards.ml.html">EC/edwards.ml</a></li><li><a href="montgomery.ml.html">EC/montgomery.ml</a></li></ul></details>
+<details><summary>Loaded by (1)</summary><ul><li><a href="family25519.ml.html">HOL Light: EC/family25519.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="655"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* Mapping from Edwards to Montgomery form (and back as applicable).         *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="edwards.ml.html"><g>"EC/edwards.ml"</g></a>;;
+<a s=0>needs</a> <a href="montgomery.ml.html"><g>"EC/montgomery.ml"</g></a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Map from Edwards(a,d) to Montgomery(A,B) where                            *)</c>
+<c>(*                                                                           *)</c>
+<c>(*         A = 2 * (a + d) / (a - d)                                         *)</c>
+<c>(*         B = (4 / (a - d)) / c^2                                           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* defined by                                                                *)</c>
+<c>(*                                                                           *)</c>
+<c>(*         (x,y) |-&gt; ((1 + y) / (1 - y), c * (1 + y) / ((1 - y) * x))        *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Here c is an arbitrary (nonzero) parameter giving a scaling factor.       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=1>mcurve_of_ecurve</d> = <a s=2>define</a>
+  <t>`<d s=3>mcurve_of_ecurve</d> (f,(a:A),d) c =
+        (f,
+         <a s=4>ring_div</a> f (<a s=5>ring_mul</a> f (<a s=6>ring_of_num</a> f 2) (<a s=7>ring_add</a> f a d))
+                    (<a s=8>ring_sub</a> f a d),
+         <a s=4>ring_div</a> f
+          (<a s=4>ring_div</a> f (<a s=6>ring_of_num</a> f 4) (<a s=8>ring_sub</a> f a d))
+          (<a s=9>ring_pow</a> f c 2))`</t>;;
+
+<k>let</k> <d s=10>montgomery_of_edwards</d> = <a s=2>define</a>
+ <t>`<d s=11>montgomery_of_edwards</d>(f:A <a s=12>ring</a>) c (x,y) =
+        if (x,y) = (<a s=13>ring_0</a> f,<a s=14>ring_1</a> f) then
+           NONE
+        else if (x,y) = (<a s=13>ring_0</a> f,<a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)) then
+           SOME(<a s=13>ring_0</a> f,<a s=13>ring_0</a> f)
+        else
+           SOME(<a s=4>ring_div</a> f (<a s=7>ring_add</a> f (<a s=14>ring_1</a> f) y) (<a s=8>ring_sub</a> f (<a s=14>ring_1</a> f) y),
+                <a s=5>ring_mul</a> f c
+                 (<a s=4>ring_div</a> f (<a s=7>ring_add</a> f (<a s=14>ring_1</a> f) y)
+                             (<a s=5>ring_mul</a> f x (<a s=8>ring_sub</a> f (<a s=14>ring_1</a> f) y))))`</t>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Mapping from Montgomery(A,B) to Edwards(a,d) where                        *)</c>
+<c>(*                                                                           *)</c>
+<c>(*         a = ((A + 2) / B) / c^2                                           *)</c>
+<c>(*         d = ((A - 2) / B) / c^2                                           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* defined by                                                                *)</c>
+<c>(*         (x,y) |-&gt; (c * x / y, (x - 1) / (x + 1))                          *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Here c is an arbitrary (nonzero) parameter giving a scaling factor.       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=16>ecurve_of_mcurve</d> = <a s=2>define</a>
+ <t>`<d s=17>ecurve_of_mcurve</d> (f,A:A,B) c =
+        (f,
+         <a s=4>ring_div</a> f (<a s=4>ring_div</a> f (<a s=7>ring_add</a> f A (<a s=6>ring_of_num</a> f 2)) B)
+                    (<a s=9>ring_pow</a> f c 2),
+         <a s=4>ring_div</a> f (<a s=4>ring_div</a> f (<a s=8>ring_sub</a> f A (<a s=6>ring_of_num</a> f 2)) B)
+                    (<a s=9>ring_pow</a> f c 2))`</t>;;
+
+<k>let</k> <d s=18>edwards_of_montgomery</d> = <a s=2>define</a>
+ <t>`<d s=19>edwards_of_montgomery</d>(f:A <a s=12>ring</a>) c NONE =
+    (<a s=13>ring_0</a> f,<a s=14>ring_1</a> f) <a s=20>/\</a>
+  <a s=19>edwards_of_montgomery</a>(f:A <a s=12>ring</a>) c (SOME(x,y)) =
+    if (x,y) = (<a s=13>ring_0</a> f,<a s=13>ring_0</a> f) then (<a s=13>ring_0</a> f,<a s=15>ring_neg</a> f (<a s=14>ring_1</a> f))
+    else <a s=5>ring_mul</a> f c (<a s=4>ring_div</a> f x y),
+         <a s=4>ring_div</a> f (<a s=8>ring_sub</a> f x (<a s=6>ring_of_num</a> f 1))
+                    (<a s=7>ring_add</a> f x (<a s=6>ring_of_num</a> f 1))`</t>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Curve mapping interactions, in particular with respect to singularity.    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=21>ECURVE_OF_MCURVE_OF_ECURVE</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> <v>a</v> <v>d</v> <v>c</v>:A.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>)
+        <a s=28>==&gt;</a> <a s=17>ecurve_of_mcurve</a> (<a s=3>mcurve_of_ecurve</a> (<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>) <v>c</v> = (<v>f</v>,<v>a</v>,<v>d</v>)`</t>,
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=1>mcurve_of_ecurve</a>; <a s=16>ecurve_of_mcurve</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>);;
+
+<k>let</k> <d s=37>MCURVE_OF_ECURVE_OF_MCURVE</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> <v>A</v> <v>B</v> <v>c</v>:A.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>A</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>B</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=25>~</a>(<v>B</v> = <a s=13>ring_0</a> <v>f</v>)
+        <a s=28>==&gt;</a> <a s=3>mcurve_of_ecurve</a> (<a s=17>ecurve_of_mcurve</a> (<v>f</v>,<v>A</v>,<v>B</v>) <v>c</v>) <v>c</v> = (<v>f</v>,<v>A</v>,<v>B</v>)`</t>,
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=1>mcurve_of_ecurve</a>; <a s=16>ecurve_of_mcurve</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>);;
+
+<k>let</k> <d s=38>MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR_EQ</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> <v>a</v> <v>d</v> <v>c</v>:A.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>)
+        <a s=28>==&gt;</a> (<a s=39>montgomery_strongly_nonsingular</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>) &lt;=&gt;
+             <a s=25>~</a>(<a s=40>?</a><v>z</v>. <v>z</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <a s=9>ring_pow</a> <v>f</v> <v>z</v> 2 = <a s=5>ring_mul</a> <v>f</v> <v>a</v> <v>d</v>))`</t>,
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=41>montgomery_strongly_nonsingular</a>; <a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+  <a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m>
+   <t>`<a s=23>!</a><v>p'</v>. (<v>p'</v> &lt;=&gt; p) <a s=20>/\</a> (<v>p'</v> <a s=28>==&gt;</a> r) <a s=20>/\</a> (<a s=25>~</a><v>p'</v> <a s=28>==&gt;</a> (q &lt;=&gt; r))
+         <a s=28>==&gt;</a> (<a s=25>~</a>p <a s=20>/\</a> <a s=25>~</a>q &lt;=&gt; <a s=25>~</a>r)`</t>) <a s=31>THEN</a>
+  <a s=45>EXISTS_TAC</a> <t>`a:A = d`</t> <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=47>THENL</a>
+   [<a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>;
+    <a s=48>ASM_MESON_TAC</a>[<a s=49>RING_POW_2</a>];
+    <a s=50>DISCH_TAC</a>] <a s=31>THEN</a>
+  <a s=51>EQ_TAC</a> <a s=31>THEN</a>
+  <a s=52>DISCH_THEN</a>(<a s=53>X_CHOOSE_THEN</a> <t>`z:A`</t> <a s=54>STRIP_ASSUME_TAC</a>) <a s=47>THENL</a>
+   [<a s=45>EXISTS_TAC</a>
+     <t>`<a s=5>ring_mul</a> f (z:A) (<a s=4>ring_div</a> f (<a s=8>ring_sub</a> f a d) (<a s=6>ring_of_num</a> f 4))`</t>;
+    <a s=45>EXISTS_TAC</a>
+     <t>`<a s=5>ring_mul</a> f (z:A) (<a s=4>ring_div</a> f (<a s=6>ring_of_num</a> f 4) (<a s=8>ring_sub</a> f a d) )`</t>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a>
+  <a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>);;
+
+<k>let</k> <d s=57>MCURVE_OF_ECURVE_NONSINGULAR_EQ</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> <v>a</v> <v>d</v> <v>c</v>:A.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>)
+        <a s=28>==&gt;</a> (<a s=58>montgomery_nonsingular</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>) &lt;=&gt;
+             <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>))`</t>,
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=59>montgomery_nonsingular</a>; <a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+  <a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>);;
+
+<k>let</k> <d s=60>MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> <v>a</v> <v>d</v> <v>c</v>:A.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<v>f</v>,<v>a</v>,<v>d</v>)
+        <a s=28>==&gt;</a> <a s=39>montgomery_strongly_nonsingular</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>)`</t>,
+  <a s=62>SIMP_TAC</a>[<a s=38>MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR_EQ</a>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=63>GEN_TAC</a> <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=65>ASSUME_TAC</a> <a s=66>MP_TAC</a>)) <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=68>edwards_nonsingular</a>; <a s=69>IMP_CONJ</a>; <a s=70>LEFT_IMP_EXISTS_THM</a>] <a s=31>THEN</a>
+  <a s=71>X_GEN_TAC</a> <t>`b:A`</t> <a s=31>THEN</a> <a s=50>DISCH_TAC</a> <a s=31>THEN</a> <a s=52>DISCH_THEN</a>(<a s=72>SUBST_ALL_TAC</a> <a s=73>o</a> <a s=74>SYM</a>) <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=75>CONTRAPOS_THM</a>; <a s=70>LEFT_IMP_EXISTS_THM</a>] <a s=31>THEN</a>
+  <a s=71>X_GEN_TAC</a> <t>`z:A`</t> <a s=31>THEN</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=45>EXISTS_TAC</a> <t>`<a s=4>ring_div</a> f z b:A`</t> <a s=31>THEN</a>
+   <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a>
+  <a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>);;
+
+<k>let</k> <d s=76>MCURVE_OF_ECURVE_NONSINGULAR</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> <v>a</v> <v>d</v> <v>c</v>:A.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<v>f</v>,<v>a</v>,<v>d</v>)
+        <a s=28>==&gt;</a> <a s=58>montgomery_nonsingular</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>)`</t>,
+  <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=29>REWRITE_TAC</a>[<a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+  <a s=42>MATCH_MP_TAC</a> <a s=77>MONTGOMERY_STRONGLY_NONSINGULAR_IMP_NONSINGULAR</a> <a s=31>THEN</a>
+  <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=78>GSYM</a> <a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+  <a s=42>MATCH_MP_TAC</a> <a s=60>MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR</a> <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Interrelations of the mappings themselves.                                *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=79>MONTGOMERY_OF_EDWARDS</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>a</v>:A) <v>d</v> <v>c</v> <v>p</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=80>edwards_curve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>p</v>
+        <a s=28>==&gt;</a> <a s=81>montgomery_curve</a> (<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>)
+                             (<a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> <v>p</v>)`</t>,
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=29>REWRITE_TAC</a>[<a s=82>FORALL_PAIR_THM</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`a:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>; <t>`x:A`</t>; <t>`y:A`</t>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=84>edwards_curve</a>; <a s=1>mcurve_of_ecurve</a>; <a s=10>montgomery_of_edwards</a>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=65>ASSUME_TAC</a> <a s=66>MP_TAC</a>)) <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=34>PAIR_EQ</a>] <a s=31>THEN</a> <a s=85>ASM_CASES_TAC</a> <t>`x:A = <a s=13>ring_0</a> f`</t> <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=86>montgomery_curve</a>] <a s=47>THENL</a>
+   [<a s=87>COND_CASES_TAC</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[<a s=86>montgomery_curve</a>] <a s=31>THEN</a>
+    <a s=87>COND_CASES_TAC</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[<a s=86>montgomery_curve</a>] <a s=31>THEN</a>
+    <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+    <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>]);;
+
+<k>let</k> <d s=88>EDWARDS_OF_MONTGOMERY_OF_EDWARDS</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a>(<v>f</v>:A <a s=12>ring</a>) <v>a</v> <v>d</v> <v>c</v> <v>p</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=80>edwards_curve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>p</v>
+        <a s=28>==&gt;</a> <a s=19>edwards_of_montgomery</a> <v>f</v> <v>c</v> (<a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> <v>p</v>) = <v>p</v>`</t>,
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=29>REWRITE_TAC</a>[<a s=82>FORALL_PAIR_THM</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`f:A <a s=12>ring</a>`</t>;<t>`a:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>; <t>`x:A`</t>; <t>`y:A`</t>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=84>edwards_curve</a>; <a s=10>montgomery_of_edwards</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=65>ASSUME_TAC</a> <a s=66>MP_TAC</a>)) <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a> <t>`x:A = <a s=13>ring_0</a> f`</t> <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=18>edwards_of_montgomery</a>] <a s=47>THENL</a>
+   [<a s=87>COND_CASES_TAC</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[<a s=18>edwards_of_montgomery</a>] <a s=31>THEN</a>
+    <a s=87>COND_CASES_TAC</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[<a s=18>edwards_of_montgomery</a>] <a s=31>THEN</a>
+    <a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`<a s=25>~</a>p <a s=28>==&gt;</a> p <a s=28>==&gt;</a> q`</t>) <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=29>REWRITE_TAC</a>[<a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+    <a s=87>COND_CASES_TAC</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[<a s=34>PAIR_EQ</a>] <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+    <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>]);;
+
+<k>let</k> <d s=89>EDWARDS_OF_MONTGOMERY</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>A</v>:A) <v>B</v> <v>c</v> <v>p</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>A</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>B</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>B</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=39>montgomery_strongly_nonsingular</a>(<v>f</v>,<v>A</v>,<v>B</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<a s=17>ecurve_of_mcurve</a>(<v>f</v>,<v>A</v>,<v>B</v>) <v>c</v>) <a s=20>/\</a>
+        <a s=81>montgomery_curve</a>(<v>f</v>,<v>A</v>,<v>B</v>) <v>p</v>
+        <a s=28>==&gt;</a> <a s=80>edwards_curve</a> (<a s=17>ecurve_of_mcurve</a>(<v>f</v>,<v>A</v>,<v>B</v>) <v>c</v>)
+                          (<a s=19>edwards_of_montgomery</a> <v>f</v> <v>c</v> <v>p</v>)`</t>,
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`A:A`</t>; <t>`B:A`</t>; <t>`c:A`</t>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=90>FORALL_OPTION_THM</a>; <a s=82>FORALL_PAIR_THM</a>] <a s=31>THEN</a> <a s=46>CONJ_TAC</a> <a s=47>THENL</a>
+   [<a s=29>REWRITE_TAC</a>[<a s=84>edwards_curve</a>; <a s=16>ecurve_of_mcurve</a>; <a s=18>edwards_of_montgomery</a>] <a s=31>THEN</a>
+    <a s=29>REWRITE_TAC</a>[<a s=86>montgomery_curve</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+    <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`x:A`</t>; <t>`y:A`</t>]] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=86>montgomery_curve</a>; <a s=18>edwards_of_montgomery</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=87>COND_CASES_TAC</a> <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=84>edwards_curve</a>; <a s=16>ecurve_of_mcurve</a>] <a s=47>THENL</a>
+   [<a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a>; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=46>CONJ_TAC</a> <a s=47>THENL</a> [<a s=56>RING_CARRIER_TAC</a>; <a s=91>ALL_TAC</a>]) <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a> <t>`y:A = <a s=13>ring_0</a> f`</t> <a s=47>THENL</a>
+   [<a s=66>MP_TAC</a>(<a s=92>ISPECL</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`A:A`</t>; <t>`B:A`</t>]
+     <a s=93>MONTGOMERY_STRONGLY_NONSINGULAR</a>) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+    <a s=94>ANTS_TAC</a> <a s=47>THENL</a> [<a s=48>ASM_MESON_TAC</a>[<a s=95>DIVIDES_REFL</a>]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+    <a s=52>DISCH_THEN</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=96>SPECL</a> [<t>`x:A`</t>; <t>`y:A`</t>]) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[<a s=86>montgomery_curve</a>] <a s=31>THEN</a> <a s=48>ASM_MESON_TAC</a>[];
+    <a s=97>FIRST_X_ASSUM</a>(<a s=98>K</a> <a s=91>ALL_TAC</a> <a s=73>o</a> <a s=99>GEN_REWRITE_RULE</a> <a s=100>I</a> [<a s=101>DE_MORGAN_THM</a>])] <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a> <t>`x:A = <a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)`</t> <a s=47>THENL</a>
+   [<a s=97>FIRST_X_ASSUM</a> <a s=72>SUBST_ALL_TAC</a> <a s=31>THEN</a> <a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`<a s=102>F</a> <a s=28>==&gt;</a> p`</t>);
+    <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+    <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>] <a s=31>THEN</a>
+  <a s=103>RULE_ASSUM_TAC</a>(<a s=104>REWRITE_RULE</a>[<a s=68>edwards_nonsingular</a>; <a s=16>ecurve_of_mcurve</a>]) <a s=31>THEN</a>
+  <a s=97>FIRST_X_ASSUM</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=105>CONJUNCT2</a>) <a s=31>THEN</a> <a s=29>REWRITE_TAC</a>[<a s=101>DE_MORGAN_THM</a>] <a s=31>THEN</a>
+  <a s=46>CONJ_TAC</a> <a s=47>THENL</a> [<a s=35>FIELD_TAC</a>; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=45>EXISTS_TAC</a> <t>`<a s=4>ring_div</a> f y c:A`</t> <a s=31>THEN</a>
+  <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+  <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>);;
+
+<k>let</k> <d s=106>MONTGOMERY_OF_EDWARDS_OF_MONTGOMERY</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>A</v>:A) <v>B</v> <v>c</v> <v>p</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>A</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>B</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>B</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=39>montgomery_strongly_nonsingular</a>(<v>f</v>,<v>A</v>,<v>B</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<a s=17>ecurve_of_mcurve</a>(<v>f</v>,<v>A</v>,<v>B</v>) <v>c</v>) <a s=20>/\</a>
+        <a s=81>montgomery_curve</a>(<v>f</v>,<v>A</v>,<v>B</v>) <v>p</v>
+        <a s=28>==&gt;</a> <a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> (<a s=19>edwards_of_montgomery</a> <v>f</v> <v>c</v> <v>p</v>) = <v>p</v>`</t>,
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`A:A`</t>; <t>`B:A`</t>; <t>`c:A`</t>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=90>FORALL_OPTION_THM</a>; <a s=82>FORALL_PAIR_THM</a>; <a s=86>montgomery_curve</a>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=18>edwards_of_montgomery</a>; <a s=10>montgomery_of_edwards</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`x:A`</t>; <t>`y:A`</t>] <a s=31>THEN</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=87>COND_CASES_TAC</a> <a s=31>THEN</a>
+         <a s=67>ASM_REWRITE_TAC</a>[<a s=10>montgomery_of_edwards</a>; <a s=34>PAIR_EQ</a>;
+                         <a s=107>option_DISTINCT</a>; <a s=108>option_INJ</a>])
+  <a s=47>THENL</a> [<a s=35>FIELD_TAC</a>; <a s=35>FIELD_TAC</a>; <a s=35>FIELD_TAC</a>; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a> <t>`y:A = <a s=13>ring_0</a> f`</t> <a s=47>THENL</a>
+   [<a s=66>MP_TAC</a>(<a s=92>ISPECL</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`A:A`</t>; <t>`B:A`</t>]
+     <a s=93>MONTGOMERY_STRONGLY_NONSINGULAR</a>) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+    <a s=94>ANTS_TAC</a> <a s=47>THENL</a> [<a s=48>ASM_MESON_TAC</a>[<a s=95>DIVIDES_REFL</a>]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+    <a s=52>DISCH_THEN</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=96>SPECL</a> [<t>`x:A`</t>; <t>`y:A`</t>]) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[<a s=86>montgomery_curve</a>] <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=97>FIRST_X_ASSUM</a>(<a s=98>K</a> <a s=91>ALL_TAC</a> <a s=73>o</a> <a s=99>GEN_REWRITE_RULE</a> <a s=100>I</a> [<a s=101>DE_MORGAN_THM</a>])] <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a> <t>`x:A = <a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)`</t> <a s=47>THENL</a>
+   [<a s=97>FIRST_X_ASSUM</a> <a s=72>SUBST_ALL_TAC</a> <a s=31>THEN</a> <a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`<a s=102>F</a> <a s=28>==&gt;</a> p`</t>);
+    <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+    <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>] <a s=31>THEN</a>
+  <a s=103>RULE_ASSUM_TAC</a>(<a s=104>REWRITE_RULE</a>[<a s=68>edwards_nonsingular</a>; <a s=16>ecurve_of_mcurve</a>]) <a s=31>THEN</a>
+  <a s=97>FIRST_X_ASSUM</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=105>CONJUNCT2</a>) <a s=31>THEN</a> <a s=29>REWRITE_TAC</a>[<a s=101>DE_MORGAN_THM</a>] <a s=31>THEN</a>
+  <a s=46>CONJ_TAC</a> <a s=47>THENL</a> [<a s=35>FIELD_TAC</a>; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=45>EXISTS_TAC</a> <t>`<a s=4>ring_div</a> f y c:A`</t> <a s=31>THEN</a>
+  <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+  <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Group isomorphisms                                                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=109>MONTGOMERY_OF_EDWARDS_NEG</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>a</v>:A) <v>d</v> <v>c</v> <v>p</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=80>edwards_curve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>p</v>
+        <a s=28>==&gt;</a> <a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> (<a s=110>edwards_neg</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>p</v>) =
+            <a s=111>montgomery_neg</a> (<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>)
+                           (<a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> <v>p</v>)`</t>,
+  <a s=29>REWRITE_TAC</a>[<a s=82>FORALL_PAIR_THM</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`a:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>; <t>`x:A`</t>; <t>`y:A`</t>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=84>edwards_curve</a>; <a s=1>mcurve_of_ecurve</a>; <a s=10>montgomery_of_edwards</a>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=65>ASSUME_TAC</a> <a s=66>MP_TAC</a>)) <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=34>PAIR_EQ</a>] <a s=31>THEN</a> <a s=85>ASM_CASES_TAC</a> <t>`x:A = <a s=13>ring_0</a> f`</t> <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=112>edwards_neg</a>; <a s=10>montgomery_of_edwards</a>] <a s=31>THEN</a>
+  <a s=113>ASM_SIMP_TAC</a>[<a s=34>PAIR_EQ</a>; <a s=114>RING_NEG_EQ_0</a>; <a s=115>RING_0</a>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=87>COND_CASES_TAC</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[<a s=116>montgomery_neg</a>]) <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=108>option_INJ</a>; <a s=34>PAIR_EQ</a>; <a s=116>montgomery_neg</a>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a>);;
+
+<k>let</k> <d s=117>GROUP_ISOMORPHISMS_EDWARDS_MONTGOMERY_GROUP</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>a</v>:A) <v>d</v> <v>c</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<v>f</v>,<v>a</v>,<v>d</v>)
+        <a s=28>==&gt;</a> <a s=118>group_isomorphisms</a> (<a s=119>edwards_group</a>(<v>f</v>,<v>a</v>,<v>d</v>),
+                                <a s=120>montgomery_group</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>))
+                               (<a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v>,
+                                <a s=19>edwards_of_montgomery</a> <v>f</v> <v>c</v>)`</t>,
+  <k>let</k> isolemma = <a s=22>prove</a>
+   (<t>`<a s=23>!</a>(<v>G</v>:A <a s=121>group</a>) (<v>H</v>:B <a s=121>group</a>) <v>f</v> <v>g</v> <v>z</v>.
+          <a s=122>abelian_group</a> <v>G</v> <a s=20>/\</a> <a s=122>abelian_group</a> <v>H</v> <a s=20>/\</a>
+          <v>z</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v> <a s=20>/\</a> <a s=25>~</a>(<v>z</v> = <a s=124>group_id</a> <v>G</v>) <a s=20>/\</a>
+          (<a s=23>!</a><v>x</v>. <v>x</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v>
+               <a s=28>==&gt;</a> <v>f</v>(<v>x</v>) <a s=26>IN</a> <a s=123>group_carrier</a> <v>H</v> <a s=20>/\</a> <v>g</v>(<v>f</v> <v>x</v>) = <v>x</v>) <a s=20>/\</a>
+          (<a s=23>!</a><v>y</v>. <v>y</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>H</v>
+               <a s=28>==&gt;</a> <v>g</v>(<v>y</v>) <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v> <a s=20>/\</a> <v>f</v>(<v>g</v> <v>y</v>) = <v>y</v>) <a s=20>/\</a>
+          <v>f</v>(<a s=124>group_id</a> <v>G</v>) = <a s=124>group_id</a> <v>H</v> <a s=20>/\</a>
+          (<a s=23>!</a><v>x</v>. <v>x</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v> <a s=28>==&gt;</a> <v>f</v>(<a s=125>group_inv</a> <v>G</v> <v>x</v>) = <a s=125>group_inv</a> <v>H</v> (<v>f</v> <v>x</v>)) <a s=20>/\</a>
+          (<a s=23>!</a><v>x</v>. <v>x</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v>
+               <a s=28>==&gt;</a> <v>f</v>(<a s=126>group_mul</a> <v>G</v> <v>z</v> <v>x</v>) = <a s=126>group_mul</a> <v>H</v> (<v>f</v> <v>z</v>) (<v>f</v> <v>x</v>)) <a s=20>/\</a>
+          (<a s=23>!</a><v>u</v> <v>v</v> <v>w</v>. <v>u</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v> <a s=20>/\</a> <a s=25>~</a>(<v>u</v> = <a s=124>group_id</a> <v>G</v>) <a s=20>/\</a> <a s=25>~</a>(<v>u</v> = <v>z</v>) <a s=20>/\</a>
+                   <v>v</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v> <a s=20>/\</a> <a s=25>~</a>(<v>v</v> = <a s=124>group_id</a> <v>G</v>) <a s=20>/\</a> <a s=25>~</a>(<v>v</v> = <v>z</v>) <a s=20>/\</a>
+                   <v>w</v> <a s=26>IN</a> <a s=123>group_carrier</a> <v>G</v> <a s=20>/\</a> <a s=25>~</a>(<v>w</v> = <a s=124>group_id</a> <v>G</v>) <a s=20>/\</a> <a s=25>~</a>(<v>w</v> = <v>z</v>) <a s=20>/\</a>
+                   <a s=126>group_mul</a> <v>G</v> <v>u</v> <v>v</v> = <v>w</v> <a s=20>/\</a>
+                   <a s=25>~</a>(<v>f</v> <v>v</v> = <v>f</v> <v>u</v>) <a s=20>/\</a> <a s=25>~</a>(<a s=125>group_inv</a> <v>H</v> (<v>f</v> <v>v</v>) = <v>f</v> <v>u</v>)
+                   <a s=28>==&gt;</a> <a s=126>group_mul</a> <v>H</v> (<v>f</v> <v>u</v>) (<v>f</v> <v>v</v>) = <v>f</v> <v>w</v>)
+          <a s=28>==&gt;</a> <a s=118>group_isomorphisms</a> (<v>G</v>,<v>H</v>) (<v>f</v>,<v>g</v>)`</t>,
+    <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=113>ASM_SIMP_TAC</a>[<a s=127>GROUP_ISOMORPHISMS</a>] <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=128>GROUP_HOMOMORPHISM</a>; <a s=129>SUBSET</a>; <a s=130>FORALL_IN_IMAGE</a>] <a s=31>THEN</a>
+    <a s=131>SUBGOAL_THEN</a>
+     <t>`<a s=23>!</a><v>x</v> <v>y</v>. <v>x</v> <a s=26>IN</a> <a s=123>group_carrier</a> G <a s=20>/\</a> <v>y</v> <a s=26>IN</a> <a s=123>group_carrier</a> G <a s=20>/\</a> <a s=25>~</a>(<v>x</v> = <v>y</v>)
+            <a s=28>==&gt;</a> (f:A-&gt;B) (<a s=126>group_mul</a> G <v>x</v> <v>y</v>) = <a s=126>group_mul</a> H (f <v>x</v>) (f <v>y</v>)`</t>
+    <a s=65>ASSUME_TAC</a> <a s=47>THENL</a>
+     [<a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`x:A`</t>; <t>`y:A`</t>] <a s=31>THEN</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+      <a s=85>ASM_CASES_TAC</a> <t>`x:A = <a s=124>group_id</a> G`</t> <a s=47>THENL</a>
+       [<a s=113>ASM_SIMP_TAC</a>[<a s=132>GROUP_MUL_LID</a>]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+      <a s=85>ASM_CASES_TAC</a> <t>`x:A = z`</t> <a s=47>THENL</a>
+       [<a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a> <a s=48>ASM_MESON_TAC</a>[]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+      <a s=85>ASM_CASES_TAC</a> <t>`y:A = <a s=124>group_id</a> G`</t> <a s=47>THENL</a>
+       [<a s=113>ASM_SIMP_TAC</a>[<a s=133>GROUP_MUL_RID</a>]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+      <a s=85>ASM_CASES_TAC</a> <t>`y:A = z`</t> <a s=47>THENL</a>
+       [<a s=103>RULE_ASSUM_TAC</a>(<a s=104>REWRITE_RULE</a>[<a s=134>abelian_group</a>]) <a s=31>THEN</a>
+        <a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a> <a s=48>ASM_MESON_TAC</a>[]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+      <a s=85>ASM_CASES_TAC</a> <t>`<a s=126>group_mul</a> G x y:A = <a s=124>group_id</a> G`</t> <a s=47>THENL</a>
+       [<a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>  <a s=48>ASM_MESON_TAC</a>[<a s=135>GROUP_RULE</a>
+         <t>`<a s=124>group_id</a> G = <a s=126>group_mul</a> G a b &lt;=&gt; <a s=125>group_inv</a> G b = a`</t>];
+        <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+      <a s=85>ASM_CASES_TAC</a> <t>`<a s=126>group_mul</a> G x y:A = z`</t> <a s=47>THENL</a>
+       [<a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a> <a s=136>CONV_TAC</a> <a s=137>SYM_CONV</a> <a s=31>THEN</a> <a s=138>POP_ASSUM</a> <a s=66>MP_TAC</a> <a s=31>THEN</a>
+        <a s=113>ASM_SIMP_TAC</a>[<a s=139>GROUP_INV</a>; <a s=135>GROUP_RULE</a>
+          <t>`<a s=126>group_mul</a> G x y = z &lt;=&gt; x = <a s=126>group_mul</a> G z (<a s=125>group_inv</a> G y)`</t>];
+        <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+      <a s=136>CONV_TAC</a> <a s=137>SYM_CONV</a> <a s=31>THEN</a> <a s=97>FIRST_X_ASSUM</a> <a s=42>MATCH_MP_TAC</a> <a s=31>THEN</a>
+      <a s=113>ASM_SIMP_TAC</a>[<a s=140>GROUP_MUL</a>] <a s=31>THEN</a>
+      <a s=141>UNDISCH_TAC</a> <t>`<a s=25>~</a>(<a s=126>group_mul</a> G x y:A = <a s=124>group_id</a> G)`</t> <a s=31>THEN</a>
+      <a s=113>ASM_SIMP_TAC</a>[<a s=78>GSYM</a> <a s=142>GROUP_RINV_EQ</a>] <a s=31>THEN</a> <a s=48>ASM_MESON_TAC</a>[<a s=139>GROUP_INV</a>];
+      <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+    <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`x:A`</t>; <t>`y:A`</t>] <a s=31>THEN</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+    <a s=85>ASM_CASES_TAC</a> <t>`x:A = y`</t> <a s=31>THEN</a> <a s=113>ASM_SIMP_TAC</a>[] <a s=31>THEN</a>
+    <a s=143>UNDISCH_THEN</a> <t>`x:A = y`</t> (<a s=72>SUBST_ALL_TAC</a> <a s=73>o</a> <a s=74>SYM</a>) <a s=31>THEN</a>
+    <a s=85>ASM_CASES_TAC</a> <t>`x:A = z`</t> <a s=31>THEN</a> <a s=113>ASM_SIMP_TAC</a>[] <a s=31>THEN</a>
+    <a s=131>SUBGOAL_THEN</a>
+     <t>`(f:A-&gt;B) (<a s=126>group_mul</a> G (<a s=126>group_mul</a> G z x) x) =
+      <a s=126>group_mul</a> H (f(<a s=126>group_mul</a> G z x)) (f x)`</t>
+    <a s=66>MP_TAC</a> <a s=47>THENL</a>
+     [<a s=97>FIRST_X_ASSUM</a> <a s=42>MATCH_MP_TAC</a> <a s=31>THEN</a> <a s=113>ASM_SIMP_TAC</a>[<a s=144>GROUP_LID_EQ</a>; <a s=140>GROUP_MUL</a>];
+      <a s=113>ASM_SIMP_TAC</a>[<a s=78>GSYM</a> <a s=145>GROUP_MUL_ASSOC</a>; <a s=140>GROUP_MUL</a>]] <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=146>GROUP_MUL_LCANCEL</a>; <a s=140>GROUP_MUL</a>]) <k>in</k>
+  <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a> <a s=42>MATCH_MP_TAC</a> <a href="#L321">isolemma</a> <a s=31>THEN</a>
+  <a s=45>EXISTS_TAC</a> <t>`<a s=13>ring_0</a> f:A,<a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)`</t> <a s=31>THEN</a>
+  <a s=113>ASM_SIMP_TAC</a>[<a s=147>ABELIAN_EDWARDS_GROUP</a>; <a s=148>EDWARDS_GROUP</a>] <a s=31>THEN</a>
+  <a s=66>MP_TAC</a>(<a s=92>ISPECL</a> (<a s=149>striplist</a> <a s=150>dest_pair</a> (<a s=151>rand</a>(<a s=152>concl</a> <a s=1>mcurve_of_ecurve</a>)))
+                <a s=153>MONTGOMERY_GROUP</a>) <a s=31>THEN</a>
+  <a s=66>MP_TAC</a>(<a s=92>ISPECL</a> (<a s=149>striplist</a> <a s=150>dest_pair</a> (<a s=151>rand</a>(<a s=152>concl</a> <a s=1>mcurve_of_ecurve</a>)))
+                <a s=154>ABELIAN_MONTGOMERY_GROUP</a>) <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=78>GSYM</a> <a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a> <a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m>
+   <t>`p <a s=20>/\</a> (q <a s=20>/\</a> r <a s=28>==&gt;</a> s) <a s=28>==&gt;</a> (p <a s=28>==&gt;</a> q) <a s=28>==&gt;</a> (p <a s=28>==&gt;</a> r) <a s=28>==&gt;</a> s`</t>) <a s=31>THEN</a>
+  <a s=46>CONJ_TAC</a> <a s=47>THENL</a>
+   [<a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a>
+    <a s=42>MATCH_MP_TAC</a> <a s=76>MCURVE_OF_ECURVE_NONSINGULAR</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[];
+    <a s=52>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=29>REWRITE_TAC</a>[<a href="#L393">th</a>])] <a s=31>THEN</a>
+  <a s=141>UNDISCH_TAC</a> <t>`<a s=25>~</a>(ring_char(f:A <a s=12>ring</a>) = 2)`</t> <a s=31>THEN</a>
+  <a s=113>ASM_SIMP_TAC</a>[<a s=78>GSYM</a> <a s=155>RING_CHAR_DIVIDES_PRIME</a>; <a s=156>PRIME_2</a>] <a s=31>THEN</a> <a s=50>DISCH_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=157>SET_RULE</a> <t>`x <a s=26>IN</a> <a s=80>edwards_curve</a> C &lt;=&gt; <a s=80>edwards_curve</a> C x`</t>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=157>SET_RULE</a> <t>`y <a s=26>IN</a> <a s=81>montgomery_curve</a> C &lt;=&gt; <a s=81>montgomery_curve</a> C y`</t>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=47>THENL</a>
+   [<a s=29>REWRITE_TAC</a>[<a s=84>edwards_curve</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a>
+    <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=29>REWRITE_TAC</a>[<a s=158>edwards_0</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=48>ASM_MESON_TAC</a>[<a s=88>EDWARDS_OF_MONTGOMERY_OF_EDWARDS</a>; <a s=79>MONTGOMERY_OF_EDWARDS</a>;
+                  <a s=155>RING_CHAR_DIVIDES_PRIME</a>; <a s=156>PRIME_2</a>];
+    <a s=66>MP_TAC</a>(<a s=92>ISPECL</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`a:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>]
+        <a s=21>ECURVE_OF_MCURVE_OF_ECURVE</a>) <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=78>GSYM</a> <a s=155>RING_CHAR_DIVIDES_PRIME</a>; <a s=156>PRIME_2</a>] <a s=31>THEN</a> <a s=50>DISCH_TAC</a> <a s=31>THEN</a>
+    <a s=63>GEN_TAC</a> <a s=31>THEN</a> <a s=29>REWRITE_TAC</a>[<a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=47>THENL</a>
+     [<a s=159>FIRST_ASSUM</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=160>MATCH_MP</a> (<a s=161>ONCE_REWRITE_RULE</a>[<a s=162>IMP_CONJ_ALT</a>]
+        (<a s=104>REWRITE_RULE</a>[<a s=163>CONJ_ASSOC</a>] <a s=89>EDWARDS_OF_MONTGOMERY</a>)));
+      <a s=159>FIRST_ASSUM</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=160>MATCH_MP</a> (<a s=161>ONCE_REWRITE_RULE</a>[<a s=162>IMP_CONJ_ALT</a>]
+        (<a s=104>REWRITE_RULE</a>[<a s=163>CONJ_ASSOC</a>] <a s=106>MONTGOMERY_OF_EDWARDS_OF_MONTGOMERY</a>)))] <a s=31>THEN</a>
+    <a s=52>DISCH_THEN</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=164>SPEC</a> <t>`c:A`</t>) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[<a s=78>GSYM</a> <a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+    <a s=52>DISCH_THEN</a> <a s=42>MATCH_MP_TAC</a> <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=60>MCURVE_OF_ECURVE_STRONGLY_NONSINGULAR</a>;
+                 <a s=78>GSYM</a> <a s=155>RING_CHAR_DIVIDES_PRIME</a>; <a s=156>PRIME_2</a>] <a s=31>THEN</a>
+    <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a>
+    <a s=97>FIRST_X_ASSUM</a>(<a s=98>K</a> <a s=91>ALL_TAC</a> <a s=73>o</a> <a s=74>SYM</a>) <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+    <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>;
+    <a s=29>REWRITE_TAC</a>[<a s=10>montgomery_of_edwards</a>; <a s=158>edwards_0</a>];
+    <a s=113>ASM_SIMP_TAC</a>[<a s=109>MONTGOMERY_OF_EDWARDS_NEG</a>];
+    <a s=165>GEN_REWRITE_TAC</a> <a s=100>I</a> [<a s=82>FORALL_PAIR_THM</a>] <a s=31>THEN</a>
+    <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`x2:A`</t>; <t>`y2:A`</t>] <a s=31>THEN</a>
+    <a s=29>REWRITE_TAC</a>[<a s=34>PAIR_EQ</a>; <a s=84>edwards_curve</a>] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[<a s=10>montgomery_of_edwards</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+    <a s=85>ASM_CASES_TAC</a> <t>`<a s=15>ring_neg</a> f (<a s=14>ring_1</a> f):A = <a s=14>ring_1</a> f`</t> <a s=47>THENL</a>
+     [<a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`<a s=102>F</a> <a s=28>==&gt;</a> p`</t>) <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+      <a s=67>ASM_REWRITE_TAC</a>[]] <a s=31>THEN</a>
+    <a s=87>COND_CASES_TAC</a> <a s=31>THEN</a>
+    <a s=29>REWRITE_TAC</a>[<a s=166>edwards_add</a>; <a s=167>montgomery_add</a>; <a s=10>montgomery_of_edwards</a>;
+                <a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=168>RING_MUL_LZERO</a>; <a s=115>RING_0</a>; <a s=169>RING_1</a>; <a s=170>RING_NEG</a>; <a s=171>RING_MUL_RZERO</a>;
+                 <a s=172>RING_ADD_LZERO</a>; <a s=173>RING_ADD_RZERO</a>; <a s=174>RING_MUL_LID</a>; <a s=175>RING_MUL_RID</a>;
+                 <a s=176>RING_MUL</a>; <a s=177>RING_DIV_1</a>; <a s=178>RING_SUB_RZERO</a>; <a s=34>PAIR_EQ</a>;
+                 <a s=179>FIELD_MUL_EQ_0</a>; <a s=114>RING_NEG_EQ_0</a>; <a s=180>RING_MUL_LNEG</a>;
+                 <a s=181>RING_MUL_RNEG</a>; <a s=182>RING_NEG_NEG</a>] <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=183>RING_NEG_EQ</a>; <a s=169>RING_1</a>; <a s=184>RING_RULE</a>
+     <t>`<a s=15>ring_neg</a> f y = <a s=14>ring_1</a> f &lt;=&gt; y = <a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)`</t>] <a s=31>THEN</a>
+    <a s=87>COND_CASES_TAC</a> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[<a s=167>montgomery_add</a>] <a s=31>THEN</a>
+    <a s=87>COND_CASES_TAC</a> <a s=47>THENL</a>
+     [<a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`<a s=102>F</a> <a s=28>==&gt;</a> p`</t>) <a s=31>THEN</a>
+      <a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>;
+      <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=169>RING_1</a>; <a s=184>RING_RULE</a>
+     <t>`<a s=7>ring_add</a> f x (<a s=15>ring_neg</a> f y) = <a s=8>ring_sub</a> f x y <a s=20>/\</a>
+      <a s=8>ring_sub</a> f x (<a s=15>ring_neg</a> f y) = <a s=7>ring_add</a> f x y`</t>] <a s=31>THEN</a>
+    <a s=131>SUBGOAL_THEN</a>
+     <t>`<a s=25>~</a>(x2:A = <a s=13>ring_0</a> f) <a s=20>/\</a>
+      <a s=25>~</a>(<a s=8>ring_sub</a> f (<a s=14>ring_1</a> f) y2 = <a s=13>ring_0</a> f) <a s=20>/\</a>
+      <a s=25>~</a>(<a s=7>ring_add</a> f (<a s=14>ring_1</a> f) y2 = <a s=13>ring_0</a> f) <a s=20>/\</a>
+      <a s=25>~</a>(<a s=8>ring_sub</a> f a d = <a s=13>ring_0</a> f)`</t>
+    <a s=54>STRIP_ASSUME_TAC</a> <a s=47>THENL</a>
+     [<a s=35>FIELD_TAC</a> <a s=31>THEN</a> <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>;
+      <a s=32>REPEAT</a>(<a s=97>FIRST_X_ASSUM</a>(<a s=98>K</a> <a s=91>ALL_TAC</a> <a s=73>o</a>
+         <a s=99>GEN_REWRITE_RULE</a> <a s=100>I</a> [<a s=101>DE_MORGAN_THM</a>]))] <a s=31>THEN</a>
+    <a s=185>REPLICATE_TAC</a> 3
+     (<a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a> <a s=136>CONV_TAC</a>(<a s=187>RAND_CONV</a> <a s=188>let_CONV</a>)) <a s=31>THEN</a>
+    <a s=29>REWRITE_TAC</a>[<a s=108>option_INJ</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+    <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a> <a s=35>FIELD_TAC</a> <a s=31>THEN</a>
+    <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>;
+    <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=82>FORALL_PAIR_THM</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`x1:A`</t>; <t>`y1:A`</t>; <t>`x2:A`</t>; <t>`y2:A`</t>; <t>`x3:A`</t>; <t>`y3:A`</t>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=84>edwards_curve</a>; <a s=158>edwards_0</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=54>STRIP_ASSUME_TAC</a> <a s=66>MP_TAC</a>) <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a>
+   <t>`x1:A = <a s=13>ring_0</a> f <a s=189>\/</a> y1 = <a s=14>ring_1</a> f <a s=189>\/</a> y1 = <a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)`</t>
+  <a s=47>THENL</a>
+   [<a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`p <a s=189>\/</a> q <a s=28>==&gt;</a> <a s=25>~</a>p <a s=20>/\</a> <a s=25>~</a>q <a s=20>/\</a> r <a s=28>==&gt;</a> s`</t>) <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=97>FIRST_X_ASSUM</a>(<a s=190>CONJUNCTS_THEN</a> <a s=54>STRIP_ASSUME_TAC</a> <a s=73>o</a>
+      <a s=104>REWRITE_RULE</a>[<a s=101>DE_MORGAN_THM</a>]) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[]] <a s=31>THEN</a>
+  <a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=54>STRIP_ASSUME_TAC</a> <a s=66>MP_TAC</a>) <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a>
+   <t>`x2:A = <a s=13>ring_0</a> f <a s=189>\/</a> y2 = <a s=14>ring_1</a> f <a s=189>\/</a> y2 = <a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)`</t>
+  <a s=47>THENL</a>
+   [<a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`p <a s=189>\/</a> q <a s=28>==&gt;</a> <a s=25>~</a>p <a s=20>/\</a> <a s=25>~</a>q <a s=20>/\</a> r <a s=28>==&gt;</a> s`</t>) <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=97>FIRST_X_ASSUM</a>(<a s=190>CONJUNCTS_THEN</a> <a s=54>STRIP_ASSUME_TAC</a> <a s=73>o</a>
+      <a s=104>REWRITE_RULE</a>[<a s=101>DE_MORGAN_THM</a>]) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[]] <a s=31>THEN</a>
+  <a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=54>STRIP_ASSUME_TAC</a> <a s=66>MP_TAC</a>) <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a>
+   <t>`x3:A = <a s=13>ring_0</a> f <a s=189>\/</a> y3 = <a s=14>ring_1</a> f <a s=189>\/</a> y3 = <a s=15>ring_neg</a> f (<a s=14>ring_1</a> f)`</t>
+  <a s=47>THENL</a>
+   [<a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`p <a s=189>\/</a> q <a s=28>==&gt;</a> <a s=25>~</a>p <a s=20>/\</a> <a s=25>~</a>q <a s=20>/\</a> r <a s=28>==&gt;</a> s`</t>) <a s=31>THEN</a> <a s=35>FIELD_TAC</a>;
+    <a s=97>FIRST_X_ASSUM</a>(<a s=190>CONJUNCTS_THEN</a> <a s=54>STRIP_ASSUME_TAC</a> <a s=73>o</a>
+      <a s=104>REWRITE_RULE</a>[<a s=101>DE_MORGAN_THM</a>]) <a s=31>THEN</a>
+    <a s=67>ASM_REWRITE_TAC</a>[]] <a s=31>THEN</a>
+  <a s=191>ABBREV_TAC</a> <t>`p3 = <a s=11>montgomery_of_edwards</a> f (c:A) (x3,y3)`</t> <a s=31>THEN</a>
+  <a s=191>ABBREV_TAC</a> <t>`p2 = <a s=11>montgomery_of_edwards</a> f (c:A) (x2,y2)`</t> <a s=31>THEN</a>
+  <a s=191>ABBREV_TAC</a> <t>`p1 = <a s=11>montgomery_of_edwards</a> f (c:A) (x1,y1)`</t> <a s=31>THEN</a>
+  <a s=66>MP_TAC</a>(<a s=92>ISPECL</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`a:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>] <a s=79>MONTGOMERY_OF_EDWARDS</a>) <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=30>FIELD_CHAR_NOT2</a>] <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a>
+  <a s=52>DISCH_THEN</a>(<k>fun</k> th -&gt;
+    <a s=66>MP_TAC</a>(<a s=192>end_itlist</a> <a s=193>CONJ</a>
+        (<a s=194>map</a> (<k>fun</k> t -&gt; <a s=164>SPEC</a> <a href="#L496">t</a> <a href="#L494">th</a>)
+             [<t>`x1:A,y1:A`</t>; <t>`x2:A,y2:A`</t>; <t>`x3:A,y3:A`</t>]))) <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=84>edwards_curve</a>] <a s=31>THEN</a>
+  <a s=185>REPLICATE_TAC</a> 3 (<a s=138>POP_ASSUM</a> <a s=66>MP_TAC</a>) <a s=31>THEN</a>
+  <a s=185>REPLICATE_TAC</a> 2 (<a s=195>ONCE_REWRITE_TAC</a>[<a s=196>IMP_IMP</a>]) <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=78>GSYM</a> <a s=163>CONJ_ASSOC</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> (<k>fun</k> t -&gt; <a s=197>SPEC_TAC</a>(<a href="#L502">t</a>,<a href="#L502">t</a>))
+    [<t>`p3:(A#A)<a s=198>option</a>`</t>; <t>`p2:(A#A)<a s=198>option</a>`</t>; <t>`p1:(A#A)<a s=198>option</a>`</t>] <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=10>montgomery_of_edwards</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=90>FORALL_OPTION_THM</a>; <a s=107>option_DISTINCT</a>] <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=82>FORALL_PAIR_THM</a>; <a s=108>option_INJ</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=71>X_GEN_TAC</a> [<t>`u1:A`</t>; <t>`v1:A`</t>; <t>`u2:A`</t>; <t>`v2:A`</t>; <t>`u3:A`</t>; <t>`v3:A`</t>] <a s=31>THEN</a>
+  <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=131>SUBGOAL_THEN</a>
+   <t>`(u1:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f <a s=20>/\</a> (v1:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f <a s=20>/\</a>
+    (u2:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f <a s=20>/\</a> (v2:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f <a s=20>/\</a>
+    (u3:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f <a s=20>/\</a> (v3:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f`</t>
+  <a s=54>STRIP_ASSUME_TAC</a> <a s=47>THENL</a> [<a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=56>RING_CARRIER_TAC</a>; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=131>SUBGOAL_THEN</a>
+   <t>`<a s=5>ring_mul</a> f (<a s=4>ring_div</a> f c x1) u1:A = v1 <a s=20>/\</a>
+    <a s=5>ring_mul</a> f (<a s=4>ring_div</a> f c x2) u2:A = v2 <a s=20>/\</a>
+    <a s=5>ring_mul</a> f (<a s=4>ring_div</a> f c x3) u3:A = v3`</t>
+  <a s=66>MP_TAC</a> <a s=47>THENL</a>
+   [<a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a>
+    <a s=97>FIRST_X_ASSUM</a>(<k>fun</k> th -&gt;
+       <a s=165>GEN_REWRITE_TAC</a> (<a s=199>LAND_CONV</a> <a s=73>o</a> <a s=187>RAND_CONV</a>) [<a s=74>SYM</a> <a href="#L520">th</a>]) <a s=31>THEN</a>
+    <a s=97>FIRST_X_ASSUM</a>(<k>fun</k> th -&gt; <a s=165>GEN_REWRITE_TAC</a> <a s=187>RAND_CONV</a> [<a s=74>SYM</a> <a href="#L522">th</a>]) <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=200>ring_div</a>; <a s=201>RING_INV_MUL</a>; <a s=202>RING_INV</a>; <a s=203>RING_POW</a>;
+                 <a s=176>RING_MUL</a>; <a s=204>RING_SUB</a>; <a s=169>RING_1</a>] <a s=31>THEN</a>
+    <a s=205>RING_TAC</a> <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=56>RING_CARRIER_TAC</a>;
+    <a s=83>MAP_EVERY</a> (<k>fun</k> t -&gt; <a s=97>FIRST_X_ASSUM</a>
+     (<a s=98>K</a> <a s=91>ALL_TAC</a> <a s=73>o</a> <a s=206>check</a> (<k>fun</k> eq -&gt; <a s=207>is_eq</a> <a href="#L527">eq</a> &amp;&amp; <a s=151>rand</a> <a href="#L527">eq</a> = <a href="#L526">t</a>) <a s=73>o</a> <a s=152>concl</a>))
+     [<t>`v1:A`</t>; <t>`v2:A`</t>; <t>`v3:A`</t>] <a s=31>THEN</a> <a s=33>STRIP_TAC</a>] <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=86>montgomery_curve</a>; <a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=191>ABBREV_TAC</a>
+   [<t>`A:A = <a s=4>ring_div</a> f (<a s=5>ring_mul</a> f (<a s=6>ring_of_num</a> f 2) (<a s=7>ring_add</a> f a d))
+                      (<a s=8>ring_sub</a> f a d)`</t>;
+    <t>`B:A = <a s=4>ring_div</a> f (<a s=4>ring_div</a> f (<a s=6>ring_of_num</a> f 4) (<a s=8>ring_sub</a> f a d))
+                      (<a s=9>ring_pow</a> f c 2)`</t>] <a s=31>THEN</a>
+  <a s=131>SUBGOAL_THEN</a> <t>`(A:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f <a s=20>/\</a> B <a s=26>IN</a> <a s=27>ring_carrier</a> f`</t>
+  <a s=54>STRIP_ASSUME_TAC</a> <a s=47>THENL</a> [<a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=56>RING_CARRIER_TAC</a>; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=166>edwards_add</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=52>DISCH_THEN</a>(<a s=64>CONJUNCTS_THEN2</a> <a s=54>STRIP_ASSUME_TAC</a> <a s=66>MP_TAC</a>) <a s=31>THEN</a>
+  <a s=66>MP_TAC</a>(<a s=92>ISPECL</a>
+   [<t>`f:A <a s=12>ring</a>`</t>; <t>`a:A`</t>; <t>`d:A`</t>; <t>`x1:A`</t>; <t>`y1:A`</t>; <t>`x2:A`</t>; <t>`y2:A`</t>]
+   <a s=208>EDWARDS_NONSINGULAR_DENOMINATORS</a>) <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=84>edwards_curve</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=116>montgomery_neg</a>; <a s=108>option_INJ</a>; <a s=34>PAIR_EQ</a>] <a s=31>THEN</a>
+  <a s=85>ASM_CASES_TAC</a> <t>`u1:A = u2`</t> <a s=31>THEN</a> <a s=67>ASM_REWRITE_TAC</a>[] <a s=47>THENL</a>
+   [<a s=97>FIRST_X_ASSUM</a> <a s=72>SUBST_ALL_TAC</a> <a s=31>THEN</a> <a s=42>MATCH_MP_TAC</a>(<m c=0>TAUT</m> <t>`<a s=25>~</a>p <a s=28>==&gt;</a> p <a s=28>==&gt;</a> q`</t>) <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=209>FIELD_IMP_INTEGRAL_DOMAIN</a>; <a s=210>INTEGRAL_DOMAIN_RULE</a>
+     <t>`<a s=25>~</a>(x = y) <a s=20>/\</a> <a s=25>~</a>(<a s=15>ring_neg</a> f x = y) &lt;=&gt;
+      <a s=25>~</a>(<a s=9>ring_pow</a> f x 2 = <a s=9>ring_pow</a> f y 2)`</t>] <a s=31>THEN</a>
+    <a s=42>MATCH_MP_TAC</a>(<a s=211>GEN_ALL</a>(<a s=104>REWRITE_RULE</a>[<a s=196>IMP_IMP</a>] (<a s=210>INTEGRAL_DOMAIN_RULE</a>
+     <t>`<a s=25>~</a>(a = <a s=13>ring_0</a> f) <a s=20>/\</a> <a s=5>ring_mul</a> f a x = <a s=5>ring_mul</a> f a y <a s=28>==&gt;</a> x = y`</t>))) <a s=31>THEN</a>
+    <a s=83>MAP_EVERY</a> <a s=45>EXISTS_TAC</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`B:A`</t>] <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=209>FIELD_IMP_INTEGRAL_DOMAIN</a>] <a s=31>THEN</a>
+    <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=55>TRY</a> <a s=56>RING_CARRIER_TAC</a> <a s=31>THEN</a> <a s=212>EXPAND_TAC</a> <g>"B"</g> <a s=31>THEN</a>
+    <a s=29>REWRITE_TAC</a>[<a s=200>ring_div</a>] <a s=31>THEN</a>
+    <a s=213>ASM</a> (<a s=136>CONV_TAC</a> <a s=73>o</a> <a s=214>GEN_SIMPLIFY_CONV</a> <a s=215>TOP_DEPTH_SQCONV</a> (<a s=216>basic_ss</a> []) 8)
+     [<a s=179>FIELD_MUL_EQ_0</a>; <a s=217>FIELD_INV_EQ_0</a>; <a s=218>FIELD_POW_EQ_0</a>; <a s=219>RING_CLAUSES</a>] <a s=31>THEN</a>
+    <a s=113>ASM_SIMP_TAC</a>[<a s=220>RING_SUB_EQ_0</a>; <a s=221>RING_OF_NUM_EQ_0</a>] <a s=31>THEN</a>
+    <a s=36>NOT_RING_CHAR_DIVIDES_TAC</a>;
+    <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=167>montgomery_add</a>] <a s=31>THEN</a> <a s=222>LET_TAC</a> <a s=31>THEN</a>
+  <a s=131>SUBGOAL_THEN</a> <t>`(l:A) <a s=26>IN</a> <a s=27>ring_carrier</a> f`</t> <a s=65>ASSUME_TAC</a> <a s=47>THENL</a>
+   [<a s=56>RING_CARRIER_TAC</a>; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=136>CONV_TAC</a>(<a s=223>TOP_DEPTH_CONV</a> <a s=188>let_CONV</a>) <a s=31>THEN</a>
+  <a s=29>REWRITE_TAC</a>[<a s=34>PAIR_EQ</a>; <a s=108>option_INJ</a>] <a s=31>THEN</a>
+  <a s=113>ASM_SIMP_TAC</a>[<a s=49>RING_POW_2</a>] <a s=31>THEN</a>
+  <a s=131>SUBGOAL_THEN</a> <t>`<a s=25>~</a>(<a s=8>ring_sub</a> f u2 u1:A = <a s=13>ring_0</a> f)`</t> <a s=65>ASSUME_TAC</a> <a s=47>THENL</a>
+   [<a s=113>ASM_SIMP_TAC</a>[<a s=220>RING_SUB_EQ_0</a>]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=212>EXPAND_TAC</a> <g>"l"</g> <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=131>SUBGOAL_THEN</a> <t>`<a s=25>~</a>(<a s=8>ring_sub</a> f a d:A = <a s=13>ring_0</a> f)`</t> <a s=65>ASSUME_TAC</a> <a s=47>THENL</a>
+   [<a s=113>ASM_SIMP_TAC</a>[<a s=220>RING_SUB_EQ_0</a>]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=212>EXPAND_TAC</a> [<g>"A"</g>; <g>"B"</g>] <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=212>EXPAND_TAC</a> [<g>"v1"</g>; <g>"v2"</g>; <g>"v3"</g>] <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=131>SUBGOAL_THEN</a>
+   <t>`<a s=25>~</a>(<a s=8>ring_sub</a> f (<a s=14>ring_1</a> f) y1:A = <a s=13>ring_0</a> f) <a s=20>/\</a>
+    <a s=25>~</a>(<a s=8>ring_sub</a> f (<a s=14>ring_1</a> f) y2:A = <a s=13>ring_0</a> f) <a s=20>/\</a>
+    <a s=25>~</a>(<a s=8>ring_sub</a> f (<a s=14>ring_1</a> f) y3:A = <a s=13>ring_0</a> f)`</t>
+  <a s=54>STRIP_ASSUME_TAC</a> <a s=47>THENL</a>
+   [<a s=113>ASM_SIMP_TAC</a>[<a s=220>RING_SUB_EQ_0</a>; <a s=169>RING_1</a>]; <a s=91>ALL_TAC</a>] <a s=31>THEN</a>
+  <a s=212>EXPAND_TAC</a> <g>"u1"</g> <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=212>EXPAND_TAC</a> <g>"u2"</g> <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=212>EXPAND_TAC</a> <g>"u3"</g> <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=212>EXPAND_TAC</a> <g>"x3"</g> <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=212>EXPAND_TAC</a> <g>"y3"</g> <a s=31>THEN</a> <a s=186>RING_PULL_DIV_TAC</a> <a s=31>THEN</a>
+  <a s=83>MAP_EVERY</a> <a s=141>UNDISCH_TAC</a>
+   [<t>`<a s=7>ring_add</a> f (<a s=5>ring_mul</a> f a (<a s=9>ring_pow</a> f x1 2)) (<a s=9>ring_pow</a> f y1 2):A =
+      <a s=7>ring_add</a> f (<a s=14>ring_1</a> f)
+      (<a s=5>ring_mul</a> f d (<a s=5>ring_mul</a> f (<a s=9>ring_pow</a> f x1 2) (<a s=9>ring_pow</a> f y1 2)))`</t>;
+    <t>`<a s=7>ring_add</a> f (<a s=5>ring_mul</a> f a (<a s=9>ring_pow</a> f x2 2)) (<a s=9>ring_pow</a> f y2 2):A =
+      <a s=7>ring_add</a> f (<a s=14>ring_1</a> f)
+      (<a s=5>ring_mul</a> f d (<a s=5>ring_mul</a> f (<a s=9>ring_pow</a> f x2 2) (<a s=9>ring_pow</a> f y2 2)))`</t>] <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=97>FIRST_X_ASSUM</a>(<a s=98>K</a> <a s=91>ALL_TAC</a> <a s=73>o</a> <a s=74>SYM</a>)) <a s=31>THEN</a>
+  <a s=32>REPEAT</a>(<a s=97>FIRST_X_ASSUM</a>(<a s=98>K</a> <a s=91>ALL_TAC</a> <a s=73>o</a> <a s=224>CONV_RULE</a>(<a s=187>RAND_CONV</a> <a s=137>SYM_CONV</a>))) <a s=31>THEN</a>
+  <a s=205>RING_TAC</a>);;
+
+<k>let</k> <d s=225>MONTGOMERY_OF_EDWARDS_ADD</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>a</v>:A) <v>d</v> <v>c</v> <v>p</v> <v>q</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<v>f</v>,<v>a</v>,<v>d</v>) <a s=20>/\</a>
+        <a s=80>edwards_curve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>p</v> <a s=20>/\</a>
+        <a s=80>edwards_curve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>q</v>
+        <a s=28>==&gt;</a> <a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> (<a s=226>edwards_add</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>p</v> <v>q</v>) =
+            <a s=227>montgomery_add</a> (<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>)
+                           (<a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> <v>p</v>)
+                           (<a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v> <v>q</v>)`</t>,
+  <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=31>THEN</a>
+  <a s=66>MP_TAC</a>(<a s=92>ISPECL</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`a:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>]
+    <a s=117>GROUP_ISOMORPHISMS_EDWARDS_MONTGOMERY_GROUP</a>) <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[<a s=127>GROUP_ISOMORPHISMS</a>; <a s=128>GROUP_HOMOMORPHISM</a>] <a s=31>THEN</a>
+  <a s=113>ASM_SIMP_TAC</a>[<a s=148>EDWARDS_GROUP</a>; <a s=228>IN</a>] <a s=31>THEN</a> <a s=52>DISCH_THEN</a>(<a s=98>K</a> <a s=91>ALL_TAC</a>) <a s=31>THEN</a>
+  <a s=66>MP_TAC</a>(<a s=92>ISPECL</a> [<t>`f:A <a s=12>ring</a>`</t>; <t>`a:A`</t>; <t>`d:A`</t>; <t>`c:A`</t>]
+    <a s=76>MCURVE_OF_ECURVE_NONSINGULAR</a>) <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a> <a s=29>REWRITE_TAC</a>[<a s=1>mcurve_of_ecurve</a>] <a s=31>THEN</a>
+  <a s=52>DISCH_THEN</a>(<a s=66>MP_TAC</a> <a s=73>o</a> <a s=160>MATCH_MP</a> (<a s=161>ONCE_REWRITE_RULE</a>[<a s=162>IMP_CONJ_ALT</a>]
+   (<a s=104>REWRITE_RULE</a>[<a s=163>CONJ_ASSOC</a>] <a s=153>MONTGOMERY_GROUP</a>))) <a s=31>THEN</a>
+  <a s=94>ANTS_TAC</a> <a s=47>THENL</a> [<a s=91>ALL_TAC</a>; <a s=62>SIMP_TAC</a>[]] <a s=31>THEN</a>
+  <a s=67>ASM_REWRITE_TAC</a>[] <a s=31>THEN</a> <a s=32>REPEAT</a> <a s=46>CONJ_TAC</a> <a s=31>THEN</a> <a s=56>RING_CARRIER_TAC</a>);;
+
+<k>let</k> <d s=229>GROUP_ISOMORPHISMS_MONTGOMERY_EDWARDS_GROUP</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>a</v>:A) <v>d</v> <v>c</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<v>f</v>,<v>a</v>,<v>d</v>)
+        <a s=28>==&gt;</a> <a s=118>group_isomorphisms</a> (<a s=120>montgomery_group</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>),
+                                <a s=119>edwards_group</a>(<v>f</v>,<v>a</v>,<v>d</v>))
+                               (<a s=19>edwards_of_montgomery</a> <v>f</v> <v>c</v>,
+                                <a s=11>montgomery_of_edwards</a> <v>f</v> <v>c</v>)`</t>,
+  <a s=195>ONCE_REWRITE_TAC</a>[<a s=230>GROUP_ISOMORPHISMS_SYM</a>] <a s=31>THEN</a>
+  <a s=231>ACCEPT_TAC</a> <a s=117>GROUP_ISOMORPHISMS_EDWARDS_MONTGOMERY_GROUP</a>);;
+
+<k>let</k> <d s=232>ISOMORPHIC_EDWARDS_MONTGOMERY_GROUP</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>a</v>:A) <v>d</v> <v>c</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<v>f</v>,<v>a</v>,<v>d</v>)
+        <a s=28>==&gt;</a> <a s=119>edwards_group</a>(<v>f</v>,<v>a</v>,<v>d</v>) <a s=233>isomorphic_group</a>
+            <a s=120>montgomery_group</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>)`</t>,
+  <a s=32>REPEAT</a> <a s=63>GEN_TAC</a> <a s=31>THEN</a> <a s=52>DISCH_THEN</a>(<a s=66>MP_TAC</a> <a s=73>o</a>
+    <a s=160>MATCH_MP</a> <a s=117>GROUP_ISOMORPHISMS_EDWARDS_MONTGOMERY_GROUP</a>) <a s=31>THEN</a>
+  <a s=234>MESON_TAC</a>[<a s=235>GROUP_ISOMORPHISMS_IMP_ISOMORPHISM</a>; <a s=236>isomorphic_group</a>]);;
+
+<k>let</k> <d s=237>ISOMORPHIC_MONTGOMERY_EDWARDS_GROUP</d> = <a s=22>prove</a>
+ (<t>`<a s=23>!</a><v>f</v> (<v>a</v>:A) <v>d</v> <v>c</v>.
+        <a s=24>field</a> <v>f</v> <a s=20>/\</a> <a s=25>~</a>(ring_char <v>f</v> = 2) <a s=20>/\</a>
+        <v>a</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>d</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a> <v>c</v> <a s=26>IN</a> <a s=27>ring_carrier</a> <v>f</v> <a s=20>/\</a>
+        <a s=25>~</a>(<v>a</v> = <v>d</v>) <a s=20>/\</a> <a s=25>~</a>(<v>a</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>d</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a> <a s=25>~</a>(<v>c</v> = <a s=13>ring_0</a> <v>f</v>) <a s=20>/\</a>
+        <a s=61>edwards_nonsingular</a>(<v>f</v>,<v>a</v>,<v>d</v>)
+        <a s=28>==&gt;</a> <a s=120>montgomery_group</a>(<a s=3>mcurve_of_ecurve</a>(<v>f</v>,<v>a</v>,<v>d</v>) <v>c</v>) <a s=233>isomorphic_group</a>
+            <a s=119>edwards_group</a>(<v>f</v>,<v>a</v>,<v>d</v>)`</t>,
+  <a s=195>ONCE_REWRITE_TAC</a>[<a s=238>ISOMORPHIC_GROUP_SYM</a>] <a s=31>THEN</a>
+  <a s=239>MATCH_ACCEPT_TAC</a> <a s=232>ISOMORPHIC_EDWARDS_MONTGOMERY_GROUP</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../hol_loader.ml.html"],[7,""],[68,"../define.ml.html"],[52,"../Library/ringtheory.ml.html"],[60,"../bool.ml.html"],[112,"../tactics.ml.html"],[108,"../sets.ml.html"],[109,"../simp.ml.html"],[15,"misc.ml.html"],[98,"../pair.ml.html"],[16,"montgomery.ml.html"],[66,"../class.ml.html"],[93,"../meson.ml.html"],[8,"edwards.ml.html"],[114,"../theorems.ml.html"],[88,"../lib.ml.html"],[70,"../equal.ml.html"],[83,"../ind_types.ml.html"],[46,"../Library/prime.ml.html"],[37,"../Library/grouptheory.ml.html"],[72,"../fusion.ml.html"],[69,"../drule.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,21,0],[2,960,40],[1,22,20],[3,2227,2695],[3,65,2678],[3,504,2682],[3,61,2677],[3,69,2679],[3,718,2684],[1,30,1],[1,31,21],[3,37,2793],[3,49,2674],[3,53,2675],[3,57,2676],[1,54,2],[1,55,22],[1,62,3],[1,63,23],[4,98,68],[1,75,4],[5,907,115],[4,244,70],[3,5369,2704],[4,429,74],[6,39,680],[3,45,2673],[4,159,69],[7,666,55],[8,64,2],[5,134,8],[5,183,16],[5,688,89],[9,73,16],[3,40093,2559],[8,49,1],[1,86,5],[1,97,6],[10,112,29],[4,326,71],[10,111,8],[5,582,73],[11,171,19],[11,371,52],[5,474,64],[5,538,67],[5,134,9],[12,979,70],[3,740,111],[5,432,57],[5,451,59],[5,639,79],[5,642,80],[5,671,85],[5,180,15],[3,5948,629],[1,122,7],[10,25,25],[10,24,2],[1,133,8],[13,23,30],[7,732,73],[5,518,65],[5,620,75],[5,249,32],[5,446,58],[7,675,59],[13,22,2],[14,91,14],[14,333,54],[5,472,62],[5,407,54],[15,28,7],[16,66,7],[11,193,23],[1,151,9],[10,146,10],[16,373,43],[1,170,10],[13,16,29],[10,17,24],[9,350,33],[5,192,19],[13,15,1],[11,165,18],[10,16,1],[11,405,56],[1,190,11],[1,210,12],[17,978,45],[5,177,14],[4,294,36],[10,117,9],[5,762,100],[18,23,3],[4,263,32],[5,698,91],[15,22,4],[7,640,44],[15,20,3],[11,185,20],[4,426,73],[5,276,39],[7,644,46],[4,136,14],[1,251,13],[17,1429,60],[17,1433,61],[1,292,14],[13,31,32],[10,29,26],[13,30,4],[7,738,76],[3,303,45],[3,92,10],[10,28,3],[1,311,15],[19,3364,1491],[13,44,34],[10,58,28],[19,26,1524],[19,640,1474],[19,30,1464],[19,33,1465],[19,36,1466],[19,39,1467],[19,3519,352],[19,3492,350],[6,116,15],[6,253,45],[5,705,92],[19,42,9],[19,42,10],[19,639,95],[19,958,135],[5,350,46],[16,333,39],[5,259,34],[19,41,6],[19,41,7],[5,458,60],[19,275,48],[5,693,90],[19,243,43],[19,41,8],[19,204,37],[13,309,23],[13,284,22],[15,163,30],[9,119,24],[20,410,41],[20,492,52],[10,321,20],[10,347,21],[3,5819,622],[18,608,110],[6,350,55],[13,27,3],[5,273,38],[21,501,17],[7,648,48],[14,97,16],[14,59,8],[4,249,31],[7,662,53],[13,33,5],[10,32,4],[3,309,46],[3,96,11],[3,100,12],[3,315,47],[3,160,22],[3,165,23],[3,169,24],[3,174,25],[3,114,15],[3,2336,241],[3,356,53],[3,5748,614],[3,319,48],[3,328,49],[3,283,41],[3,293,43],[3,9689,939],[5,204,22],[3,40267,2566],[16,139,22],[9,486,57],[4,373,72],[5,629,76],[7,748,79],[15,128,25],[4,103,12],[15,48,12],[7,670,57],[14,95,15],[5,466,61],[17,972,91],[16,145,23],[3,2226,224],[3,2349,244],[3,2269,233],[3,721,107],[3,109,14],[3,9916,940],[15,95,20],[20,652,71],[13,102,10],[3,5723,610],[3,39935,2558],[4,316,39],[7,766,80],[5,319,43],[7,688,62],[7,394,26],[7,703,66],[3,40154,2560],[3,5754,615],[3,2287,237],[3,360,54],[3,623,91],[9,505,58],[16,217,34],[16,344,40],[1,596,16],[13,34,33],[10,33,27],[6,38,0],[1,621,17],[19,3477,347],[5,337,45],[1,634,18],[19,4697,1494],[12,981,71],[19,3482,348],[19,4696,476],[1,646,19],[19,4718,481],[5,574,72]];window.HOLDOC_SETS=[[43,44]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>riscv/tutorial/branch.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">riscv/tutorial/branch.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/riscv/tutorial/branch.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (9)</summary><ul class="outline"><li class="k-value"><a href="#L13" title="branch_mc">branch_mc</a></li>
+<li class="k-value"><a href="#L18" title="BRANCH_EXEC">BRANCH_EXEC</a></li>
+<li class="k-theorem"><a href="#L20" title="BRANCH_CORRECT">BRANCH_CORRECT</a></li>
+<li class="k-value"><a href="#L48" title="jalr_mc">jalr_mc</a></li>
+<li class="k-value"><a href="#L51" title="JALR_EXEC">JALR_EXEC</a></li>
+<li class="k-theorem"><a href="#L53" title="JALR_EVENT_CORRECT">JALR_EVENT_CORRECT</a></li>
+<li class="k-value"><a href="#L74" title="jal_mc">jal_mc</a></li>
+<li class="k-value"><a href="#L79" title="JAL_EXEC">JAL_EXEC</a></li>
+<li class="k-theorem"><a href="#L81" title="JAL_CORRECT">JAL_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">riscv/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="97"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Verify conditional, direct, and indirect RV32I control flow.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"riscv/proofs/base.ml"</g></a>;;
+
+<c>(* bne a0,a1,+8; addi a2,zero,1; addi a3,zero,0 *)</c>
+<k>let</k> <d s=1>branch_mc</d> = <a s=2>define_word_list</a> <g>"branch_mc"</g>
+ <t>`[<a s=3>word</a> 0x63; <a s=3>word</a> 0x14; <a s=3>word</a> 0xb5; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x13; <a s=3>word</a> 0x06; <a s=3>word</a> 0x10; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x93; <a s=3>word</a> 0x06; <a s=3>word</a> 0x00; <a s=3>word</a> 0x00]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=6>BRANCH_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=1>branch_mc</a>;;
+
+<k>let</k> <d s=8>BRANCH_CORRECT</d> = <a s=9>prove</a>
+ (<t>`forall <v>pc</v> <v>a</v> <v>b</v> <v>e</v>.
+    <a s=10>ensures</a> <a s=11>riscv</a>
+      (\<v>s</v>. <a s=12>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) branch_mc <a s=13>/\</a>
+           <a s=14>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=13>/\</a>
+           <a s=14>read</a> <a s=15>A0</a> <v>s</v> = <v>a</v> <a s=13>/\</a>
+           <a s=14>read</a> <a s=16>A1</a> <v>s</v> = <v>b</v> <a s=13>/\</a>
+           <a s=14>read</a> <a s=17>A2</a> <v>s</v> = <a s=3>word</a> 2 <a s=13>/\</a>
+           <a s=14>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=14>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 12) <a s=13>/\</a>
+           <a s=14>read</a> <a s=17>A2</a> <v>s</v> = (if <v>a</v> = <v>b</v> then <a s=3>word</a> 1 else <a s=3>word</a> 2) <a s=13>/\</a>
+           <a s=14>read</a> events <v>s</v> =
+           CONS (EventJump
+             (<a s=3>word</a> <v>pc</v>,(if <v>a</v> = <v>b</v> then <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 4) else <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 8)),
+              <a s=20>~</a>(<v>a</v> = <v>b</v>))) <v>e</v>)
+      (<a s=21>MAYCHANGE</a> [PC] ,, <a s=21>MAYCHANGE</a> [<a s=17>A2</a>; <a s=22>A3</a>] ,, <a s=21>MAYCHANGE</a> [events])`</t>,
+  <a s=23>REWRITE_TAC</a>[fst <a s=6>BRANCH_EXEC</a>] <a s=24>THEN</a>
+  <a s=25>REPEAT</a> <a s=26>GEN_TAC</a> <a s=24>THEN</a>
+  <a s=27>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=24>THEN</a>
+  <a s=28>RISCV_STEPS_TAC</a> <a s=6>BRANCH_EXEC</a> [1] <a s=24>THEN</a>
+  <a s=29>FIRST_X_ASSUM</a> <a s=30>MP_TAC</a> <a s=24>THEN</a>
+  <a s=31>COND_CASES_TAC</a> <a s=24>THEN</a> <a s=32>DISCH_TAC</a> <a s=33>THENL</a>
+   [<a s=28>RISCV_STEPS_TAC</a> <a s=6>BRANCH_EXEC</a> [2];
+    <a s=28>RISCV_STEPS_TAC</a> <a s=6>BRANCH_EXEC</a> (2<a s=34>--</a>3)] <a s=24>THEN</a>
+  <a s=35>ENSURES_FINAL_STATE_TAC</a> <a s=24>THEN</a>
+  <a s=36>ASM_REWRITE_TAC</a>[]);;
+
+<c>(* jalr zero,ra,0 *)</c>
+<k>let</k> <d s=37>jalr_mc</d> = <a s=2>define_word_list</a> <g>"jalr_mc"</g>
+ <t>`[<a s=3>word</a> 0x67; <a s=3>word</a> 0x80; <a s=3>word</a> 0x00; <a s=3>word</a> 0x00]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=38>JALR_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=37>jalr_mc</a>;;
+
+<k>let</k> <d s=39>JALR_EVENT_CORRECT</d> = <a s=9>prove</a>
+ (<t>`forall <v>pc</v> (<v>returnaddress</v>:<a s=40>int32</a>) <v>e</v>.
+    <a s=41>aligned</a> 4 <v>returnaddress</v>
+    <a s=42>==&gt;</a> <a s=10>ensures</a> <a s=11>riscv</a>
+      (\<v>s</v>. <a s=12>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) jalr_mc <a s=13>/\</a>
+           <a s=14>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=13>/\</a>
+           <a s=14>read</a> <a s=43>RA</a> <v>s</v> = <v>returnaddress</v> <a s=13>/\</a>
+           <a s=14>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=14>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=13>/\</a>
+           <a s=14>read</a> events <v>s</v> =
+           CONS (EventJump (<a s=3>word</a> <v>pc</v>,<v>returnaddress</v>,true)) <v>e</v>)
+      (<a s=21>MAYCHANGE</a> [PC] ,, <a s=21>MAYCHANGE</a> [events])`</t>,
+  <a s=23>REWRITE_TAC</a>[fst <a s=38>JALR_EXEC</a>] <a s=24>THEN</a>
+  <a s=25>REPEAT</a> <a s=44>STRIP_TAC</a> <a s=24>THEN</a>
+  <a s=27>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=24>THEN</a>
+  <a s=28>RISCV_STEPS_TAC</a> <a s=38>JALR_EXEC</a> [1] <a s=24>THEN</a>
+  <a s=35>ENSURES_FINAL_STATE_TAC</a> <a s=24>THEN</a>
+  <a s=45>ASM_SIMP_TAC</a>[<a s=46>RISCV_JALR_ALIGNED_MASK_WORD</a>]);;
+
+<c>(* jal ra,+8; addi a0,zero,1; addi a1,zero,2. The JAL skips the first ADDI
+   and links RA to it. *)</c>
+<k>let</k> <d s=47>jal_mc</d> = <a s=2>define_word_list</a> <g>"jal_mc"</g>
+ <t>`[<a s=3>word</a> 0xef; <a s=3>word</a> 0x00; <a s=3>word</a> 0x80; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x13; <a s=3>word</a> 0x05; <a s=3>word</a> 0x10; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x93; <a s=3>word</a> 0x05; <a s=3>word</a> 0x20; <a s=3>word</a> 0x00]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=48>JAL_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=47>jal_mc</a>;;
+
+<k>let</k> <d s=49>JAL_CORRECT</d> = <a s=9>prove</a>
+ (<t>`forall <v>pc</v> <v>e</v>.
+    <a s=10>ensures</a> <a s=11>riscv</a>
+      (\<v>s</v>. <a s=12>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) jal_mc <a s=13>/\</a>
+           <a s=14>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=13>/\</a>
+           <a s=14>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=14>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 12) <a s=13>/\</a>
+           <a s=14>read</a> <a s=43>RA</a> <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 4) <a s=13>/\</a>
+           <a s=14>read</a> <a s=16>A1</a> <v>s</v> = <a s=3>word</a> 2 <a s=13>/\</a>
+           <a s=14>read</a> events <v>s</v> = CONS (EventJump (<a s=3>word</a> <v>pc</v>,<a s=3>word</a> (<v>pc</v> <m c=0>+</m> 8),true)) <v>e</v>)
+      (<a s=21>MAYCHANGE</a> [PC] ,, <a s=21>MAYCHANGE</a> [<a s=43>RA</a>; <a s=16>A1</a>] ,, <a s=21>MAYCHANGE</a> [events])`</t>,
+  <a s=23>REWRITE_TAC</a>[fst <a s=48>JAL_EXEC</a>] <a s=24>THEN</a>
+  <a s=25>REPEAT</a> <a s=26>GEN_TAC</a> <a s=24>THEN</a>
+  <a s=27>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=24>THEN</a>
+  <a s=28>RISCV_STEPS_TAC</a> <a s=48>JAL_EXEC</a> (1<a s=34>--</a>2) <a s=24>THEN</a>
+  <a s=35>ENSURES_FINAL_STATE_TAC</a> <a s=24>THEN</a>
+  <a s=36>ASM_REWRITE_TAC</a>[]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[577,""],[541,"../../common/elf.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[573,"../proofs/decode.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[564,"../../common/relational.ml.html"],[575,"../proofs/riscv.ml.html"],[535,"../../common/code_loading.ml.html"],[60,"../../../hol-light/bool.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[574,"../proofs/instruction.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[109,"../../../hol-light/simp.ml.html"],[66,"../../../hol-light/class.ml.html"],[88,"../../../hol-light/lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,13,0],[2,774,32],[3,535,956],[3,419,1036],[4,976,92],[1,18,1],[5,496,9],[1,20,2],[6,907,115],[7,1248,209],[8,25,55],[9,91,28],[10,98,68],[11,76,51],[12,156,172],[12,157,173],[12,158,174],[13,105,570],[14,49,270],[10,429,74],[7,631,204],[12,159,175],[15,666,55],[6,134,8],[6,183,16],[6,518,65],[7,1291,133],[8,313,28],[6,698,91],[6,446,58],[16,405,56],[6,432,57],[6,134,9],[17,188,33],[7,2327,165],[15,675,59],[1,48,3],[1,51,4],[1,53,5],[3,421,1038],[3,6151,1018],[10,159,69],[12,147,163],[6,688,89],[15,738,76],[8,113,9],[1,74,6],[1,79,7],[1,81,8]];window.HOLDOC_SETS=[[18,19]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

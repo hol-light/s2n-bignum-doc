@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/aes_encrypt_decrypt.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/aes_encrypt_decrypt.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/aes_encrypt_decrypt.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (6)</summary><ul class="outline"><li class="k-value"><a href="#L36" title="aes256_encrypt_mc">aes256_encrypt_mc</a></li>
+<li class="k-value"><a href="#L69" title="AES256_ENCRYPT_EXEC">AES256_ENCRYPT_EXEC</a></li>
+<li class="k-theorem"><a href="#L71" title="AES256_ENCRYPT_CORRECT">AES256_ENCRYPT_CORRECT</a></li>
+<li class="k-value"><a href="#L163" title="aes256_decrypt_mc">aes256_decrypt_mc</a></li>
+<li class="k-value"><a href="#L186" title="AES256_DECRYPT_EXEC">AES256_DECRYPT_EXEC</a></li>
+<li class="k-theorem"><a href="#L188" title="AES256_DECRYPT_CORRECT">AES256_DECRYPT_CORRECT</a></li></ul></details>
+<details open><summary>Loads (3)</summary><ul><li><a href="../proofs/base.ml.html">arm/proofs/base.ml</a></li><li><a href="../proofs/utils/aes_encrypt_spec.ml.html">arm/proofs/utils/aes_encrypt_spec.ml</a></li><li><a href="../proofs/utils/aes_decrypt_spec.ml.html">arm/proofs/utils/aes_decrypt_spec.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="261"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  AES-256 encryption proof.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../proofs/utils/aes_encrypt_spec.ml.html"><g>"arm/proofs/utils/aes_encrypt_spec.ml"</g></a>;;
+
+<c>(* The following program performs an AES-256 encryption:
+   - input: 128-bit block stored in memory at address in x1
+   - output: 128-bit block to be stored in memory at address in x0
+   - round keys: 15 128-bit values stored starting at address in x2, k0 to k14.
+                 After the round keys, the number of rounds is stored
+                 at offset 240 of address in x2. This number is 14 for AES-256 (see below)
+   w6 is the round counter.
+   2 round keys are loaded in v0 and v1 before the loop and then in the loop and
+   the counter is decremented by 2 in each iteration.
+
+   The instructions AESE and AESMC form one AES encryption round:
+   AESE: AESSubBytes(AESShiftRows(operand1 XOR operand2),   // XOR = AddRoundKey
+   AESMC: AESMixColumns(operand)
+   The last round doesn't use AESMC, only AESE and XOR.
+   The output is stored at the end.
+
+   In the specs, the first round key is used in AddRoundKey in the initialization
+   then 13 regular rounds, each ending with AddRoundKey,
+   then a last round that doesn't have MixColumns and ends with AddRoundKey
+   In the implementation, there are 14 rounds that start with AddRoundKey in AESE
+   and one last round (with no MixColumns) ending with AddRoundKey.
+*)</c>
+
+<k>let</k> <d s=1>aes256_encrypt_mc</d> = <a s=2>define_assert_from_elf</a> <g>"aes256_encrypt_mc"</g> <g>"arm/tutorial/aes_encrypt.o"</g> [
+  0xb940f046;       <c>(* arm_LDR W6 X2 (Immediate_Offset (word 240)) *)</c>
+  0x4cdf7040;       <c>(* arm_LDR Q0 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4cdf7041;       <c>(* arm_LDR Q1 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4c407026;       <c>(* arm_LDR Q6 X1 No_Offset *)</c>
+  0x510008c6;       <c>(* arm_SUB W6 W6 (rvalue (word 2)) *)</c>
+  0x4e284806;       <c>(* arm_AESE Q6 Q0 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4cdf7840;       <c>(* arm_LDR Q0 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x710008c6;       <c>(* arm_SUBS W6 W6 (rvalue (word 2)) *)</c>
+  0x4e284826;       <c>(* arm_AESE Q6 Q1 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4cdf7841;       <c>(* arm_LDR Q1 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x54ffff2c;       <c>(* arm_BGT (word 2097124) *)</c>
+  0x4e284806;       <c>(* arm_AESE Q6 Q0 *)</c>
+  0x4e2868c6;       <c>(* arm_AESMC Q6 Q6 *)</c>
+  0x4c407840;       <c>(* arm_LDR Q0 X2 No_Offset *)</c>
+  0x4e284826;       <c>(* arm_AESE Q6 Q1 *)</c>
+  0x6e201cc6;       <c>(* arm_EOR_VEC Q6 Q6 Q0 128 *)</c>
+  0x4c007806        <c>(* arm_STR Q6 X0 No_Offset *)</c>
+];;
+
+<c>(*
+You can get the above OCaml list data structure from
+First generating the &lt;file.o&gt; by running at the command line under arm directory:
+  $ make tutorial/&lt;file.o&gt;
+`print_literal_from_elf "arm/tutorial/&lt;file.o&gt;"` or
+`save_literal_from_elf "&lt;file.txt&gt;" "&lt;file.o&gt;"`.
+*)</c>
+
+<c>(* ARM_MK_EXEC_RULE decodes the byte sequence into an OCaml array of
+  theorems describing the instruction decoded at each PC (only when
+  it is multiple of 4). *)</c>
+<k>let</k> <d s=3>AES256_ENCRYPT_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=1>aes256_encrypt_mc</a>;;
+
+<k>let</k> <d s=5>AES256_ENCRYPT_CORRECT</d> = <a s=6>prove</a>(
+  <t>`forall <v>ciphertext</v> <v>plaintext</v> <v>key</v> <v>pt_in</v> <v>k0</v> <v>k1</v> <v>k2</v> <v>k3</v> <v>k4</v> <v>k5</v> <v>k6</v> <v>k7</v> <v>k8</v> <v>k9</v> <v>k10</v> <v>k11</v> <v>k12</v> <v>k13</v> <v>k14</v> <v>pc</v>.
+    <a s=7>nonoverlapping</a> (<a s=8>word</a> <v>pc</v>,<a s=9>LENGTH</a> aes256_encrypt_mc) (<v>ciphertext</v>,16)
+    <a s=10>==&gt;</a> <a s=11>ensures</a> <a s=12>arm</a>
+      // precondition
+      (\<v>s</v>. <a s=13>aligned_bytes_loaded</a> <v>s</v> (<a s=8>word</a> <v>pc</v>) aes256_encrypt_mc <a s=14>/\</a>
+           <a s=15>read</a> PC <v>s</v> = <a s=8>word</a> <v>pc</v> <a s=14>/\</a>
+           // uses the C ABI which puts the arguments in their <a s=16>order</a> in registers x0 to x7.
+           // Here only 3 arguments are passed in.
+           <a s=17>C_ARGUMENTS</a> [<v>ciphertext</v>; <v>plaintext</v>; <v>key</v>] <v>s</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>plaintext</v>) <v>s</v> = <v>pt_in</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=20>bytes32</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 240))) <v>s</v> = <a s=8>word</a> 14 <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>key</v>) <v>s</v> = <v>k0</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 16))) <v>s</v> = <v>k1</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 32))) <v>s</v> = <v>k2</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 48))) <v>s</v> = <v>k3</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 64))) <v>s</v> = <v>k4</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 80))) <v>s</v> = <v>k5</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 96))) <v>s</v> = <v>k6</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 112))) <v>s</v> = <v>k7</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 128))) <v>s</v> = <v>k8</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 144))) <v>s</v> = <v>k9</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 160))) <v>s</v> = <v>k10</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 176))) <v>s</v> = <v>k11</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 192))) <v>s</v> = <v>k12</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 208))) <v>s</v> = <v>k13</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 224))) <v>s</v> = <v>k14</v>
+      )
+      // postcondition
+      (\<v>s</v>. <a s=15>read</a> PC <v>s</v> = <a s=8>word</a> (<v>pc</v> <m c=0>+</m> <a s=9>LENGTH</a> aes256_encrypt_mc) <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>ciphertext</v>) <v>s</v> =
+              <a s=24>aes256_encrypt</a> <v>pt_in</v>
+                [<v>k0</v>; <v>k1</v>; <v>k2</v>; <v>k3</v>; <v>k4</v>; <v>k5</v>; <v>k6</v>; <v>k7</v>; <v>k8</v>; <v>k9</v>; <v>k10</v>; <v>k11</v>; <v>k12</v>; <v>k13</v>; <v>k14</v>]
+      )
+      // Registers (and memory locations) that may change after execution
+      (<a s=25>MAYCHANGE</a> [PC;<a s=26>X2</a>;<a s=27>X6</a>],, <a s=25>MAYCHANGE</a> [<a s=28>Q0</a>;<a s=29>Q1</a>;<a s=30>Q6</a>],, <a s=25>MAYCHANGE</a> [events],,
+       <a s=25>MAYCHANGE</a> <a s=31>SOME_FLAGS</a>,, <a s=25>MAYCHANGE</a> [memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>ciphertext</v>])`</t>,
+
+  <c>(* Convert C_ARGUMENTS to reading registers x0, x1, x2 and expand SOME_FLAGS *)</c>
+  <a s=32>REWRITE_TAC</a>[<a s=33>C_ARGUMENTS</a>; <a s=34>SOME_FLAGS</a>] <a s=35>THEN</a>
+
+  <c>(* Find the length of the program using a Conversion *)</c>
+  <a s=32>REWRITE_TAC</a> [(<a s=36>REWRITE_CONV</a> [<a s=1>aes256_encrypt_mc</a>] <a s=37>THENC</a> <a s=38>LENGTH_CONV</a>) <t>`<a s=9>LENGTH</a> aes256_encrypt_mc`</t>] <a s=35>THEN</a>
+
+ <c>(* Strips the outermost universal quantifier from the conclusion of a goal *)</c>
+  <a s=39>REPEAT</a> <a s=40>STRIP_TAC</a> <a s=35>THEN</a>
+  <c>(* Start symbolic execution with state 's0' *)</c>
+  <a s=41>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=35>THEN</a>
+  <c>(* Symbolic execution *)</c>
+  <a s=42>ARM_STEPS_TAC</a> <a s=3>AES256_ENCRYPT_EXEC</a> (1<a s=43>--</a>6) <a s=35>THEN</a>
+  <a s=42>ARM_STEPS_TAC</a> <a s=3>AES256_ENCRYPT_EXEC</a> (7<a s=43>--</a>59) <a s=35>THEN</a>
+  <c>(* Returned; Finalize symbolic execution. *)</c>
+  <a s=44>ENSURES_FINAL_STATE_TAC</a> <a s=35>THEN</a>
+
+  <c>(* Use ASM_REWRITE_TAC[] to rewrite the goal using equalities in assumptions. *)</c>
+  <a s=45>ASM_REWRITE_TAC</a>[] <a s=35>THEN</a>
+  <c>(* Use the specs to expand defintions *)</c>
+  <a s=32>REWRITE_TAC</a> [<a s=46>aes256_encrypt</a>] <a s=35>THEN</a>
+
+  <c>(* Replace the elements selection, EL, with the selected element
+     from the key round list. *)</c>
+  <a s=32>REWRITE_TAC</a> <m c=1>EL_15_128_CLAUSES</m> <a s=35>THEN</a>
+
+  <c>(* Expand definitions and evaluate `let` terms. *)</c>
+  <a s=32>REWRITE_TAC</a> [<a s=49>aes256_encrypt_round</a>; <a s=50>aese</a>; <a s=51>aesmc</a>] <a s=35>THEN</a>
+  <a s=52>CONV_TAC</a> (<a s=53>TOP_DEPTH_CONV</a> <a s=54>let_CONV</a>) <a s=35>THEN</a>
+
+  <c>(* Evaluate the logical expression on both sides as a gate circuit between bits. *)</c>
+  <a s=55>BITBLAST_TAC</a>
+  <c>(* Alternatively, use the XOR symmetry *)</c>
+  <c>(* GEN_REWRITE_TAC LAND_CONV [WORD_XOR_SYM] THEN
+    REFL_TAC *)</c>
+);;
+
+<c>(******************************************************************************
+  AES-256 decryption proof.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/utils/aes_decrypt_spec.ml.html"><g>"arm/proofs/utils/aes_decrypt_spec.ml"</g></a>;;
+
+<c>(* The following program performs an AES-256 decryption,
+   with the following differences from encryption (see tutorial/aes_encrypt.ml):
+
+   procedure EQINVCIPHER(in, Nr, dw) is the one used from the standard in order
+   to be able to use the same round keys in the same order as with encrypt.
+
+   The instructions AESD and AESIMC form one AES decryption round:
+   AESD: AESInvSubBytes(AESInvShiftRows(operand1 XOR operand2),   // XOR = AddRoundKey
+   AESIMC: AESInvMixColumns(operand)
+   The last round doesn't use AESIMC, only AESD and XOR.
+*)</c>
+
+<k>let</k> <d s=56>aes256_decrypt_mc</d> = <a s=2>define_assert_from_elf</a> <g>"aes256_decrypt_mc"</g> <g>"arm/tutorial/aes_decrypt.o"</g>
+[
+  0xb940f046;       <c>(* arm_LDR W6 X2 (Immediate_Offset (word 240)) *)</c>
+  0x4cdf7040;       <c>(* arm_LDR Q0 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4cdf7041;       <c>(* arm_LDR Q1 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x4c407026;       <c>(* arm_LDR Q6 X1 No_Offset *)</c>
+  0x510008c6;       <c>(* arm_SUB W6 W6 (rvalue (word 2)) *)</c>
+  0x4e285806;       <c>(* arm_AESD Q6 Q0 *)</c>
+  0x4e2878c6;       <c>(* arm_AESIMC Q6 Q6 *)</c>
+  0x4cdf7840;       <c>(* arm_LDR Q0 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x710008c6;       <c>(* arm_SUBS W6 W6 (rvalue (word 2)) *)</c>
+  0x4e285826;       <c>(* arm_AESD Q6 Q1 *)</c>
+  0x4e2878c6;       <c>(* arm_AESIMC Q6 Q6 *)</c>
+  0x4cdf7841;       <c>(* arm_LDR Q1 X2 (Postimmediate_Offset (word 16)) *)</c>
+  0x54ffff2c;       <c>(* arm_BGT (word 2097124) *)</c>
+  0x4e285806;       <c>(* arm_AESD Q6 Q0 *)</c>
+  0x4e2878c6;       <c>(* arm_AESIMC Q6 Q6 *)</c>
+  0x4c407840;       <c>(* arm_LDR Q0 X2 No_Offset *)</c>
+  0x4e285826;       <c>(* arm_AESD Q6 Q1 *)</c>
+  0x6e201cc6;       <c>(* arm_EOR_VEC Q6 Q6 Q0 128 *)</c>
+  0x4c007806        <c>(* arm_STR Q6 X0 No_Offset *)</c>
+];;
+
+<k>let</k> <d s=57>AES256_DECRYPT_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=56>aes256_decrypt_mc</a>;;
+
+<k>let</k> <d s=58>AES256_DECRYPT_CORRECT</d> = <a s=6>prove</a>(
+  <t>`forall <v>plaintext</v> <v>ciphertext</v> <v>key</v> <v>ib</v> <v>k0</v> <v>k1</v> <v>k2</v> <v>k3</v> <v>k4</v> <v>k5</v> <v>k6</v> <v>k7</v> <v>k8</v> <v>k9</v> <v>k10</v> <v>k11</v> <v>k12</v> <v>k13</v> <v>k14</v> <v>pc</v>.
+    <a s=7>nonoverlapping</a> (<a s=8>word</a> <v>pc</v>,<a s=9>LENGTH</a> aes256_decrypt_mc) (<v>plaintext</v>,16)
+    <a s=10>==&gt;</a> <a s=11>ensures</a> <a s=12>arm</a>
+      // precondition
+      (\<v>s</v>. <a s=13>aligned_bytes_loaded</a> <v>s</v> (<a s=8>word</a> <v>pc</v>) aes256_decrypt_mc <a s=14>/\</a>
+           <a s=15>read</a> PC <v>s</v> = <a s=8>word</a> <v>pc</v> <a s=14>/\</a>
+           // uses the C ABI which puts the arguments in their <a s=16>order</a> in registers x0 to x7.
+           // Here only 3 arguments are passed in.
+           <a s=17>C_ARGUMENTS</a> [<v>plaintext</v>; <v>ciphertext</v>; <v>key</v>] <v>s</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>ciphertext</v>) <v>s</v> = <v>ib</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=20>bytes32</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 240))) <v>s</v> = <a s=8>word</a> 14 <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>key</v>) <v>s</v> = <v>k0</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 16))) <v>s</v> = <v>k1</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 32))) <v>s</v> = <v>k2</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 48))) <v>s</v> = <v>k3</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 64))) <v>s</v> = <v>k4</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 80))) <v>s</v> = <v>k5</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 96))) <v>s</v> = <v>k6</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 112))) <v>s</v> = <v>k7</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 128))) <v>s</v> = <v>k8</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 144))) <v>s</v> = <v>k9</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 160))) <v>s</v> = <v>k10</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 176))) <v>s</v> = <v>k11</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 192))) <v>s</v> = <v>k12</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 208))) <v>s</v> = <v>k13</v> <a s=14>/\</a>
+           <a s=15>read</a>(memory <a s=18>:&gt;</a> <a s=19>bytes128</a> (<a s=21>word_add</a> <v>key</v> (<a s=8>word</a> 224))) <v>s</v> = <v>k14</v>)
+      // postcondition
+      (\<v>s</v>. <a s=15>read</a> PC <v>s</v> = <a s=8>word</a> (<v>pc</v> <m c=0>+</m> <a s=9>LENGTH</a> aes256_decrypt_mc) <a s=14>/\</a>
+           <a s=15>read</a> (memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>plaintext</v>) <v>s</v> =
+             <a s=59>aes256_decrypt</a> <v>ib</v> [<v>k0</v>; <v>k1</v>; <v>k2</v>; <v>k3</v>; <v>k4</v>; <v>k5</v>; <v>k6</v>; <v>k7</v>; <v>k8</v>; <v>k9</v>; <v>k10</v>; <v>k11</v>; <v>k12</v>; <v>k13</v>; <v>k14</v>]
+        )
+      // Registers (and memory locations) that may change after execution
+      (<a s=25>MAYCHANGE</a> [PC;<a s=27>X6</a>;<a s=26>X2</a>] ,, <a s=25>MAYCHANGE</a> [<a s=28>Q0</a>; <a s=29>Q1</a>; <a s=30>Q6</a>],,
+       <a s=25>MAYCHANGE</a> [memory <a s=18>:&gt;</a> <a s=19>bytes128</a> <v>plaintext</v>],,
+       <a s=25>MAYCHANGE</a> <a s=31>SOME_FLAGS</a>,, <a s=25>MAYCHANGE</a> [events])`</t>,
+
+  <a s=60>MAP_EVERY</a> <a s=61>X_GEN_TAC</a>
+   [<t>`plaintext:<a s=62>int64</a>`</t>; <t>`ciphertext:<a s=62>int64</a>`</t>; <t>`key:<a s=62>int64</a>`</t>;
+    <t>`ib:<a s=63>int128</a>`</t>; <t>`k0:<a s=63>int128</a>`</t>; <t>`k1:<a s=63>int128</a>`</t>; <t>`k2:<a s=63>int128</a>`</t>;
+    <t>`k3:<a s=63>int128</a>`</t>; <t>`k4:<a s=63>int128</a>`</t>; <t>`k5:<a s=63>int128</a>`</t>; <t>`k6:<a s=63>int128</a>`</t>;
+    <t>`k7:<a s=63>int128</a>`</t>; <t>`k8:<a s=63>int128</a>`</t>; <t>`k9:<a s=63>int128</a>`</t>; <t>`k10:<a s=63>int128</a>`</t>;
+    <t>`k11:<a s=63>int128</a>`</t>; <t>`k12:<a s=63>int128</a>`</t>; <t>`k13:<a s=63>int128</a>`</t>; <t>`k14:<a s=63>int128</a>`</t>; <t>`pc:<a s=64>num</a>`</t>] <a s=35>THEN</a>
+
+  <c>(* Convert C_ARGUMENTS to reading registers x0, x1, x2 and expand SOME_FLAGS *)</c>
+  <a s=32>REWRITE_TAC</a>[<a s=33>C_ARGUMENTS</a>; <a s=34>SOME_FLAGS</a>] <a s=35>THEN</a>
+
+  <c>(* Find the length of the program using a Conversion *)</c>
+  <a s=32>REWRITE_TAC</a> [(<a s=36>REWRITE_CONV</a> [<a s=56>aes256_decrypt_mc</a>] <a s=37>THENC</a> <a s=38>LENGTH_CONV</a>) <t>`<a s=9>LENGTH</a> aes256_decrypt_mc`</t>] <a s=35>THEN</a>
+  <a s=65>DISCH_THEN</a>(<a s=66>REPEAT_TCL</a> <a s=67>CONJUNCTS_THEN</a> <a s=68>ASSUME_TAC</a>) <a s=35>THEN</a>
+
+  <c>(* Start symbolic execution with state 's0' *)</c>
+  <a s=41>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=35>THEN</a>
+  <c>(* Symbolic execution of all instructions *)</c>
+  <a s=69>ARM_ACCSTEPS_TAC</a> <a s=57>AES256_DECRYPT_EXEC</a> [] (1<a s=43>--</a>59) <a s=35>THEN</a>
+  <c>(* Returned; Finalize symbolic execution. *)</c>
+  <a s=44>ENSURES_FINAL_STATE_TAC</a> <a s=35>THEN</a>
+  <c>(* Use ASM_REWRITE_TAC[] to rewrite the goal using equalities in assumptions. *)</c>
+  <a s=45>ASM_REWRITE_TAC</a>[] <a s=35>THEN</a>
+
+  <c>(* Use the specs to expand defintions *)</c>
+  <a s=32>REWRITE_TAC</a> [<a s=70>aes256_decrypt</a>] <a s=35>THEN</a>
+
+  <c>(* Replace the elements selection, EL, with the selected element
+     from the key round list. *)</c>
+  <a s=32>REWRITE_TAC</a> <m c=1>EL_15_128_CLAUSES</m> <a s=35>THEN</a>
+
+  <c>(* Expand definitions and evaluate `let` terms *)</c>
+  <a s=32>REWRITE_TAC</a> [<a s=71>aes256_decrypt_round</a>] <a s=35>THEN</a>
+  <a s=52>CONV_TAC</a>(<a s=53>TOP_DEPTH_CONV</a> <a s=54>let_CONV</a>) <a s=35>THEN</a>
+  <a s=32>REWRITE_TAC</a> [<a s=72>aesd</a>;<a s=73>aesimc</a>] <a s=35>THEN</a>
+  <a s=74>GEN_REWRITE_TAC</a> <a s=75>LAND_CONV</a> [<a s=76>WORD_XOR_SYM</a>] <a s=35>THEN</a>
+  <a s=77>REFL_TAC</a>
+);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[517,""],[370,"../proofs/decode.ml.html"],[128,"../proofs/arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[559,"../../common/overlap.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[89,"../../../hol-light/lists.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[45,"../../../hol-light/Library/pocklington.ml.html"],[387,"../proofs/instruction.ml.html"],[536,"../../common/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[491,"../proofs/utils/aes_encrypt_spec.ml.html"],[109,"../../../hol-light/simp.ml.html"],[70,"../../../hol-light/equal.ml.html"],[88,"../../../hol-light/lib.ml.html"],[490,"../proofs/utils/aes_decrypt_spec.ml.html"],[489,"../proofs/utils/aes.ml.html"],[98,"../../../hol-light/pair.ml.html"],[97,"../../../hol-light/nums.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,36,0],[2,2162,75],[1,69,1],[3,79,6],[1,71,2],[4,907,115],[5,680,78],[6,535,956],[7,43,153],[8,159,69],[9,1248,209],[3,138,84],[10,91,28],[8,98,68],[11,76,51],[12,1614,238],[13,593,749],[11,121,54],[14,1835,343],[14,1827,341],[6,2165,981],[15,105,570],[16,49,270],[17,64,8],[9,631,204],[13,97,586],[13,101,590],[13,256,658],[13,257,659],[13,262,664],[13,580,748],[18,666,55],[13,592,196],[13,579,195],[4,134,8],[18,627,41],[19,101,14],[7,752,137],[4,183,16],[4,688,89],[9,1291,133],[3,539,41],[20,188,33],[9,2327,165],[18,675,59],[17,63,1],[21,124,5],[17,162,5],[17,55,0],[22,7,0],[22,10,1],[4,350,46],[19,217,34],[23,486,57],[6,8941,939],[1,163,3],[1,186,4],[1,188,5],[21,43,8],[4,192,19],[4,472,62],[6,422,1039],[6,423,1040],[24,62,38],[4,639,79],[4,218,25],[4,629,76],[4,249,32],[3,553,45],[21,42,1],[21,34,0],[22,12,2],[22,15,3],[18,662,53],[19,145,23],[6,4784,635],[4,366,47]];window.HOLDOC_SETS=[[22,23],[47,48]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

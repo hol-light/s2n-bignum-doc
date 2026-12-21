@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/x86-sse-lemmas.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/x86-sse-lemmas.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/x86-sse-lemmas.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-theorem"><a href="#L16" title="SAIL_HL_X86_SSE_READ">SAIL_HL_X86_SSE_READ</a></li>
+<li class="k-theorem"><a href="#L30" title="SAIL_HL_X86_SSE_WRITE">SAIL_HL_X86_SSE_WRITE</a></li>
+<li class="k-value"><a href="#L51" title="SAIL_HL_X86_SSE_REWRITES">SAIL_HL_X86_SSE_REWRITES</a></li>
+<li class="k-value"><a href="#L59" title="SAIL_HL_X86_SSE_STATEMENT">SAIL_HL_X86_SSE_STATEMENT</a></li></ul></details>
+<details open><summary>Loads (2)</summary><ul><li><a href="../../../x86/proofs/base.ml.html">x86/proofs/base.ml</a></li><li><a href="x86-vector-lemmas.ml.html">tools/sail/proofs/x86-vector-lemmas.ml</a></li></ul></details>
+<details><summary>Loaded by (4)</summary><ul><li><a href="../generated/x86-aes.ml.html">tools/sail/generated/x86-aes.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/x86-sse.ml.html">tools/sail/generated/x86-sse.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="x86-aes.ml.html">tools/sail/proofs/x86-aes.ml</a></li><li><a href="x86-sse.ml.html">tools/sail/proofs/x86-sse.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="79"></pre><pre class="src"><c>(* Facts about s2n-bignum's SSE register view, shared by the legacy SSE
+   and AES-NI suites.
+
+   A legacy-encoded instruction changes only the low 128 bits of a vector
+   register and keeps the other bits; s2n-bignum's SIMD128_SSE is the
+   component simdregisters :&gt; element r :&gt; bottom_256 :&gt; bottom_128. A VEX
+   instruction clears the rest, as SIMD128 does. Sail's legacy bodies
+   assign `ZMM[xreg][127..0]`, which the translator maps to a write of
+   the whole 512-bit element `simdregisters :&gt; element r` with
+   `word_insert` of the new low half. These lemmas turn SIMD128_SSE into
+   the same two forms: a read of its low 128 bits, which equals a read of
+   SIMD128 (the one that Sail's read_simd cut uses), and that insertion. *)</c>
+<a s=0>needs</a> <a href="../../../x86/proofs/base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="x86-vector-lemmas.ml.html"><g>"tools/sail/proofs/x86-vector-lemmas.ml"</g></a>;;
+
+<k>let</k> <d s=1>SAIL_HL_X86_SSE_READ</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a>(<v>r</v>:5 <a s=4>word</a>) (<v>s</v>:x86state).
+    <a s=5>read</a> (simdregisters <a s=6>:&gt;</a> <a s=7>element</a> <v>r</v> <a s=6>:&gt;</a> <a s=8>bottom_256</a> <a s=6>:&gt;</a> <a s=9>bottom_128</a>) <v>s</v> =
+    <a s=5>read</a> (<a s=10>SIMD128</a> (Simdreg <v>r</v> Lower_128)) <v>s</v>`</t>,
+  <a s=11>REPEAT</a> <a s=12>GEN_TAC</a> <a s=13>THEN</a>
+  <a s=14>REWRITE_TAC</a>[<a s=15>SIMD128</a>; <a s=16>COMPONENT_COMPOSE_ASSOC</a>; <a s=17>READ_BOTTOM_128</a>;
+              <a s=18>READ_BOTTOM_256</a>; <a s=19>READ_ZEROTOP_128</a>;
+              <a s=20>READ_ZEROTOP_256</a>] <a s=13>THEN</a>
+  <a s=14>REWRITE_TAC</a>[<a s=21>WORD_EQ_BITS_ALT</a>; <a s=22>BIT_WORD_ZX</a>; <a s=23>BIT_WORD_SUBWORD</a>] <a s=13>THEN</a>
+  <a s=24>CONV_TAC</a>(<a s=25>DEPTH_CONV</a> <a s=26>DIMINDEX_CONV</a>) <a s=13>THEN</a> <a s=24>CONV_TAC</a> <a s=27>NUM_REDUCE_CONV</a> <a s=13>THEN</a>
+  <a s=14>REWRITE_TAC</a>[<a s=28>ADD_CLAUSES</a>] <a s=13>THEN</a>
+  <a s=11>REPEAT</a> <a s=29>STRIP_TAC</a> <a s=13>THEN</a>
+  <a s=30>ASM_SIMP_TAC</a>[<a s=31>ARITH_RULE</a> <t>`i <m c=0>&lt;</m> 128 <a s=35>==&gt;</a> i <m c=0>&lt;</m> 256 <a s=36>/\</a> i <m c=0>&lt;</m> 512 <a s=36>/\</a> <a s=37>MIN</a> i 256 = i`</t>]);;
+
+<k>let</k> <d s=38>SAIL_HL_X86_SSE_WRITE</d> = <a s=2>prove</a>
+ (<t>`<a s=3>!</a>(<v>r</v>:5 <a s=4>word</a>) (<v>s</v>:x86state) <v>y</v>.
+    <a s=39>write</a> (simdregisters <a s=6>:&gt;</a> <a s=7>element</a> <v>r</v> <a s=6>:&gt;</a> <a s=8>bottom_256</a> <a s=6>:&gt;</a> <a s=9>bottom_128</a>) <v>y</v> <v>s</v> =
+    <a s=39>write</a> (simdregisters <a s=6>:&gt;</a> <a s=7>element</a> <v>r</v>)
+      (<a s=40>word_insert</a> (<a s=5>read</a> (simdregisters <a s=6>:&gt;</a> <a s=7>element</a> <v>r</v>) <v>s</v>) (0,128) <v>y</v>) <v>s</v>`</t>,
+  <a s=11>REPEAT</a> <a s=12>GEN_TAC</a> <a s=13>THEN</a>
+  <a s=14>REWRITE_TAC</a>[<a s=16>COMPONENT_COMPOSE_ASSOC</a>; <a s=41>WRITE_BOTTOM_128</a>;
+              <a s=42>WRITE_BOTTOM_256</a>; <a s=18>READ_BOTTOM_256</a>] <a s=13>THEN</a>
+  <a s=43>AP_THM_TAC</a> <a s=13>THEN</a> <a s=44>AP_TERM_TAC</a> <a s=13>THEN</a>
+  <a s=45>SPEC_TAC</a>(<t>`<a s=5>read</a> (simdregisters <a s=6>:&gt;</a> <a s=7>element</a> r) (s:x86state):512 <a s=4>word</a>`</t>,
+           <t>`d:512 <a s=4>word</a>`</t>) <a s=13>THEN</a>
+  <a s=12>GEN_TAC</a> <a s=13>THEN</a> <a s=45>SPEC_TAC</a>(<t>`y:128 <a s=4>word</a>`</t>,<t>`y:128 <a s=4>word</a>`</t>) <a s=13>THEN</a> <a s=12>GEN_TAC</a> <a s=13>THEN</a>
+  <a s=14>REWRITE_TAC</a>[<a s=21>WORD_EQ_BITS_ALT</a>; <a s=46>BIT_WORD_JOIN</a>; <a s=23>BIT_WORD_SUBWORD</a>;
+              <a s=47>BIT_WORD_INSERT</a>] <a s=13>THEN</a>
+  <a s=24>CONV_TAC</a>(<a s=25>DEPTH_CONV</a> <a s=26>DIMINDEX_CONV</a>) <a s=13>THEN</a> <a s=24>CONV_TAC</a> <a s=27>NUM_REDUCE_CONV</a> <a s=13>THEN</a>
+  <a s=24>CONV_TAC</a> <a s=48>EXPAND_CASES_CONV</a> <a s=13>THEN</a> <a s=24>CONV_TAC</a> <a s=27>NUM_REDUCE_CONV</a> <a s=13>THEN</a>
+  <a s=14>REWRITE_TAC</a>[]);;
+
+<c>(* The statement of one legacy SSE form is s2n-bignum's relation applied
+   to SIMD128_SSE components. Both facts above are rewrites of that
+   component. *)</c>
+<k>let</k> <d s=49>SAIL_HL_X86_SSE_REWRITES</d> =
+  [<a s=1>SAIL_HL_X86_SSE_READ</a>; <a s=38>SAIL_HL_X86_SSE_WRITE</a>];;
+
+<c>(* The statement of one form: the generated root applied to its fields is
+   s2n-bignum's relation applied to the operand components. "S" is the
+   legacy SSE view of a vector register, "X" the VEX view, a general
+   register operand is the 32- or 64-bit view with the architectural
+   upper-half clearing, and an immediate is a read-only value. *)</c>
+<k>let</k> <d s=50>SAIL_HL_X86_SSE_STATEMENT</d>
+    (root, source, instruction, target, parameters, operands) =
+  <k>let</k> component (kind, width, argument) =
+    <k>match</k> <a href="#L61">kind</a> <k>with</k>
+    | <g>"S"</g> -&gt; Printf.sprintf
+        <g>"(SIMD128_SSE (Simdreg (word_zx %s:5 word) Lower_128))"</g> <a href="#L61">argument</a>
+    | <g>"X"</g> -&gt; Printf.sprintf
+        <g>"(SIMD%d (Simdreg (word_zx %s:5 word) Lower_%d))"</g> <a href="#L61">width</a> <a href="#L61">argument</a> <a href="#L61">width</a>
+    | <g>"G"</g> <k>when</k> <a href="#L61">width</a> = 32 -&gt;
+        Printf.sprintf <g>"(GPR32_Z (Gpr %s Lower_32))"</g> <a href="#L61">argument</a>
+    | <g>"G"</g> -&gt; Printf.sprintf <g>"(GPR64 (Gpr %s Full_64))"</g> <a href="#L61">argument</a>
+    | _ -&gt; Printf.sprintf <g>"(rvalue %s)"</g> <a href="#L61">argument</a> <k>in</k>
+  <k>let</k> quantified = String.concat <g>""</g>
+    (<a s=51>map</a> (<k>fun</k> (name, bits) -&gt; Printf.sprintf <g>"!%s:%d word. "</g> <a href="#L72">name</a> <a href="#L72">bits</a>)
+         <a href="#L60">parameters</a>) <k>in</k>
+  <a s=52>parse_term</a>
+    (<a href="#L71">quantified</a> ^ <g>"!s t:x86state. "</g> ^ fst(<a s=53>dest_const</a>(fst(<a s=54>strip_comb</a>
+       (<a s=55>lhand</a>(snd(<a s=56>strip_forall</a>(<a s=57>concl</a> <a href="#L60">source</a>))))))) ^ <g>" "</g> ^
+     String.concat <g>" "</g> (<a s=51>map</a> fst <a href="#L60">parameters</a>) ^ <g>" s t &lt;=&gt; x86_"</g> ^
+     <a href="#L60">instruction</a> ^ <g>" "</g> ^ String.concat <g>" "</g> (<a s=51>map</a> <a href="#L61">component</a> <a href="#L60">operands</a>) ^
+     <g>" s t"</g>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[799,""],[112,"../../../../hol-light/tactics.ml.html"],[60,"../../../../hol-light/bool.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[31,"../../../../hol-light/Library/components.ml.html"],[536,"../../../common/components.ml.html"],[1192,"../../../x86/proofs/x86.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[85,"../../../../hol-light/int.ml.html"],[105,"../../../../hol-light/realax.ml.html"],[88,"../../../../hol-light/lib.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[58,"../../../../hol-light/basics.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,16,0],[2,907,115],[3,244,70],[4,397,1034],[5,76,51],[5,121,54],[6,398,314],[6,560,319],[6,567,321],[7,2902,1068],[2,183,16],[2,518,65],[2,134,8],[8,666,55],[7,2901,430],[5,125,27],[6,601,86],[6,606,87],[6,1418,154],[6,1448,159],[4,434,71],[4,3602,507],[4,3932,549],[2,350,46],[9,215,32],[10,388,66],[11,1478,40],[12,60,4],[2,688,89],[8,738,76],[13,2159,492],[13,78,565],[14,1767,256],[12,278,274],[3,159,69],[3,98,68],[12,295,278],[1,30,1],[5,79,52],[4,4256,1011],[6,778,91],[6,794,92],[2,396,51],[2,392,50],[2,466,61],[4,3861,541],[4,4261,578],[11,1511,45],[1,51,2],[1,59,3],[15,48,12],[16,564,24],[17,282,29],[18,106,12],[9,22,0],[18,332,44],[17,492,52]];window.HOLDOC_SETS=[[32,33,34]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

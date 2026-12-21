@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/polyval_ghash.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/polyval_ghash.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/polyval_ghash.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (39)</summary><ul class="outline"><li class="k-definition"><a href="#L34" title="polyval_dot">polyval_dot</a></li>
+<li class="k-constant"><a href="#L35" title="polyval_dot">polyval_dot</a></li>
+<li class="k-theorem"><a href="#L39" title="POLYVAL_DOT_CORRECT">POLYVAL_DOT_CORRECT</a></li>
+<li class="k-definition"><a href="#L61" title="ghash_polyval_acc">ghash_polyval_acc</a></li>
+<li class="k-constant"><a href="#L62" title="ghash_polyval_acc">ghash_polyval_acc</a></li>
+<li class="k-theorem"><a href="#L67" title="GHASH_ACC_APPEND">GHASH_ACC_APPEND</a></li>
+<li class="k-theorem"><a href="#L73" title="BOOL_POLY_MUL_COMM23">BOOL_POLY_MUL_COMM23</a></li>
+<li class="k-theorem"><a href="#L82" title="COMM23_SPEC">COMM23_SPEC</a></li>
+<li class="k-theorem"><a href="#L95" title="ASSOC_SPEC">ASSOC_SPEC</a></li>
+<li class="k-theorem"><a href="#L108" title="ASSOC_REV_SPEC">ASSOC_REV_SPEC</a></li>
+<li class="k-theorem"><a href="#L120" title="INNER_CONG">INNER_CONG</a></li>
+<li class="k-theorem"><a href="#L174" title="GHASH_POLYVAL_ACC_2">GHASH_POLYVAL_ACC_2</a></li>
+<li class="k-definition"><a href="#L256" title="h_power">h_power</a></li>
+<li class="k-constant"><a href="#L257" title="h_power">h_power</a></li>
+<li class="k-definition"><a href="#L260" title="ghash_wide">ghash_wide</a></li>
+<li class="k-constant"><a href="#L261" title="ghash_wide">ghash_wide</a></li>
+<li class="k-value"><a href="#L266" title="WORD_XOR_0">WORD_XOR_0</a></li>
+<li class="k-theorem"><a href="#L272" title="LHS_ASSOC">LHS_ASSOC</a></li>
+<li class="k-theorem"><a href="#L284" title="RHS_ASSOC">RHS_ASSOC</a></li>
+<li class="k-theorem"><a href="#L296" title="MID_COMM">MID_COMM</a></li>
+<li class="k-theorem"><a href="#L305" title="INNER_CONG_GEN">INNER_CONG_GEN</a></li>
+<li class="k-theorem"><a href="#L354" title="GHASH_POLYVAL_ACC_BATCHED">GHASH_POLYVAL_ACC_BATCHED</a></li>
+<li class="k-definition"><a href="#L454" title="karatsuba_mid">karatsuba_mid</a></li>
+<li class="k-constant"><a href="#L455" title="karatsuba_mid">karatsuba_mid</a></li>
+<li class="k-definition"><a href="#L459" title="byteswap128">byteswap128</a></li>
+<li class="k-constant"><a href="#L460" title="byteswap128">byteswap128</a></li>
+<li class="k-definition"><a href="#L470" title="POLYVAL_TWIST_CONST">POLYVAL_TWIST_CONST</a></li>
+<li class="k-constant"><a href="#L471" title="POLYVAL_TWIST_CONST">POLYVAL_TWIST_CONST</a></li>
+<li class="k-definition"><a href="#L473" title="ghash_twist">ghash_twist</a></li>
+<li class="k-constant"><a href="#L474" title="ghash_twist">ghash_twist</a></li>
+<li class="k-theorem"><a href="#L480" title="BIT_WORD_2_128">BIT_WORD_2_128</a></li>
+<li class="k-theorem"><a href="#L486" title="POLY_OF_WORD_2">POLY_OF_WORD_2</a></li>
+<li class="k-value"><a href="#L509" title="WORD_PMUL_1">WORD_PMUL_1</a></li>
+<li class="k-theorem"><a href="#L512" title="PMUL_2_AS_SHL">PMUL_2_AS_SHL</a></li>
+<li class="k-theorem"><a href="#L522" title="SUBWORD_SHL_ZX">SUBWORD_SHL_ZX</a></li>
+<li class="k-theorem"><a href="#L527" title="USHR_SHL_ZX_T">USHR_SHL_ZX_T</a></li>
+<li class="k-theorem"><a href="#L532" title="USHR_SHL_ZX_F">USHR_SHL_ZX_F</a></li>
+<li class="k-theorem"><a href="#L537" title="TWIST_WORD_IDENTITY">TWIST_WORD_IDENTITY</a></li>
+<li class="k-theorem"><a href="#L552" title="GHASH_TWIST_CORRECT">GHASH_TWIST_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="polyval.ml.html">common/polyval.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="../arm/proofs/utils/aes_gcm_spec.ml.html">arm/proofs/utils/aes_gcm_spec.ml</a></li><li><a href="ghash_nist_bridge.ml.html">common/ghash_nist_bridge.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="578"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* GHASH specification and Horner unrolling lemma.                           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Defines the POLYVAL dot operation and GHASH Horner iteration in terms     *)</c>
+<c>(* of polynomial arithmetic mod Q(x), then proves GHASH_POLYVAL_ACC_2:       *)</c>
+<c>(* the 2-block Horner-to-batched equality.                                   *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Key definitions:                                                          *)</c>
+<c>(*   polyval_dot a b    = prop3(pmul(a,b)) = a*b*x^{-128} mod Q(x)           *)</c>
+<c>(*   ghash_polyval_acc h acc xs = Horner iteration (left fold)               *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Key theorems:                                                             *)</c>
+<c>(*   POLYVAL_DOT_CORRECT: dot(a,b)*x^128 == a*b (mod Q)                      *)</c>
+<c>(*   GHASH_ACC_APPEND: left fold splits over APPEND                          *)</c>
+<c>(*   INNER_CONG: (a+b) * dot(h,h) == dot(a XOR b, h) * h  (mod Q)            *)</c>
+<c>(*   GHASH_POLYVAL_ACC_2: 2-block Horner equals batched form                 *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Q(x) structural facts (integral domain, cancellation,                     *)</c>
+<c>(* congruence-to-word-equality) live in common/polyval.ml.                   *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="polyval.ml.html"><g>"common/polyval.ml"</g></a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The POLYVAL "dot" operation: dot(a,b) = a * b * x^{-128} mod Q(x).        *)</c>
+<c>(* Defined computationally as prop3(pmul(a,b)).                              *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=1>polyval_dot</d> = <m c=0>new_definition</m>
+ <t>`<d s=4>polyval_dot</d> (a:128 <a s=5>word</a>) (b:128 <a s=5>word</a>) : 128 <a s=5>word</a> =
+  <a s=6>polyval_reduce_prop3</a> (<a s=7>word_pmul</a> a b : 256 <a s=5>word</a>)`</t>;;
+
+<c>(* dot(a,b) * x^128 == a * b (mod Q(x))                                      *)</c>
+<k>let</k> <d s=8>POLYVAL_DOT_CORRECT</d> = <a s=9>prove</a>
+ (<t>`<a s=10>!</a><v>a</v> <v>b</v> : 128 <a s=5>word</a>.
+   (<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+     (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> <v>a</v> <v>b</v>))
+     (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128)
+    <a s=18>==</a> <a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> <v>a</v>) (<a s=13>poly_of_word</a> <v>b</v>))
+   (<a s=19>mod_polyval</a>)`</t>,
+  <a s=20>REPEAT</a> <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=23>REWRITE_TAC</a>[<a s=1>polyval_dot</a>] <a s=22>THEN</a>
+  <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+  <a s=26>EXISTS_TAC</a>
+    <t>`<a s=13>poly_of_word</a> (<a s=7>word_pmul</a> (a:128 <a s=5>word</a>) (b:128 <a s=5>word</a>) : 256 <a s=5>word</a>)`</t> <a s=22>THEN</a>
+  <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+   [<a s=23>REWRITE_TAC</a>[<a s=29>POLYVAL_REDUCE_PROP3_CORRECT</a>];
+    <a s=23>REWRITE_TAC</a>[<a s=30>GSYM</a> <a s=31>pmul_128_256</a>; <a s=32>MOD_POLYVAL_REFL</a>;
+                <a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>]]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* GHASH Horner iteration (left fold over block list).                       *)</c>
+<c>(* ghash_polyval_acc h acc [X1;X2;...;Xn] processes X1 first, Xn last.       *)</c>
+<c>(* This matches the NIST GHASH specification order.                          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=35>ghash_polyval_acc</d> = <a s=36>define</a>
+ <t>`<d s=37>ghash_polyval_acc</d> (h:128 <a s=5>word</a>) (acc:128 <a s=5>word</a>) [] = acc <a s=38>/\</a>
+  <a s=37>ghash_polyval_acc</a> h acc (CONS x xs) =
+    <a s=37>ghash_polyval_acc</a> h (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> acc x) h) xs`</t>;;
+
+<c>(* APPEND splits the fold *)</c>
+<k>let</k> <d s=40>GHASH_ACC_APPEND</d> = <a s=9>prove</a>
+ (<t>`<a s=10>!</a><v>h</v> <v>xs</v> <v>ys</v> <v>acc</v>. <a s=37>ghash_polyval_acc</a> <v>h</v> <v>acc</v> (<a s=41>APPEND</a> <v>xs</v> <v>ys</v>) =
+                 <a s=37>ghash_polyval_acc</a> <v>h</v> (<a s=37>ghash_polyval_acc</a> <v>h</v> <v>acc</v> <v>xs</v>) <v>ys</v>`</t>,
+  <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=42>LIST_INDUCT_TAC</a> <a s=22>THEN</a>
+  <a s=43>ASM_REWRITE_TAC</a>[<a s=44>APPEND</a>; <a s=35>ghash_polyval_acc</a>]);;
+
+<k>let</k> <d s=45>BOOL_POLY_MUL_COMM23</d> = <a s=9>prove</a>
+ (<t>`<a s=10>!</a><v>a</v> <v>b</v> <v>c</v>. <v>a</v> <a s=46>IN</a> <a s=47>ring_carrier</a> <a s=12>bool_poly</a> <a s=38>/\</a>
+           <v>b</v> <a s=46>IN</a> <a s=47>ring_carrier</a> <a s=12>bool_poly</a> <a s=38>/\</a>
+           <v>c</v> <a s=46>IN</a> <a s=47>ring_carrier</a> <a s=12>bool_poly</a>
+           <a s=48>==&gt;</a> <a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=11>ring_mul</a> <a s=12>bool_poly</a> <v>a</v> <v>b</v>) <v>c</v> =
+               <a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=11>ring_mul</a> <a s=12>bool_poly</a> <v>a</v> <v>c</v>) <v>b</v>`</t>,
+  <a s=49>MESON_TAC</a>[<a s=50>RING_MUL_ASSOC</a>; <a s=51>RING_MUL_SYM</a>; <a s=33>RING_MUL</a>]);;
+
+<c>(* Specific ring equalities for the 2-block Horner proof *)</c>
+<k>let</k> <d s=52>COMM23_SPEC</d> = <a s=9>prove</a>
+ (<t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+     (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+       (<a s=13>poly_of_word</a> h))
+    (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128) =
+   <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> a b) h))
+     (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128))
+    (<a s=13>poly_of_word</a> h)`</t>,
+  <a s=24>MATCH_MP_TAC</a> <a s=45>BOOL_POLY_MUL_COMM23</a> <a s=22>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=34>BOOL_POLY_OF_WORD</a>; <a s=54>POLY_VARPOW_BOOL_POLY</a>]);;
+
+<k>let</k> <d s=55>ASSOC_SPEC</d> = <a s=9>prove</a>
+ (<t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+     (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>)))
+       (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (h:<a s=53>int128</a>) h)))
+    (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128) =
+   <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> a) (<a s=13>poly_of_word</a> b))
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> h h))
+     (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128))`</t>,
+  <a s=24>MATCH_MP_TAC</a> (<a s=30>GSYM</a> <a s=50>RING_MUL_ASSOC</a>) <a s=22>THEN</a>
+  <a s=57>SIMP_TAC</a>[<a s=58>RING_ADD</a>; <a s=34>BOOL_POLY_OF_WORD</a>; <a s=54>POLY_VARPOW_BOOL_POLY</a>]);;
+
+<k>let</k> <d s=59>ASSOC_REV_SPEC</d> = <a s=9>prove</a>
+ (<t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>)))
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> h)) =
+   <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> a) (<a s=13>poly_of_word</a> b))
+     (<a s=13>poly_of_word</a> h))
+    (<a s=13>poly_of_word</a> h)`</t>,
+  <a s=24>MATCH_MP_TAC</a> <a s=50>RING_MUL_ASSOC</a> <a s=22>THEN</a>
+  <a s=57>SIMP_TAC</a>[<a s=58>RING_ADD</a>; <a s=34>BOOL_POLY_OF_WORD</a>]);;
+
+<c>(* Inner congruence: (a+b)*dot(h,h) == dot(a XOR b,h)*h (mod Q)              *)</c>
+<k>let</k> <d s=60>INNER_CONG</d> = <a s=9>prove</a>
+ (<t>`<a s=10>!</a>(<v>h</v>:<a s=53>int128</a>) (<v>a</v>:<a s=53>int128</a>) (<v>b</v>:<a s=53>int128</a>).
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+      (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> <v>a</v>) (<a s=13>poly_of_word</a> <v>b</v>))
+      (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> <v>h</v> <v>h</v>)) <a s=18>==</a>
+     <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+      (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> <v>a</v> <v>b</v>) <v>h</v>))
+      (<a s=13>poly_of_word</a> <v>h</v>)) <a s=19>mod_polyval</a>`</t>,
+  <a s=20>REPEAT</a> <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=61>ONCE_REWRITE_TAC</a>[<a s=62>MOD_POLYVAL_SYM</a>] <a s=22>THEN</a>
+  <a s=24>MATCH_MP_TAC</a>(<a s=63>ISPEC</a> <t>`128`</t> <a s=64>MOD_POLYVAL_CANCEL_VARPOW_GEN</a>) <a s=22>THEN</a>
+  <a s=57>SIMP_TAC</a>[<a s=33>RING_MUL</a>; <a s=58>RING_ADD</a>; <a s=34>BOOL_POLY_OF_WORD</a>] <a s=22>THEN</a>
+  <a s=61>ONCE_REWRITE_TAC</a>[<a s=52>COMM23_SPEC</a>] <a s=22>THEN</a> <a s=61>ONCE_REWRITE_TAC</a>[<a s=55>ASSOC_SPEC</a>] <a s=22>THEN</a>
+  <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+  <a s=26>EXISTS_TAC</a>
+    <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+      (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>)))
+      (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> h))`</t> <a s=22>THEN</a>
+  <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+   [<a s=61>ONCE_REWRITE_TAC</a>[<a s=59>ASSOC_REV_SPEC</a>] <a s=22>THEN</a>
+    <a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+      [<t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+        (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+          (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128)`</t>;
+       <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+        (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>)))
+          (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>))`</t>;
+       <t>`<a s=13>poly_of_word</a> (h:<a s=53>int128</a>)`</t>;
+       <t>`<a s=13>poly_of_word</a> (h:<a s=53>int128</a>)`</t>] <a s=67>MOD_POLYVAL_MUL</a>) <a s=22>THEN</a>
+    <a s=68>ANTS_TAC</a> <a s=28>THENL</a>
+     [<a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+       [<a s=65>MP_TAC</a>(<a s=66>ISPECL</a> [<t>`<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)`</t>; <t>`h:<a s=53>int128</a>`</t>]
+               <a s=8>POLYVAL_DOT_CORRECT</a>) <a s=22>THEN</a> <a s=23>REWRITE_TAC</a>[<a s=69>POLY_OF_WORD_XOR</a>];
+        <a s=23>REWRITE_TAC</a>[<a s=32>MOD_POLYVAL_REFL</a>; <a s=34>BOOL_POLY_OF_WORD</a>]]; <a s=23>REWRITE_TAC</a>[]];
+    <a s=61>ONCE_REWRITE_TAC</a>[<a s=62>MOD_POLYVAL_SYM</a>] <a s=22>THEN</a>
+    <a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+      [<t>`<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>))`</t>;
+       <t>`<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>))`</t>;
+       <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (h:<a s=53>int128</a>) h))
+        (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128)`</t>;
+       <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> h)`</t>]
+         <a s=67>MOD_POLYVAL_MUL</a>) <a s=22>THEN</a>
+    <a s=68>ANTS_TAC</a> <a s=28>THENL</a>
+     [<a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+       [<a s=23>REWRITE_TAC</a>[<a s=32>MOD_POLYVAL_REFL</a>; <a s=58>RING_ADD</a>; <a s=34>BOOL_POLY_OF_WORD</a>];
+        <a s=23>REWRITE_TAC</a>[<a s=8>POLYVAL_DOT_CORRECT</a>]]; <a s=23>REWRITE_TAC</a>[]] <a s=22>THEN</a>
+    <a s=57>SIMP_TAC</a>[<a s=58>RING_ADD</a>; <a s=34>BOOL_POLY_OF_WORD</a>]]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* 2-block Horner unrolling: ghash_polyval_acc h a [b;c] = prop3(...)        *)</c>
+<c>(* Processing 2 GHASH blocks iteratively equals a batched computation:       *)</c>
+<c>(* XOR of 256-bit polynomial multiplications followed by Prop 3 reduction    *)</c>
+<c>(* This matches the Loop_mod2x_v8 loop in ghashv8-armx.S                     *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=70>GHASH_POLYVAL_ACC_2</d> = <a s=9>prove</a>
+ (<t>`<a s=10>!</a>(<v>h</v>:<a s=53>int128</a>) (<v>a</v>:<a s=53>int128</a>) (<v>b</v>:<a s=53>int128</a>) (<v>c</v>:<a s=53>int128</a>).
+    <a s=37>ghash_polyval_acc</a> <v>h</v> <v>a</v> [<v>b</v>; <v>c</v>] =
+    <a s=6>polyval_reduce_prop3</a>
+      (<a s=39>word_xor</a> (<a s=7>word_pmul</a> (<a s=39>word_xor</a> <v>a</v> <v>b</v>) (<a s=4>polyval_dot</a> <v>h</v> <v>h</v>) : 256 <a s=5>word</a>)
+                (<a s=7>word_pmul</a> <v>c</v> <v>h</v> : 256 <a s=5>word</a>))`</t>,
+  <a s=20>REPEAT</a> <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=23>REWRITE_TAC</a>[<a s=35>ghash_polyval_acc</a>] <a s=22>THEN</a>
+  <a s=24>MATCH_MP_TAC</a>(<a s=63>ISPEC</a> <t>`128`</t> <a s=71>MOD_POLYVAL_CANCEL_VARPOW</a>) <a s=22>THEN</a>
+  <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+  <a s=26>EXISTS_TAC</a>
+    <t>`<a s=56>ring_add</a> <a s=12>bool_poly</a>
+      (<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+       (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+         (<a s=13>poly_of_word</a> h))
+      (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (c:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> h))`</t> <a s=22>THEN</a>
+  <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+   [<a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+    <a s=26>EXISTS_TAC</a>
+      <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+        (<a s=56>ring_add</a> <a s=12>bool_poly</a>
+         (<a s=13>poly_of_word</a>
+          (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+            (<a s=13>poly_of_word</a> (c:<a s=53>int128</a>)))
+        (<a s=13>poly_of_word</a> h)`</t> <a s=22>THEN</a>
+    <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+     [<a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+             [<t>`<a s=39>word_xor</a>
+               (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>))
+                 (c:<a s=53>int128</a>)`</t>; <t>`h:<a s=53>int128</a>`</t>] <a s=8>POLYVAL_DOT_CORRECT</a>) <a s=22>THEN</a>
+                 <a s=23>REWRITE_TAC</a>[<a s=69>POLY_OF_WORD_XOR</a>];
+      <a s=24>MATCH_MP_TAC</a> <a s=72>MOD_POLYVAL_REFL_GEN</a> <a s=22>THEN</a>
+      <a s=57>SIMP_TAC</a>[<a s=33>RING_MUL</a>; <a s=58>RING_ADD</a>; <a s=34>BOOL_POLY_OF_WORD</a>] <a s=22>THEN</a>
+      <a s=24>MATCH_MP_TAC</a>(<a s=30>GSYM</a> <a s=73>RING_ADD_RDISTRIB</a>) <a s=22>THEN</a> <a s=23>REWRITE_TAC</a>[<a s=34>BOOL_POLY_OF_WORD</a>]];
+    <a s=61>ONCE_REWRITE_TAC</a>[<a s=62>MOD_POLYVAL_SYM</a>] <a s=22>THEN</a>
+    <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+    <a s=26>EXISTS_TAC</a>
+      <t>`<a s=56>ring_add</a> <a s=12>bool_poly</a>
+        (<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+         (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>))
+          (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>))) (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (h:<a s=53>int128</a>) h)))
+        (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (c:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> h))`</t> <a s=22>THEN</a>
+    <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+     [<a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+             [<t>`<a s=39>word_xor</a>
+               (<a s=7>word_pmul</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>))
+                (<a s=4>polyval_dot</a> (h:<a s=53>int128</a>) h) : 256 <a s=5>word</a>)
+                  (<a s=7>word_pmul</a> (c:<a s=53>int128</a>) h : 256 <a s=5>word</a>)`</t>]
+                    <a s=29>POLYVAL_REDUCE_PROP3_CORRECT</a>) <a s=22>THEN</a>
+                    <a s=23>REWRITE_TAC</a>[<a s=69>POLY_OF_WORD_XOR</a>; <a s=74>POLY_OF_WORD_PMUL_2N</a>];
+      <a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+        [<t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+          (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>))
+           (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>)))
+             (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (h:<a s=53>int128</a>) h))`</t>;
+         <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+          (<a s=13>poly_of_word</a>
+           (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+             (<a s=13>poly_of_word</a> h)`</t>;
+         <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (c:<a s=53>int128</a>))
+          (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>))`</t>;
+         <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (c:<a s=53>int128</a>))
+          (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>))`</t>] <a s=75>MOD_POLYVAL_ADD</a>) <a s=22>THEN</a>
+      <a s=68>ANTS_TAC</a> <a s=28>THENL</a>
+       [<a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+         [<a s=23>REWRITE_TAC</a>[<a s=60>INNER_CONG</a>];
+          <a s=23>REWRITE_TAC</a>[<a s=32>MOD_POLYVAL_REFL</a>; <a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>]];
+        <a s=23>REWRITE_TAC</a>[]] <a s=22>THEN</a>
+      <a s=57>SIMP_TAC</a>[<a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>]]]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Proof strategy: coprimality route (no irreducibility needed).             *)</c>
+<c>(*   gcd(Q,x)=1 from Q(0)=1, then gcd(Q,x^n)=1 by induction.                 *)</c>
+<c>(*   Cancel x^128 from both sides of congruences.                            *)</c>
+<c>(*   Control associativity of intermediate expressions so MOD_POLYVAL_MUL    *)</c>
+<c>(*   matches the right subterms (use left-associated ((a+b)*h)*h).           *)</c>
+<c>(*   Use ISPECL+MP_TAC instead of MATCH_MP_TAC for (==) congruences          *)</c>
+<c>(*   (MATCH_MP_TAC fails on higher-order matching with (==)).                *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Iterated H power and batched wide sum definitions                         *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=76>h_power</d> = <a s=36>define</a>
+  <t>`<d s=77>h_power</d> (h:<a s=53>int128</a>) 0 = h <a s=38>/\</a>
+   <a s=77>h_power</a> h (<a s=78>SUC</a> n) = <a s=4>polyval_dot</a> (<a s=77>h_power</a> h n) h`</t>;;
+
+<k>let</k> <d s=79>ghash_wide</d> = <a s=36>define</a>
+  <t>`(<d s=80>ghash_wide</d> (h:<a s=53>int128</a>) (n:<a s=81>num</a>) ([]:(<a s=53>int128</a>)<a s=82>list</a>) = (<a s=83>word</a> 0 : 256 <a s=5>word</a>)) <a s=38>/\</a>
+   (<a s=80>ghash_wide</a> h n (CONS (b:<a s=53>int128</a>) rest) =
+     <a s=39>word_xor</a> (<a s=7>word_pmul</a> b (<a s=77>h_power</a> h n) : 256 <a s=5>word</a>)
+              (<a s=80>ghash_wide</a> h (n <m c=1>-</m> 1) rest))`</t>;;
+
+<k>let</k> <d s=87>WORD_XOR_0</d> = <a s=88>WORD_RULE</a> <t>`<a s=39>word_xor</a> (x:N <a s=5>word</a>) (<a s=83>word</a> 0) = x`</t>;;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Generalized inner congruence: dot(a,h) * H^k == a * H^{k+1} (mod Q)       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=89>LHS_ASSOC</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>a</v> <v>h</v> <v>k</v>. <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<v>a</v>:<a s=53>int128</a>) (<v>h</v>:<a s=53>int128</a>)))
+                        (<a s=13>poly_of_word</a> (<a s=77>h_power</a> <v>h</v> <v>k</v>)))
+    (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128) =
+   <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> <v>a</v> <v>h</v>))
+                        (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128))
+    (<a s=13>poly_of_word</a> (<a s=77>h_power</a> <v>h</v> <v>k</v>))`</t>,
+  <a s=20>REPEAT</a> <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=24>MATCH_MP_TAC</a> <a s=45>BOOL_POLY_MUL_COMM23</a> <a s=22>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=34>BOOL_POLY_OF_WORD</a>; <a s=54>POLY_VARPOW_BOOL_POLY</a>]);;
+
+<k>let</k> <d s=90>RHS_ASSOC</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>a</v> <v>h</v> <v>k</v>. <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<v>a</v>:<a s=53>int128</a>))
+                        (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=77>h_power</a> (<v>h</v>:<a s=53>int128</a>) <v>k</v>) <v>h</v>)))
+    (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128) =
+   <a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=13>poly_of_word</a> <v>a</v>)
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=77>h_power</a> <v>h</v> <v>k</v>) <v>h</v>))
+                        (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128))`</t>,
+  <a s=20>REPEAT</a> <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=24>MATCH_MP_TAC</a>(<a s=30>GSYM</a> <a s=50>RING_MUL_ASSOC</a>) <a s=22>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=34>BOOL_POLY_OF_WORD</a>; <a s=54>POLY_VARPOW_BOOL_POLY</a>; <a s=33>RING_MUL</a>]);;
+
+<k>let</k> <d s=91>MID_COMM</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a>(<v>a</v>:(<a s=92>1</a>-&gt;<a s=81>num</a>)-&gt;<a s=93>bool</a>) <v>b</v> <v>c</v>.
+    <v>a</v> <a s=46>IN</a> <a s=47>ring_carrier</a> <a s=12>bool_poly</a> <a s=38>/\</a>
+    <v>b</v> <a s=46>IN</a> <a s=47>ring_carrier</a> <a s=12>bool_poly</a> <a s=38>/\</a>
+    <v>c</v> <a s=46>IN</a> <a s=47>ring_carrier</a> <a s=12>bool_poly</a>
+    <a s=48>==&gt;</a> <a s=11>ring_mul</a> <a s=12>bool_poly</a> <v>a</v> (<a s=11>ring_mul</a> <a s=12>bool_poly</a> <v>b</v> <v>c</v>) =
+        <a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=11>ring_mul</a> <a s=12>bool_poly</a> <v>a</v> <v>c</v>) <v>b</v>`</t>,
+  <a s=49>MESON_TAC</a>[<a s=50>RING_MUL_ASSOC</a>; <a s=51>RING_MUL_SYM</a>; <a s=33>RING_MUL</a>]);;
+
+<k>let</k> <d s=94>INNER_CONG_GEN</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a>(<v>h</v>:<a s=53>int128</a>) (<v>a</v>:<a s=53>int128</a>) (<v>k</v>:<a s=81>num</a>).
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a>(<a s=4>polyval_dot</a> <v>a</v> <v>h</v>))
+     (<a s=13>poly_of_word</a>(<a s=77>h_power</a> <v>h</v> <v>k</v>)) <a s=18>==</a>
+     <a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> <v>a</v>) (<a s=13>poly_of_word</a>(<a s=77>h_power</a> <v>h</v> (<a s=78>SUC</a> <v>k</v>))))
+    <a s=19>mod_polyval</a>`</t>,
+  <a s=20>REPEAT</a> <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=23>REWRITE_TAC</a>[<a s=76>h_power</a>] <a s=22>THEN</a>
+  <a s=24>MATCH_MP_TAC</a>(<a s=63>ISPEC</a> <t>`128`</t> <a s=64>MOD_POLYVAL_CANCEL_VARPOW_GEN</a>) <a s=22>THEN</a>
+  <a s=57>SIMP_TAC</a>[<a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>] <a s=22>THEN</a>
+  <a s=61>ONCE_REWRITE_TAC</a>[<a s=89>LHS_ASSOC</a>] <a s=22>THEN</a> <a s=61>ONCE_REWRITE_TAC</a>[<a s=90>RHS_ASSOC</a>] <a s=22>THEN</a>
+  <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+  <a s=26>EXISTS_TAC</a> <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+    (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>)))
+    (<a s=13>poly_of_word</a> (<a s=77>h_power</a> h k))`</t> <a s=22>THEN</a>
+  <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+   [<a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+     [<t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (a:<a s=53>int128</a>) (h:<a s=53>int128</a>)))
+       (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128)`</t>;
+      <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)) (<a s=13>poly_of_word</a> (h:<a s=53>int128</a>))`</t>;
+      <t>`<a s=13>poly_of_word</a> (<a s=77>h_power</a> (h:<a s=53>int128</a>) k)`</t>;
+      <t>`<a s=13>poly_of_word</a> (<a s=77>h_power</a> (h:<a s=53>int128</a>) k)`</t>] <a s=67>MOD_POLYVAL_MUL</a>) <a s=22>THEN</a>
+    <a s=68>ANTS_TAC</a> <a s=28>THENL</a>
+     [<a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+       [<a s=23>REWRITE_TAC</a>[<a s=8>POLYVAL_DOT_CORRECT</a>];
+        <a s=23>REWRITE_TAC</a>[<a s=32>MOD_POLYVAL_REFL</a>; <a s=34>BOOL_POLY_OF_WORD</a>]];
+      <a s=23>REWRITE_TAC</a>[]];
+    <a s=61>ONCE_REWRITE_TAC</a>[<a s=62>MOD_POLYVAL_SYM</a>] <a s=22>THEN</a>
+    <a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+     [<t>`<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)`</t>;
+      <t>`<a s=13>poly_of_word</a> (a:<a s=53>int128</a>)`</t>;
+      <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=77>h_power</a> (h:<a s=53>int128</a>) k) h))
+       (<a s=14>ring_pow</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) 128)`</t>;
+      <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=77>h_power</a> (h:<a s=53>int128</a>) k))
+       (<a s=13>poly_of_word</a> h)`</t>] <a s=67>MOD_POLYVAL_MUL</a>) <a s=22>THEN</a>
+    <a s=68>ANTS_TAC</a> <a s=28>THENL</a>
+     [<a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+       [<a s=23>REWRITE_TAC</a>[<a s=32>MOD_POLYVAL_REFL</a>; <a s=34>BOOL_POLY_OF_WORD</a>];
+        <a s=23>REWRITE_TAC</a>[<a s=8>POLYVAL_DOT_CORRECT</a>]];
+      <a s=23>REWRITE_TAC</a>[]] <a s=22>THEN</a>
+    <a s=57>SIMP_TAC</a>[<a s=91>MID_COMM</a>; <a s=34>BOOL_POLY_OF_WORD</a>; <a s=33>RING_MUL</a>]]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* General n-block batched GHASH theorem (by list induction)                 *)</c>
+<c>(* For any non-empty list bs:                                                *)</c>
+<c>(*   ghash_polyval_acc h a (CONS b bs) =                                     *)</c>
+<c>(*     prop3(pmul(a XOR b, h_power h (LENGTH bs))  XOR  ghash_wide h ... bs) *)</c>
+<c>(* This covers 2/4/8-block as special cases.                                 *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=95>GHASH_POLYVAL_ACC_BATCHED</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a>(<v>h</v>:<a s=53>int128</a>) (<v>bs</v>:(<a s=53>int128</a>)<a s=82>list</a>) (<v>a</v>:<a s=53>int128</a>) (<v>b</v>:<a s=53>int128</a>).
+    <a s=37>ghash_polyval_acc</a> <v>h</v> <v>a</v> (CONS <v>b</v> <v>bs</v>) =
+    <a s=6>polyval_reduce_prop3</a>(
+      <a s=39>word_xor</a> (<a s=7>word_pmul</a> (<a s=39>word_xor</a> <v>a</v> <v>b</v>) (<a s=77>h_power</a> <v>h</v> (<a s=96>LENGTH</a> <v>bs</v>)) : 256 <a s=5>word</a>)
+               (<a s=80>ghash_wide</a> <v>h</v> (<a s=96>LENGTH</a> <v>bs</v> <m c=1>-</m> 1) <v>bs</v>))`</t>,
+  <a s=21>GEN_TAC</a> <a s=22>THEN</a> <a s=42>LIST_INDUCT_TAC</a> <a s=28>THENL</a>
+   [<a s=23>REWRITE_TAC</a>[<a s=35>ghash_polyval_acc</a>; <a s=79>ghash_wide</a>; <a s=97>LENGTH</a>; <a s=76>h_power</a>; <m c=2>WORD_XOR_0</m>;
+                <a s=1>polyval_dot</a>; <a s=99>SUB_0</a>];
+    <a s=20>REPEAT</a> <a s=21>GEN_TAC</a> <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=35>ghash_polyval_acc</a>; <a s=97>LENGTH</a>; <a s=79>ghash_wide</a>; <a s=100>SUC_SUB1</a>] <a s=22>THEN</a>
+    <a s=101>FIRST_X_ASSUM</a>(<a s=65>MP_TAC</a> <a s=102>o</a> <a s=103>SPECL</a>
+                  [<t>`<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)`</t>;
+                   <t>`h':<a s=53>int128</a>`</t>]) <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=35>ghash_polyval_acc</a>] <a s=22>THEN</a> <a s=104>DISCH_THEN</a> <a s=105>SUBST1_TAC</a> <a s=22>THEN</a>
+    <a s=24>MATCH_MP_TAC</a>(<a s=63>ISPEC</a> <t>`128`</t> <a s=71>MOD_POLYVAL_CANCEL_VARPOW</a>) <a s=22>THEN</a>
+    <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+    <a s=26>EXISTS_TAC</a> <t>`<a s=13>poly_of_word</a>(<a s=39>word_xor</a>
+      (<a s=7>word_pmul</a>
+       (<a s=39>word_xor</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>))
+        (h':<a s=53>int128</a>))
+                 (<a s=77>h_power</a> h (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>))))
+      (<a s=80>ghash_wide</a> h (<a s=96>LENGTH</a> t <m c=1>-</m> 1) t) : 256 <a s=5>word</a>)`</t> <a s=22>THEN</a>
+    <a s=27>CONJ_TAC</a> <a s=28>THENL</a> [<a s=23>REWRITE_TAC</a>[<a s=29>POLYVAL_REDUCE_PROP3_CORRECT</a>]; <a s=106>ALL_TAC</a>] <a s=22>THEN</a>
+    <a s=61>ONCE_REWRITE_TAC</a>[<a s=62>MOD_POLYVAL_SYM</a>] <a s=22>THEN</a>
+    <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+    <a s=26>EXISTS_TAC</a> <t>`<a s=13>poly_of_word</a>(<a s=39>word_xor</a>
+      (<a s=7>word_pmul</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>))
+       (<a s=77>h_power</a> (h:<a s=53>int128</a>) (<a s=78>SUC</a> (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>)))))
+      (<a s=39>word_xor</a> (<a s=7>word_pmul</a> (h':<a s=53>int128</a>) (<a s=77>h_power</a> h (<a s=96>LENGTH</a> t)))
+                (<a s=80>ghash_wide</a> h (<a s=96>LENGTH</a> t <m c=1>-</m> 1) t)) : 256 <a s=5>word</a>)`</t> <a s=22>THEN</a>
+    <a s=27>CONJ_TAC</a> <a s=28>THENL</a> [<a s=23>REWRITE_TAC</a>[<a s=29>POLYVAL_REDUCE_PROP3_CORRECT</a>]; <a s=106>ALL_TAC</a>] <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=69>POLY_OF_WORD_XOR</a>; <a s=74>POLY_OF_WORD_PMUL_2N</a>] <a s=22>THEN</a>
+    <a s=24>MATCH_MP_TAC</a> <a s=25>MOD_POLYVAL_TRANS</a> <a s=22>THEN</a>
+    <a s=26>EXISTS_TAC</a> <t>`<a s=56>ring_add</a> <a s=12>bool_poly</a>
+      (<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+       (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+                          (<a s=13>poly_of_word</a> (<a s=77>h_power</a> h (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>)))))
+      (<a s=56>ring_add</a> <a s=12>bool_poly</a>
+        (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (h':<a s=53>int128</a>))
+         (<a s=13>poly_of_word</a> (<a s=77>h_power</a> h (<a s=96>LENGTH</a> t))))
+        (<a s=13>poly_of_word</a> (<a s=80>ghash_wide</a> h (<a s=96>LENGTH</a> t <m c=1>-</m> 1) t)))`</t> <a s=22>THEN</a>
+    <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+     [<a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+       [<t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+         (<a s=56>ring_add</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (a:<a s=53>int128</a>))
+          (<a s=13>poly_of_word</a> (b:<a s=53>int128</a>)))
+            (<a s=13>poly_of_word</a>
+             (<a s=77>h_power</a> (h:<a s=53>int128</a>) (<a s=78>SUC</a> (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>)))))`</t>;
+        <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+         (<a s=13>poly_of_word</a>
+          (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+            (<a s=13>poly_of_word</a> (<a s=77>h_power</a> h (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>))))`</t>;
+        <t>`<a s=56>ring_add</a> <a s=12>bool_poly</a>
+         (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (h':<a s=53>int128</a>))
+          (<a s=13>poly_of_word</a> (<a s=77>h_power</a> (h:<a s=53>int128</a>) (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>)))))
+            (<a s=13>poly_of_word</a> (<a s=80>ghash_wide</a> h (<a s=96>LENGTH</a> t <m c=1>-</m> 1) t))`</t>;
+        <t>`<a s=56>ring_add</a> <a s=12>bool_poly</a>
+         (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (h':<a s=53>int128</a>))
+          (<a s=13>poly_of_word</a> (<a s=77>h_power</a> (h:<a s=53>int128</a>) (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>)))))
+            (<a s=13>poly_of_word</a> (<a s=80>ghash_wide</a> h (<a s=96>LENGTH</a> t <m c=1>-</m> 1) t))`</t>]
+              <a s=75>MOD_POLYVAL_ADD</a>) <a s=22>THEN</a>
+      <a s=68>ANTS_TAC</a> <a s=28>THENL</a>
+       [<a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+         [<a s=61>ONCE_REWRITE_TAC</a>[<a s=62>MOD_POLYVAL_SYM</a>] <a s=22>THEN</a>
+          <a s=23>REWRITE_TAC</a>[<a s=30>GSYM</a> <a s=69>POLY_OF_WORD_XOR</a>; <a s=30>GSYM</a> <a s=76>h_power</a>; <a s=94>INNER_CONG_GEN</a>];
+          <a s=23>REWRITE_TAC</a>[<a s=32>MOD_POLYVAL_REFL</a>; <a s=58>RING_ADD</a>; <a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>]];
+        <a s=23>REWRITE_TAC</a>[]] <a s=22>THEN</a>
+      <a s=57>SIMP_TAC</a>[<a s=58>RING_ADD</a>; <a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>];
+      <a s=24>MATCH_MP_TAC</a> <a s=72>MOD_POLYVAL_REFL_GEN</a> <a s=22>THEN</a>
+      <a s=57>SIMP_TAC</a>[<a s=58>RING_ADD</a>; <a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>] <a s=22>THEN</a>
+      <a s=107>SUBGOAL_THEN</a>
+        <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a>
+          (<a s=56>ring_add</a> <a s=12>bool_poly</a>
+           (<a s=13>poly_of_word</a>
+            (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>)))
+                              (<a s=13>poly_of_word</a> (h':<a s=53>int128</a>)))
+          (<a s=13>poly_of_word</a> (<a s=77>h_power</a> h (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>)))) =
+         <a s=56>ring_add</a> <a s=12>bool_poly</a>
+          (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> a b) h))
+                              (<a s=13>poly_of_word</a> (<a s=77>h_power</a> h (<a s=96>LENGTH</a> t))))
+          (<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> h')
+                              (<a s=13>poly_of_word</a> (<a s=77>h_power</a> h (<a s=96>LENGTH</a> t))))`</t>
+      <a s=105>SUBST1_TAC</a> <a s=28>THENL</a>
+       [<a s=65>MP_TAC</a>(<a s=66>ISPECL</a>
+               [<t>`<a s=12>bool_poly</a>`</t>;
+                <t>`<a s=13>poly_of_word</a>
+                 (<a s=4>polyval_dot</a> (<a s=39>word_xor</a> (a:<a s=53>int128</a>) (b:<a s=53>int128</a>)) (h:<a s=53>int128</a>))`</t>;
+                 <t>`<a s=13>poly_of_word</a> (h':<a s=53>int128</a>)`</t>;
+                 <t>`<a s=13>poly_of_word</a> (<a s=77>h_power</a> (h:<a s=53>int128</a>) (<a s=96>LENGTH</a> (t:(<a s=53>int128</a>)<a s=82>list</a>)))`</t>]
+                   <a s=73>RING_ADD_RDISTRIB</a>) <a s=22>THEN</a>
+        <a s=57>SIMP_TAC</a>[<a s=34>BOOL_POLY_OF_WORD</a>];
+        <a s=49>MESON_TAC</a>[<a s=108>RING_ADD_ASSOC</a>; <a s=58>RING_ADD</a>; <a s=33>RING_MUL</a>; <a s=34>BOOL_POLY_OF_WORD</a>]]]]);;
+
+<c>(* ========================================================================= *)</c>
+<c>(* The Karatsuba middle term and the 64-bit half swap, the two operations    *)</c>
+<c>(* used to describe AWS-LC's gcm_init_v8 table of powers of H (htable_mem_4  *)</c>
+<c>(* and htable_mem_8 in arm/proofs/utils/aes_gcm_spec.ml)                     *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=109>karatsuba_mid</d> = <m c=0>new_definition</m>
+  <t>`<d s=110>karatsuba_mid</d> (h:<a s=53>int128</a>) : 64 <a s=5>word</a> =
+   <a s=39>word_xor</a> (<a s=111>word_subword</a> h (0,64) : 64 <a s=5>word</a>)
+            (<a s=111>word_subword</a> h (64,64) : 64 <a s=5>word</a>)`</t>;;
+
+<k>let</k> <d s=112>byteswap128</d> = <m c=0>new_definition</m>
+  <t>`<d s=113>byteswap128</d> (x:<a s=53>int128</a>) : <a s=53>int128</a> =
+   <a s=114>word_join</a> (<a s=111>word_subword</a> x (0,64) : 64 <a s=5>word</a>)
+             (<a s=111>word_subword</a> x (64,64) : 64 <a s=5>word</a>)`</t>;;
+
+<c>(* ========================================================================= *)</c>
+<c>(* The x-shift / twist: multiplication by x mod Q(x)                         *)</c>
+<c>(* H table initialization computes H_twisted = x * H mod Q(x) via            *)</c>
+<c>(* shift-left-by-1 with conditional reduction by Q(x) - x^128 = 0xC2...01.   *)</c>
+<c>(* ========================================================================= *)</c>
+
+<k>let</k> <d s=115>POLYVAL_TWIST_CONST</d> = <m c=0>new_definition</m>
+  <t>`<d s=116>POLYVAL_TWIST_CONST</d> : <a s=53>int128</a> = <a s=83>word</a> 0xC2000000000000000000000000000001`</t>;;
+
+<k>let</k> <d s=117>ghash_twist</d> = <m c=0>new_definition</m>
+  <t>`<d s=118>ghash_twist</d> (h:<a s=53>int128</a>) : <a s=53>int128</a> =
+   if <a s=119>bit</a> 127 h
+   then <a s=39>word_xor</a> (<a s=120>word_shl</a> h 1) <a s=116>POLYVAL_TWIST_CONST</a>
+   else <a s=120>word_shl</a> h 1`</t>;;
+
+<c>(* poly_of_word(word 2) = x (the polynomial variable) *)</c>
+<k>let</k> <d s=121>BIT_WORD_2_128</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>i</v>. <a s=119>bit</a> <v>i</v> (<a s=83>word</a> 2 : <a s=53>int128</a>) &lt;=&gt; <v>i</v> = 1`</t>,
+  <a s=61>ONCE_REWRITE_TAC</a>[<a s=122>ARITH_RULE</a> <t>`2 = 2 <a s=123>EXP</a> 1`</t>] <a s=22>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=124>BIT_WORD_POW2</a>; <a s=125>DIMINDEX_128</a>] <a s=22>THEN</a>
+  <a s=126>ARITH_TAC</a>);;
+
+<k>let</k> <d s=127>POLY_OF_WORD_2</d> = <a s=9>prove</a>(
+  <t>`<a s=13>poly_of_word</a>(<a s=83>word</a> 2 : <a s=53>int128</a>) = <a s=15>poly_var</a> <a s=16>bool_ring</a> (<a s=17>one</a>:<a s=92>1</a>)`</t>,
+  <a s=107>SUBGOAL_THEN</a> <t>`<a s=83>word</a> 2 : <a s=53>int128</a> = <a s=128>word_of_poly</a>(<a s=15>poly_var</a> <a s=16>bool_ring</a> (<a s=17>one</a>:<a s=92>1</a>))`</t>
+    <a s=105>SUBST1_TAC</a> <a s=28>THENL</a>
+   [<a s=61>ONCE_REWRITE_TAC</a>[<a s=129>WORD_EQ_BITS_ALT</a>] <a s=22>THEN</a>
+    <a s=130>X_GEN_TAC</a> <t>`i:<a s=81>num</a>`</t> <a s=22>THEN</a> <a s=131>DISCH_TAC</a> <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=132>word_of_poly</a>; <a s=133>BIT_WORD_OF_BITS</a>; <a s=134>IN_ELIM_THM</a>;
+                <a s=121>BIT_WORD_2_128</a>] <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=135>poly_var</a>; <a s=136>bool_poly</a>; <a s=137>POLY_RING</a>; <a s=138>BOOL_RING</a>;
+                <a s=139>monomial_1</a>; <a s=140>monomial_var</a>; <m c=3>coeff</m>] <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=143>FUN_EQ_THM</a>; <a s=144>FORALL_ONE_THM</a>] <a s=22>THEN</a>
+    <a s=145>ASM_CASES_TAC</a> <t>`i = 1`</t> <a s=22>THEN</a> <a s=43>ASM_REWRITE_TAC</a>[] <a s=22>THEN</a> <a s=146>ASM_ARITH_TAC</a>;
+    <a s=24>MATCH_MP_TAC</a> <a s=147>POLY_OF_WORD_OF_POLY</a> <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=148>POLY_VAR_BOOL_POLY</a>] <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=149>POLY_DEG_VAR</a>; <a s=138>BOOL_RING</a>] <a s=22>THEN</a>
+    <a s=150>CONV_TAC</a>(<a s=151>ONCE_DEPTH_CONV</a> <a s=152>DIMINDEX_CONV</a>) <a s=22>THEN</a>
+    <a s=126>ARITH_TAC</a>]);;
+
+<c>(* GHASH_TWIST_CORRECT: the twist computes x * H mod Q(x).                   *)</c>
+<c>(* Proof: decompose word_pmul h (word 2) = word_shl (word_zx h) 1 at 256     *)</c>
+<c>(* bits, show ghash_twist = polyval_reduce_step of that via bit-level        *)</c>
+<c>(* reasoning, then use POLY_EQUIV_POLYVAL_REDUCE_STEP for the congruence.    *)</c>
+
+<k>let</k> <d s=153>WORD_PMUL_1</d> = <a s=154>REWRITE_RULE</a>[<a s=155>WORD_SHL_ZERO</a>; <a s=122>ARITH_RULE</a> <t>`2 <a s=123>EXP</a> 0 = 1`</t>]
+  (<a s=66>ISPECL</a> [<t>`x:N <a s=5>word</a>`</t>; <t>`0`</t>] (<a s=156>CONJUNCT1</a> <a s=157>WORD_PMUL_POW2</a>));;
+
+<k>let</k> <d s=158>PMUL_2_AS_SHL</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>h</v>:<a s=53>int128</a>. <a s=7>word_pmul</a> <v>h</v> (<a s=83>word</a> 2:<a s=53>int128</a>) : 256 <a s=5>word</a> =
+              <a s=120>word_shl</a> (<a s=159>word_zx</a> <v>h</v> : 256 <a s=5>word</a>) 1`</t>,
+  <a s=21>GEN_TAC</a> <a s=22>THEN</a>
+  <a s=61>ONCE_REWRITE_TAC</a>[<a s=30>GSYM</a>(<a s=160>CONJUNCT2</a> <a s=161>WORD_PMUL_ZX</a>)] <a s=22>THEN</a>
+  <a s=61>ONCE_REWRITE_TAC</a>[<a s=30>GSYM</a>(<a s=156>CONJUNCT1</a> <a s=161>WORD_PMUL_ZX</a>)] <a s=22>THEN</a>
+  <a s=150>CONV_TAC</a>(<a s=162>LAND_CONV</a>(<a s=163>RAND_CONV</a> <a s=164>WORD_REDUCE_CONV</a>)) <a s=22>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=165>CONV_RULE</a>(<a s=151>ONCE_DEPTH_CONV</a> <a s=166>NUM_REDUCE_CONV</a>)
+    (<a s=66>ISPECL</a> [<t>`<a s=159>word_zx</a>(h:<a s=53>int128</a>):256 <a s=5>word</a>`</t>; <t>`1`</t>] (<a s=160>CONJUNCT2</a> <a s=157>WORD_PMUL_POW2</a>))]);;
+
+<k>let</k> <d s=167>SUBWORD_SHL_ZX</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>h</v>:<a s=53>int128</a>. <a s=159>word_zx</a>(<a s=120>word_shl</a> <v>h</v> 1) : 256 <a s=5>word</a> =
+              <a s=111>word_subword</a> (<a s=120>word_shl</a> (<a s=159>word_zx</a> <v>h</v> : 256 <a s=5>word</a>) 1) (0,128)`</t>,
+  <a s=168>BITBLAST_TAC</a>);;
+
+<k>let</k> <d s=169>USHR_SHL_ZX_T</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>h</v>:<a s=53>int128</a>. <a s=119>bit</a> 127 <v>h</v> <a s=48>==&gt;</a>
+    <a s=170>word_ushr</a> (<a s=120>word_shl</a> (<a s=159>word_zx</a> <v>h</v> : 256 <a s=5>word</a>) 1) 128 : 256 <a s=5>word</a> = <a s=83>word</a> 1`</t>,
+  <a s=168>BITBLAST_TAC</a>);;
+
+<k>let</k> <d s=171>USHR_SHL_ZX_F</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>h</v>:<a s=53>int128</a>. <a s=172>~</a><a s=119>bit</a> 127 <v>h</v> <a s=48>==&gt;</a>
+    <a s=170>word_ushr</a> (<a s=120>word_shl</a> (<a s=159>word_zx</a> <v>h</v> : 256 <a s=5>word</a>) 1) 128 : 256 <a s=5>word</a> = <a s=83>word</a> 0`</t>,
+  <a s=168>BITBLAST_TAC</a>);;
+
+<k>let</k> <d s=173>TWIST_WORD_IDENTITY</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>h</v>:<a s=53>int128</a>.
+    <a s=159>word_zx</a>(<a s=118>ghash_twist</a> <v>h</v>) : 256 <a s=5>word</a> =
+    <a s=174>polyval_reduce_step</a>(<a s=120>word_shl</a> (<a s=159>word_zx</a> <v>h</v> : 256 <a s=5>word</a>) 1)`</t>,
+  <a s=21>GEN_TAC</a> <a s=22>THEN</a>
+  <a s=23>REWRITE_TAC</a>[<a s=117>ghash_twist</a>; <a s=115>POLYVAL_TWIST_CONST</a>; <a s=175>polyval_reduce_step</a>] <a s=22>THEN</a>
+  <a s=145>ASM_CASES_TAC</a> <t>`<a s=119>bit</a> 127 (h:<a s=53>int128</a>)`</t> <a s=22>THEN</a> <a s=43>ASM_REWRITE_TAC</a>[] <a s=28>THENL</a>
+   [<a s=65>MP_TAC</a>(<a s=176>SPEC</a> <t>`h:<a s=53>int128</a>`</t> <a s=169>USHR_SHL_ZX_T</a>) <a s=22>THEN</a> <a s=43>ASM_REWRITE_TAC</a>[] <a s=22>THEN</a>
+    <a s=104>DISCH_THEN</a> <a s=105>SUBST1_TAC</a> <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=153>WORD_PMUL_1</a>; <a s=177>WORD_ZX_XOR</a>; <a s=167>SUBWORD_SHL_ZX</a>] <a s=22>THEN</a>
+    <a s=150>CONV_TAC</a> <a s=164>WORD_REDUCE_CONV</a>;
+    <a s=65>MP_TAC</a>(<a s=176>SPEC</a> <t>`h:<a s=53>int128</a>`</t> <a s=171>USHR_SHL_ZX_F</a>) <a s=22>THEN</a> <a s=43>ASM_REWRITE_TAC</a>[] <a s=22>THEN</a>
+    <a s=104>DISCH_THEN</a> <a s=105>SUBST1_TAC</a> <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=156>CONJUNCT1</a> <a s=178>WORD_PMUL_0</a>; <m c=2>WORD_XOR_0</m>; <a s=167>SUBWORD_SHL_ZX</a>]]);;
+
+<k>let</k> <d s=179>GHASH_TWIST_CORRECT</d> = <a s=9>prove</a>(
+  <t>`<a s=10>!</a><v>h</v>:<a s=53>int128</a>.
+    (<a s=13>poly_of_word</a>(<a s=118>ghash_twist</a> <v>h</v>) <a s=18>==</a>
+     <a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) (<a s=13>poly_of_word</a> <v>h</v>))
+       (<a s=19>mod_polyval</a>)`</t>,
+  <a s=21>GEN_TAC</a> <a s=22>THEN</a>
+  <a s=107>SUBGOAL_THEN</a>
+    <t>`<a s=13>poly_of_word</a>(<a s=118>ghash_twist</a> (h:<a s=53>int128</a>)) =
+     <a s=13>poly_of_word</a>(<a s=174>polyval_reduce_step</a>(<a s=7>word_pmul</a> h (<a s=83>word</a> 2:<a s=53>int128</a>) : 256 <a s=5>word</a>) :
+                  256 <a s=5>word</a>)`</t>
+    <a s=105>SUBST1_TAC</a> <a s=28>THENL</a>
+   [<a s=180>TRANS_TAC</a> <a s=181>EQ_TRANS</a>
+    <t>`<a s=13>poly_of_word</a>(<a s=159>word_zx</a>(<a s=118>ghash_twist</a> (h:<a s=53>int128</a>)) : 256 <a s=5>word</a>)`</t> <a s=22>THEN</a>
+    <a s=27>CONJ_TAC</a> <a s=28>THENL</a>
+     [<a s=57>SIMP_TAC</a>[<a s=182>POLY_OF_WORD_ZX</a>; <a s=125>DIMINDEX_128</a>; <a s=183>DIMINDEX_256</a>;
+               <a s=122>ARITH_RULE</a> <t>`128 <m c=4>&lt;=</m> 256`</t>];
+      <a s=186>AP_TERM_TAC</a> <a s=22>THEN</a> <a s=23>REWRITE_TAC</a>[<a s=173>TWIST_WORD_IDENTITY</a>; <a s=158>PMUL_2_AS_SHL</a>]];
+    <a s=65>MP_TAC</a>(<a s=63>ISPEC</a> <t>`<a s=7>word_pmul</a> (h:<a s=53>int128</a>) (<a s=83>word</a> 2:<a s=53>int128</a>) : 256 <a s=5>word</a>`</t>
+                 <a s=187>POLY_EQUIV_POLYVAL_REDUCE_STEP</a>) <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=74>POLY_OF_WORD_PMUL_2N</a>] <a s=22>THEN</a>
+    <a s=57>SIMP_TAC</a>[<a s=182>POLY_OF_WORD_ZX</a>; <a s=125>DIMINDEX_128</a>; <a s=183>DIMINDEX_256</a>;
+             <a s=122>ARITH_RULE</a> <t>`128 <m c=4>&lt;=</m> 256`</t>] <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[<a s=127>POLY_OF_WORD_2</a>] <a s=22>THEN</a>
+    <a s=61>ONCE_REWRITE_TAC</a>[<a s=188>MESON</a>[<a s=51>RING_MUL_SYM</a>; <a s=34>BOOL_POLY_OF_WORD</a>; <a s=148>POLY_VAR_BOOL_POLY</a>]
+      <t>`<a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=13>poly_of_word</a> h) (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) =
+       <a s=11>ring_mul</a> <a s=12>bool_poly</a> (<a s=15>poly_var</a> <a s=16>bool_ring</a> <a s=17>one</a>) (<a s=13>poly_of_word</a> h)`</t>] <a s=22>THEN</a>
+    <a s=23>REWRITE_TAC</a>[]]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[563,""],[69,"../../hol-light/drule.ml.html"],[98,"../../hol-light/pair.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[562,"polyval.ml.html"],[112,"../../hol-light/tactics.ml.html"],[60,"../../hol-light/bool.ml.html"],[52,"../../hol-light/Library/ringtheory.ml.html"],[550,"ghash.ml.html"],[115,"../../hol-light/trivia.ml.html"],[85,"../../hol-light/int.ml.html"],[109,"../../hol-light/simp.ml.html"],[70,"../../hol-light/equal.ml.html"],[68,"../../hol-light/define.ml.html"],[89,"../../hol-light/lists.ml.html"],[108,"../../hol-light/sets.ml.html"],[93,"../../hol-light/meson.ml.html"],[97,"../../hol-light/nums.ml.html"],[83,"../../hol-light/ind_types.ml.html"],[105,"../../hol-light/realax.ml.html"],[57,"../../hol-light/arith.ml.html"],[72,"../../hol-light/fusion.ml.html"],[88,"../../hol-light/lib.ml.html"],[66,"../../hol-light/class.ml.html"],[65,"../../hol-light/cart.ml.html"],[62,"../../hol-light/calc_num.ml.html"],[114,"../../hol-light/theorems.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,34,0],[2,575,19],[3,150,27],[1,35,31],[4,397,1034],[5,229,49],[4,6033,1017],[1,39,1],[6,907,115],[7,244,70],[8,65,2678],[9,82,48],[9,105,50],[8,718,2684],[8,23335,2774],[8,21919,2751],[10,58,19],[11,1165,578],[5,90,47],[6,183,16],[6,518,65],[6,134,8],[12,666,55],[6,582,73],[5,112,9],[6,474,64],[6,538,67],[6,134,9],[5,473,29],[13,373,43],[5,560,35],[5,94,6],[8,114,15],[9,107,12],[1,61,2],[14,960,40],[1,62,32],[7,98,68],[4,2125,980],[1,67,3],[15,35,151],[15,17,0],[12,675,59],[15,34,3],[1,73,4],[16,39,680],[8,45,2673],[7,159,69],[17,981,71],[8,138,19],[8,125,17],[1,82,5],[4,423,1040],[9,97,9],[1,95,6],[8,61,2677],[12,732,73],[8,104,13],[1,108,7],[1,120,8],[12,670,57],[5,104,8],[7,286,35],[5,751,45],[6,446,58],[7,294,36],[5,135,11],[6,762,100],[9,217,24],[1,174,9],[5,715,44],[5,100,7],[8,153,21],[9,244,26],[5,123,10],[1,256,10],[1,257,33],[18,69,36],[1,260,11],[1,261,34],[18,62,38],[19,976,92],[4,535,956],[11,122,571],[20,1764,255],[21,842,281],[1,266,12],[4,3360,488],[1,272,13],[1,284,14],[1,296,15],[10,55,20],[22,114,75],[1,305,16],[1,354,17],[15,43,153],[15,42,5],[4,4765,631],[21,845,131],[21,908,145],[6,698,91],[23,28,7],[7,263,32],[6,639,79],[6,404,53],[6,177,14],[6,705,92],[8,131,18],[1,454,18],[1,455,35],[4,3900,1010],[1,459,19],[1,460,36],[4,3836,1009],[1,470,20],[1,471,37],[1,473,21],[1,474,38],[4,430,952],[4,2624,991],[1,480,22],[11,2159,492],[21,219,272],[4,867,153],[4,57,11],[11,2190,493],[1,486,23],[9,102,49],[4,434,71],[6,472,62],[6,432,57],[9,101,10],[4,466,78],[16,63,4],[8,23334,1770],[9,81,5],[8,23985,1832],[8,21921,1600],[8,22806,1686],[8,22823,1691],[8,27424,2045],[9,35,2],[24,35,3],[10,86,14],[24,165,18],[11,2192,494],[9,161,18],[9,93,8],[8,27887,2098],[6,350,46],[13,214,31],[25,388,66],[1,509,24],[12,644,46],[4,2680,417],[7,124,13],[4,6127,801],[1,512,25],[4,3551,1004],[7,136,14],[4,6085,798],[13,145,23],[13,139,22],[4,8260,913],[13,344,40],[26,1478,40],[1,522,26],[4,8941,939],[1,527,27],[4,2745,992],[1,532,28],[7,429,74],[1,537,29],[5,156,48],[5,155,12],[7,249,31],[4,3626,510],[4,6060,796],[1,552,30],[6,603,74],[27,33,4],[9,175,19],[4,58,12],[11,75,564],[21,274,273],[6,392,50],[5,161,13],[17,987,72]];window.HOLDOC_SETS=[[2,3],[84,85,86],[87,98],[141,142],[184,185]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

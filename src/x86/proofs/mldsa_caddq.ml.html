@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/proofs/mldsa_caddq.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/proofs/mldsa_caddq.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/proofs/mldsa_caddq.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (25)</summary><ul class="outline"><li class="k-value"><a href="#L18" title="mldsa_caddq_mc">mldsa_caddq_mc</a></li>
+<li class="k-value"><a href="#L253" title="mldsa_caddq_tmc">mldsa_caddq_tmc</a></li>
+<li class="k-value"><a href="#L254" title="MLDSA_CADDQ_TMC_EXEC">MLDSA_CADDQ_TMC_EXEC</a></li>
+<li class="k-definition"><a href="#L260" title="mldsa_caddq">mldsa_caddq</a></li>
+<li class="k-constant"><a href="#L261" title="mldsa_caddq">mldsa_caddq</a></li>
+<li class="k-theorem"><a href="#L267" title="mldsa_caddq_direct">mldsa_caddq_direct</a></li>
+<li class="k-theorem"><a href="#L272" title="mldsa_caddq_rem">mldsa_caddq_rem</a></li>
+<li class="k-theorem"><a href="#L286" title="mldsa_caddq_bound">mldsa_caddq_bound</a></li>
+<li class="k-theorem"><a href="#L297" title="mldsa_caddq_lower">mldsa_caddq_lower</a></li>
+<li class="k-theorem"><a href="#L302" title="mldsa_caddq_upper">mldsa_caddq_upper</a></li>
+<li class="k-theorem"><a href="#L311" title="MLDSA_CADDQ_CORRECT">MLDSA_CADDQ_CORRECT</a></li>
+<li class="k-theorem"><a href="#L379" title="MLDSA_CADDQ_NOIBT_SUBROUTINE_CORRECT">MLDSA_CADDQ_NOIBT_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L409" title="MLDSA_CADDQ_SUBROUTINE_CORRECT">MLDSA_CADDQ_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L446" title="full_spec">full_spec</a></li>
+<li class="k-value"><a href="#L446" title="public_vars">public_vars</a></li>
+<li class="k-theorem"><a href="#L452" title="MLDSA_CADDQ_SAFE">MLDSA_CADDQ_SAFE</a></li>
+<li class="k-theorem"><a href="#L456" title="MLDSA_CADDQ_NOIBT_SUBROUTINE_SAFE">MLDSA_CADDQ_NOIBT_SUBROUTINE_SAFE</a></li>
+<li class="k-theorem"><a href="#L481" title="MLDSA_CADDQ_SUBROUTINE_SAFE">MLDSA_CADDQ_SUBROUTINE_SAFE</a></li>
+<li class="k-value"><a href="#L509" title="mldsa_caddq_windows_mc">mldsa_caddq_windows_mc</a></li>
+<li class="k-value"><a href="#L512" title="mldsa_caddq_windows_tmc">mldsa_caddq_windows_tmc</a></li>
+<li class="k-value"><a href="#L515" title="MLDSA_CADDQ_WINDOWS_TMC_EXEC">MLDSA_CADDQ_WINDOWS_TMC_EXEC</a></li>
+<li class="k-theorem"><a href="#L518" title="MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_CORRECT">MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L553" title="MLDSA_CADDQ_WINDOWS_SUBROUTINE_CORRECT">MLDSA_CADDQ_WINDOWS_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L589" title="MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_SAFE">MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_SAFE</a></li>
+<li class="k-theorem"><a href="#L620" title="MLDSA_CADDQ_WINDOWS_SUBROUTINE_SAFE">MLDSA_CADDQ_WINDOWS_SUBROUTINE_SAFE</a></li></ul></details>
+<details open><summary>Loads (4)</summary><ul><li><a href="base.ml.html">x86/proofs/base.ml</a></li><li><a href="../../common/mlkem_mldsa.ml.html">common/mlkem_mldsa.ml</a></li><li><a href="consttime.ml.html">x86/proofs/consttime.ml</a></li><li><a href="subroutine_signatures.ml.html">x86/proofs/subroutine_signatures.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="647"></pre><pre class="src"><c>(*
+ * Copyright (c) The mldsa-native project authors
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Functional correctness of poly_caddq:                                     *)</c>
+<c>(* Modular reduction of polynomial coefficients from (-q, q) to [0, q)       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../common/mlkem_mldsa.ml.html"><g>"common/mlkem_mldsa.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "x86/mldsa/mldsa_caddq.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>mldsa_caddq_mc</d> = <a s=2>define_assert_from_elf</a> <g>"mldsa_caddq_mc"</g> <g>"x86/mldsa/mldsa_caddq.o"</g>
+<c>(*** BYTECODE START ***)</c>
+[
+  0xf3; 0x0f; 0x1e; 0xfa;  <c>(* ENDBR64 *)</c>
+  0xc5; 0xe9; 0xef; 0xd2;  <c>(* VPXOR (%_% xmm2) (%_% xmm2) (%_% xmm2) *)</c>
+  0xb8; 0x01; 0xe0; 0x7f; 0x00;
+                           <c>(* MOV (% eax) (Imm32 (word 8380417)) *)</c>
+  0xc5; 0xf9; 0x6e; 0xc8;  <c>(* VMOVD (%_% xmm1) (% eax) *)</c>
+  0xc4; 0xe2; 0x7d; 0x58; 0xc9;
+                           <c>(* VPBROADCASTD (%_% ymm1) (%_% xmm1) *)</c>
+  0xc5; 0xed; 0x66; 0x07;  <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,0))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x07;  <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,0))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x07;  <c>(* VMOVDQA (Memop Word256 (%% (rdi,0))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x5f; 0x20;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,32))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x5f; 0x20;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,32))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x5f; 0x20;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,32))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0x67; 0x40;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,64))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0x67; 0x40;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,64))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x67; 0x40;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,64))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0x6f; 0x60;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,96))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0x6f; 0x60;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,96))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x6f; 0x60;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,96))) (%_% ymm5) *)</c>
+  0xc5; 0xed; 0x66; 0x87; 0x80; 0x00; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,128))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x87; 0x80; 0x00; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,128))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x87; 0x80; 0x00; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,128))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x9f; 0xa0; 0x00; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,160))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x9f; 0xa0; 0x00; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,160))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x9f; 0xa0; 0x00; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,160))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0xa7; 0xc0; 0x00; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,192))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0xa7; 0xc0; 0x00; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,192))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xa7; 0xc0; 0x00; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,192))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0xaf; 0xe0; 0x00; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,224))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0xaf; 0xe0; 0x00; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,224))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xaf; 0xe0; 0x00; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,224))) (%_% ymm5) *)</c>
+  0xc5; 0xed; 0x66; 0x87; 0x00; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,256))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x87; 0x00; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,256))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x87; 0x00; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,256))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x9f; 0x20; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,288))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x9f; 0x20; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,288))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x9f; 0x20; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,288))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0xa7; 0x40; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,320))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0xa7; 0x40; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,320))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xa7; 0x40; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,320))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0xaf; 0x60; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,352))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0xaf; 0x60; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,352))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xaf; 0x60; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,352))) (%_% ymm5) *)</c>
+  0xc5; 0xed; 0x66; 0x87; 0x80; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,384))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x87; 0x80; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,384))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x87; 0x80; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,384))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x9f; 0xa0; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,416))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x9f; 0xa0; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,416))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x9f; 0xa0; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,416))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0xa7; 0xc0; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,448))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0xa7; 0xc0; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,448))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xa7; 0xc0; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,448))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0xaf; 0xe0; 0x01; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,480))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0xaf; 0xe0; 0x01; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,480))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xaf; 0xe0; 0x01; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,480))) (%_% ymm5) *)</c>
+  0xc5; 0xed; 0x66; 0x87; 0x00; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,512))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x87; 0x00; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,512))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x87; 0x00; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,512))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x9f; 0x20; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,544))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x9f; 0x20; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,544))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x9f; 0x20; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,544))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0xa7; 0x40; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,576))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0xa7; 0x40; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,576))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xa7; 0x40; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,576))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0xaf; 0x60; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,608))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0xaf; 0x60; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,608))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xaf; 0x60; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,608))) (%_% ymm5) *)</c>
+  0xc5; 0xed; 0x66; 0x87; 0x80; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,640))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x87; 0x80; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,640))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x87; 0x80; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,640))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x9f; 0xa0; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,672))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x9f; 0xa0; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,672))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x9f; 0xa0; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,672))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0xa7; 0xc0; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,704))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0xa7; 0xc0; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,704))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xa7; 0xc0; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,704))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0xaf; 0xe0; 0x02; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,736))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0xaf; 0xe0; 0x02; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,736))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xaf; 0xe0; 0x02; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,736))) (%_% ymm5) *)</c>
+  0xc5; 0xed; 0x66; 0x87; 0x00; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,768))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x87; 0x00; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,768))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x87; 0x00; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,768))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x9f; 0x20; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,800))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x9f; 0x20; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,800))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x9f; 0x20; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,800))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0xa7; 0x40; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,832))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0xa7; 0x40; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,832))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xa7; 0x40; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,832))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0xaf; 0x60; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,864))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0xaf; 0x60; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,864))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xaf; 0x60; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,864))) (%_% ymm5) *)</c>
+  0xc5; 0xed; 0x66; 0x87; 0x80; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm0) (%_% ymm2) (Memop Word256 (%% (rdi,896))) *)</c>
+  0xc5; 0xfd; 0xdb; 0xc1;  <c>(* VPAND (%_% ymm0) (%_% ymm0) (%_% ymm1) *)</c>
+  0xc5; 0xfd; 0xfe; 0x87; 0x80; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm0) (%_% ymm0) (Memop Word256 (%% (rdi,896))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x87; 0x80; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,896))) (%_% ymm0) *)</c>
+  0xc5; 0xed; 0x66; 0x9f; 0xa0; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm3) (%_% ymm2) (Memop Word256 (%% (rdi,928))) *)</c>
+  0xc5; 0xe5; 0xdb; 0xd9;  <c>(* VPAND (%_% ymm3) (%_% ymm3) (%_% ymm1) *)</c>
+  0xc5; 0xe5; 0xfe; 0x9f; 0xa0; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm3) (%_% ymm3) (Memop Word256 (%% (rdi,928))) *)</c>
+  0xc5; 0xfd; 0x7f; 0x9f; 0xa0; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,928))) (%_% ymm3) *)</c>
+  0xc5; 0xed; 0x66; 0xa7; 0xc0; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm4) (%_% ymm2) (Memop Word256 (%% (rdi,960))) *)</c>
+  0xc5; 0xdd; 0xdb; 0xe1;  <c>(* VPAND (%_% ymm4) (%_% ymm4) (%_% ymm1) *)</c>
+  0xc5; 0xdd; 0xfe; 0xa7; 0xc0; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm4) (%_% ymm4) (Memop Word256 (%% (rdi,960))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xa7; 0xc0; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,960))) (%_% ymm4) *)</c>
+  0xc5; 0xed; 0x66; 0xaf; 0xe0; 0x03; 0x00; 0x00;
+                           <c>(* VPCMPGTD (%_% ymm5) (%_% ymm2) (Memop Word256 (%% (rdi,992))) *)</c>
+  0xc5; 0xd5; 0xdb; 0xe9;  <c>(* VPAND (%_% ymm5) (%_% ymm5) (%_% ymm1) *)</c>
+  0xc5; 0xd5; 0xfe; 0xaf; 0xe0; 0x03; 0x00; 0x00;
+                           <c>(* VPADDD (%_% ymm5) (%_% ymm5) (Memop Word256 (%% (rdi,992))) *)</c>
+  0xc5; 0xfd; 0x7f; 0xaf; 0xe0; 0x03; 0x00; 0x00;
+                           <c>(* VMOVDQA (Memop Word256 (%% (rdi,992))) (%_% ymm5) *)</c>
+  0xc3                     <c>(* RET *)</c>
+];;
+<c>(*** BYTECODE END ***)</c>
+
+<k>let</k> <d s=3>mldsa_caddq_tmc</d> = <a s=4>define_trimmed</a> <g>"mldsa_caddq_tmc"</g> <a s=1>mldsa_caddq_mc</a>;;
+<k>let</k> <d s=5>MLDSA_CADDQ_TMC_EXEC</d> = <a s=6>X86_MK_CORE_EXEC_RULE</a> <a s=3>mldsa_caddq_tmc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Functional specification of mldsa_caddq                                   *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=7>mldsa_caddq</d> = <a s=8>define</a>
+ <t>`(<d s=9>mldsa_caddq</d>:<a s=10>int32</a>-&gt;<a s=10>int32</a>) x =
+   <a s=11>word_add</a> x
+    (<a s=12>word_and</a>
+      (if <a s=13>word_igt</a> (<a s=14>word</a> 0:<a s=10>int32</a>) x then <a s=14>word</a> 0xffffffff else <a s=14>word</a> 0)
+      (<a s=14>word</a> 8380417))`</t>;;
+
+<k>let</k> <d s=15>mldsa_caddq_direct</d> = <a s=16>prove</a>
+ (<t>`forall <v>x</v>:<a s=10>int32</a>.
+    <a s=17>ival</a>(<a s=9>mldsa_caddq</a> <v>x</v>) = if <a s=17>ival</a> <v>x</v> <m c=0>&lt;</m> <m c=1>&amp;</m>0 then <a s=17>ival</a> <v>x</v> <m c=2>+</m> <m c=1>&amp;</m>8380417 else <a s=17>ival</a> <v>x</v>`</t>,
+  <a s=25>REWRITE_TAC</a>[<a s=7>mldsa_caddq</a>] <a s=26>THEN</a> <a s=27>BITBLAST_TAC</a>);;
+
+<k>let</k> <d s=28>mldsa_caddq_rem</d> = <a s=16>prove</a>
+ (<t>`forall <v>x</v>:<a s=10>int32</a>. <m c=3>abs</m>(<a s=17>ival</a> <v>x</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417
+    <a s=31>==&gt;</a> <a s=17>ival</a>(<a s=9>mldsa_caddq</a> <v>x</v>) = <a s=17>ival</a> <v>x</v> rem <m c=1>&amp;</m>8380417`</t>,
+  <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=25>REWRITE_TAC</a>[<a s=15>mldsa_caddq_direct</a>] <a s=26>THEN</a>
+  <a s=34>COND_CASES_TAC</a> <a s=35>THENL</a> [
+    <a s=36>ONCE_REWRITE_TAC</a>[<a s=37>EQ_SYM_EQ</a>] <a s=26>THEN</a>
+    <a s=25>REWRITE_TAC</a>[<a s=38>INT_REM_UNIQUE</a>] <a s=26>THEN</a>
+    <a s=39>CONV_TAC</a> <a s=40>INT_REDUCE_CONV</a> <a s=26>THEN</a>
+    <a s=41>CONJ_TAC</a> <a s=35>THENL</a> [<m c=4>ASM_INT_ARITH_TAC</m>; <a s=39>CONV_TAC</a> <m c=5>INTEGER_RULE</m>];
+    <a s=46>MATCH_MP_TAC</a>(<a s=47>GSYM</a> <a s=48>INT_REM_LT</a>) <a s=26>THEN</a>
+    <m c=4>ASM_INT_ARITH_TAC</m>
+  ]);;
+
+<k>let</k> <d s=49>mldsa_caddq_bound</d> = <a s=16>prove</a>
+ (<t>`forall <v>x</v>:<a s=10>int32</a>. <m c=3>abs</m>(<a s=17>ival</a> <v>x</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417
+    <a s=31>==&gt;</a> <m c=1>&amp;</m>0 <m c=6>&lt;=</m> <a s=17>ival</a>(<a s=9>mldsa_caddq</a> <v>x</v>) <a s=52>/\</a> <a s=17>ival</a>(<a s=9>mldsa_caddq</a> <v>x</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417`</t>,
+  <a s=53>GEN_TAC</a> <a s=26>THEN</a> <a s=54>DISCH_TAC</a> <a s=26>THEN</a>
+  <a s=55>MP_TAC</a>(<a s=56>SPEC</a> <t>`x:<a s=10>int32</a>`</t> <a s=28>mldsa_caddq_rem</a>) <a s=26>THEN</a> <a s=57>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+  <a s=58>DISCH_THEN</a> <a s=59>SUBST1_TAC</a> <a s=26>THEN</a> <a s=41>CONJ_TAC</a> <a s=35>THENL</a>
+   [<a s=55>MP_TAC</a>(<a s=60>SPECL</a> [<t>`<a s=17>ival</a>(x:<a s=10>int32</a>)`</t>; <t>`<m c=1>&amp;</m>8380417:<a s=61>int</a>`</t>] <a s=62>INT_REM_POS</a>) <a s=26>THEN</a>
+    <m c=7>INT_ARITH_TAC</m>;
+    <a s=55>MP_TAC</a>(<a s=60>SPECL</a> [<t>`<a s=17>ival</a>(x:<a s=10>int32</a>)`</t>; <t>`<m c=1>&amp;</m>8380417:<a s=61>int</a>`</t>] <a s=65>INT_LT_REM</a>) <a s=26>THEN</a>
+    <m c=7>INT_ARITH_TAC</m>]);;
+
+<k>let</k> <d s=66>mldsa_caddq_lower</d> = <a s=16>prove</a>
+ (<t>`forall <v>x</v>:<a s=10>int32</a>. <m c=3>abs</m>(<a s=17>ival</a> <v>x</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417
+    <a s=31>==&gt;</a> <m c=1>&amp;</m>0 <m c=6>&lt;=</m> <a s=17>ival</a>(<a s=9>mldsa_caddq</a> <v>x</v>)`</t>,
+  <a s=67>MESON_TAC</a>[<a s=49>mldsa_caddq_bound</a>]);;
+
+<k>let</k> <d s=68>mldsa_caddq_upper</d> = <a s=16>prove</a>
+ (<t>`forall <v>x</v>:<a s=10>int32</a>. <m c=3>abs</m>(<a s=17>ival</a> <v>x</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417
+    <a s=31>==&gt;</a> <a s=17>ival</a>(<a s=9>mldsa_caddq</a> <v>x</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417`</t>,
+  <a s=67>MESON_TAC</a>[<a s=49>mldsa_caddq_bound</a>]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Core correctness theorem                                                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=69>MLDSA_CADDQ_CORRECT</d> = <a s=70>time</a> <a s=16>prove</a>
+ (<t>`forall <v>a</v> <v>x</v> <v>pc</v>.
+        <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>,876) (<v>a</v>, 1024)
+        <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+             (\<v>s</v>. <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) (<a s=76>BUTLAST</a> mldsa_caddq_tmc) <a s=52>/\</a>
+                  <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                  <a s=78>C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>(<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v> =
+                          <v>x</v> <v>i</v>) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256 <a s=31>==&gt;</a> <m c=3>abs</m>(<a s=17>ival</a>(<v>x</v> <v>i</v>)) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+             (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a>(<v>pc</v> <m c=2>+</m> 875) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) =
+                          <a s=17>ival</a>(<v>x</v> <v>i</v>) rem <m c=1>&amp;</m>8380417) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <m c=1>&amp;</m>0 <m c=6>&lt;=</m> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <a s=52>/\</a>
+                          <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+             (<a s=83>MAYCHANGE</a> [RIP] ,, <a s=83>MAYCHANGE</a> [events] ,,
+              <a s=83>MAYCHANGE</a> [<a s=84>ZMM0</a>; <a s=85>ZMM1</a>; <a s=86>ZMM2</a>; <a s=87>ZMM3</a>; <a s=88>ZMM4</a>; <a s=89>ZMM5</a>] ,,
+              <a s=83>MAYCHANGE</a> [<a s=90>RAX</a>] ,, <a s=83>MAYCHANGE</a> <a s=91>SOME_FLAGS</a> ,,
+              <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<v>a</v>,1024)])`</t>,
+
+  <a s=92>MAP_EVERY</a> <a s=93>X_GEN_TAC</a> [<t>`a:<a s=94>int64</a>`</t>; <t>`x:<a s=95>num</a>-&gt;<a s=10>int32</a>`</t>; <t>`pc:<a s=95>num</a>`</t>] <a s=26>THEN</a>
+  <a s=25>REWRITE_TAC</a>[<a s=96>NONOVERLAPPING_CLAUSES</a>; <a s=97>C_ARGUMENTS</a>; fst <a s=5>MLDSA_CADDQ_TMC_EXEC</a>] <a s=26>THEN</a>
+  <a s=58>DISCH_THEN</a>(<a s=98>REPEAT_TCL</a> <a s=99>CONJUNCTS_THEN</a> <a s=100>ASSUME_TAC</a>) <a s=26>THEN</a>
+  <a s=39>CONV_TAC</a>(<a s=101>RATOR_CONV</a>(<a s=102>LAND_CONV</a>(<a s=103>ONCE_DEPTH_CONV</a> <a s=104>EXPAND_CASES_CONV</a>))) <a s=26>THEN</a>
+  <a s=39>CONV_TAC</a> <a s=105>NUM_REDUCE_CONV</a> <a s=26>THEN</a> <a s=32>REPEAT</a> <a s=33>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=25>REWRITE_TAC</a> [<a s=106>SOME_FLAGS</a>; fst <a s=5>MLDSA_CADDQ_TMC_EXEC</a>] <a s=26>THEN</a>
+  <a s=107>GHOST_INTRO_TAC</a> <t>`init_ymm0:<a s=108>int256</a>`</t> <t>`<a s=77>read</a> <a s=109>YMM0</a>`</t> <a s=26>THEN</a>
+  <a s=107>GHOST_INTRO_TAC</a> <t>`init_ymm1:<a s=108>int256</a>`</t> <t>`<a s=77>read</a> <a s=110>YMM1</a>`</t> <a s=26>THEN</a>
+  <a s=111>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=26>THEN</a>
+  <a s=55>MP_TAC</a>(<a s=112>end_itlist</a> <a s=113>CONJ</a> (<a s=114>map</a> (<k>fun</k> n -&gt; <a s=115>READ_MEMORY_MERGE_CONV</a> 3
+              (<a s=116>subst</a>[<a s=117>mk_small_numeral</a>(32*<a href="#L347">n</a>),<t>`n:<a s=95>num</a>`</t>]
+                    <t>`<a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=118>bytes256</a>(<a s=11>word_add</a> a (<a s=14>word</a> n))) s0`</t>))
+              (0<a s=119>--</a>31))) <a s=26>THEN</a>
+  <a s=57>ASM_REWRITE_TAC</a>[<a s=120>WORD_ADD_0</a>] <a s=26>THEN</a>
+  <a s=121>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=80>bytes32</a> a) s = x`</t>] <a s=26>THEN</a>
+  <a s=33>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=92>MAP_EVERY</a> (<k>fun</k> n -&gt;
+      <a s=122>X86_STEPS_TAC</a> <a s=5>MLDSA_CADDQ_TMC_EXEC</a> [<a href="#L354">n</a>] <a s=26>THEN</a>
+      <a s=123>SIMD_SIMPLIFY_TAC</a>[<a s=7>mldsa_caddq</a>])
+             (1<a s=119>--</a>132) <a s=26>THEN</a>
+  <a s=124>ENSURES_FINAL_STATE_TAC</a> <a s=26>THEN</a> <a s=57>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+  <a s=32>REPEAT</a>(<a s=125>FIRST_X_ASSUM</a>(<a s=126>STRIP_ASSUME_TAC</a> <a s=127>o</a>
+     <a s=128>CONV_RULE</a>(<a s=129>SIMD_SIMPLIFY_CONV</a>[<a s=7>mldsa_caddq</a>]) <a s=127>o</a>
+     <a s=128>CONV_RULE</a>(<a s=130>READ_MEMORY_SPLIT_CONV</a> 3) <a s=127>o</a>
+     <a s=131>check</a> (<a s=132>can</a> (<a s=133>term_match</a> [] <t>`<a s=77>read</a> qqq s132:<a s=108>int256</a> = xxx`</t>) <a s=127>o</a> <a s=134>concl</a>))) <a s=26>THEN</a>
+  <a s=39>CONV_TAC</a>(<a s=103>ONCE_DEPTH_CONV</a> <a s=104>EXPAND_CASES_CONV</a> <a s=135>THENC</a>
+           <a s=103>ONCE_DEPTH_CONV</a> <a s=136>NUM_MULT_CONV</a>) <a s=26>THEN</a>
+  <a s=57>ASM_REWRITE_TAC</a>[<a s=120>WORD_ADD_0</a>] <a s=26>THEN</a>
+  <a s=36>ONCE_REWRITE_TAC</a>[<a s=137>WORD_ADD_SYM</a>] <a s=26>THEN</a>
+  <a s=25>REWRITE_TAC</a>[<a s=47>GSYM</a> <a s=7>mldsa_caddq</a>] <a s=26>THEN</a>
+  <a s=138>DISCARD_NONMATCHING_ASSUMPTIONS</a> [<t>`<m c=3>abs</m> (<a s=17>ival</a> t) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417`</t>] <a s=26>THEN</a>
+  <a s=32>REPEAT</a> <a s=41>CONJ_TAC</a> <a s=26>THEN</a>
+  <a s=139>TRY</a>(<a s=46>MATCH_MP_TAC</a> <a s=28>mldsa_caddq_rem</a>) <a s=26>THEN</a>
+  <a s=139>TRY</a>(<a s=46>MATCH_MP_TAC</a> <a s=66>mldsa_caddq_lower</a>) <a s=26>THEN</a>
+  <a s=139>TRY</a>(<a s=46>MATCH_MP_TAC</a> <a s=68>mldsa_caddq_upper</a>) <a s=26>THEN</a>
+  <a s=57>ASM_REWRITE_TAC</a>[]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Subroutine correctness theorem (includes return)                          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=140>MLDSA_CADDQ_NOIBT_SUBROUTINE_CORRECT</d> = <a s=16>prove</a>
+ (<t>`forall <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>,<a s=141>LENGTH</a> mldsa_caddq_tmc) (<v>a</v>,1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<v>stackpointer</v>,8) (<v>a</v>,1024)
+        <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+             (\<v>s</v>. <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_tmc <a s=52>/\</a>
+                  <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                  <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=78>C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>(<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v> =
+                          <v>x</v> <v>i</v>) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256 <a s=31>==&gt;</a> <m c=3>abs</m>(<a s=17>ival</a>(<v>x</v> <v>i</v>)) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+             (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) =
+                          <a s=17>ival</a>(<v>x</v> <v>i</v>) rem <m c=1>&amp;</m>8380417) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <m c=1>&amp;</m>0 <m c=6>&lt;=</m> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <a s=52>/\</a>
+                          <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+             (<a s=83>MAYCHANGE</a> [<a s=142>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<v>a</v>,1024)])`</t>,
+  <a s=144>X86_PROMOTE_RETURN_NOSTACK_TAC</a> <a s=3>mldsa_caddq_tmc</a> <a s=69>MLDSA_CADDQ_CORRECT</a>);;
+
+<k>let</k> <d s=145>MLDSA_CADDQ_SUBROUTINE_CORRECT</d> = <a s=16>prove</a>
+ (<t>`forall <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>,<a s=141>LENGTH</a> mldsa_caddq_mc) (<v>a</v>,1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<v>stackpointer</v>,8) (<v>a</v>,1024)
+        <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+             (\<v>s</v>. <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_mc <a s=52>/\</a>
+                  <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                  <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=78>C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>(<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v> =
+                          <v>x</v> <v>i</v>) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256 <a s=31>==&gt;</a> <m c=3>abs</m>(<a s=17>ival</a>(<v>x</v> <v>i</v>)) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+             (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) =
+                          <a s=17>ival</a>(<v>x</v> <v>i</v>) rem <m c=1>&amp;</m>8380417) <a s=52>/\</a>
+                  (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                      <a s=31>==&gt;</a> <m c=1>&amp;</m>0 <m c=6>&lt;=</m> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <a s=52>/\</a>
+                          <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                 (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+             (<a s=83>MAYCHANGE</a> [<a s=142>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<v>a</v>,1024)])`</t>,
+  <a s=146>MATCH_ACCEPT_TAC</a>(<a s=147>ADD_IBT_RULE</a> <a s=140>MLDSA_CADDQ_NOIBT_SUBROUTINE_CORRECT</a>));;
+
+<c>(* ========================================================================= *)</c>
+<c>(* Constant-time and memory safety proof.                                    *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="consttime.ml.html"><g>"x86/proofs/consttime.ml"</g></a>;;
+<a s=0>needs</a> <a href="subroutine_signatures.ml.html"><g>"x86/proofs/subroutine_signatures.ml"</g></a>;;
+
+<k>let</k> <d s=148>full_spec</d>,<d s=149>public_vars</d> = <a s=150>mk_safety_spec</a>
+    ~keep_maychanges:<k>true</k>
+    (<a s=151>assoc</a> <g>"mldsa_caddq"</g> <a s=152>subroutine_signatures</a>)
+    (<a s=153>REWRITE_RULE</a>[<a s=106>SOME_FLAGS</a>] <a s=69>MLDSA_CADDQ_CORRECT</a>)
+    <a s=5>MLDSA_CADDQ_TMC_EXEC</a>;;
+
+<k>let</k> <d s=154>MLDSA_CADDQ_SAFE</d> = <a s=70>time</a> <a s=16>prove</a>
+ (<a s=148>full_spec</a>,
+  <a s=155>PROVE_SAFETY_SPEC_TAC</a> ~<a s=149>public_vars</a>:<a s=149>public_vars</a> <a s=5>MLDSA_CADDQ_TMC_EXEC</a>);;
+
+<k>let</k> <d s=156>MLDSA_CADDQ_NOIBT_SUBROUTINE_SAFE</d> = <a s=70>time</a> <a s=16>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+          <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+          <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>, <a s=141>LENGTH</a> mldsa_caddq_tmc) (<v>a</v>, 1024) <a s=52>/\</a>
+          <a s=72>nonoverlapping</a> (<v>stackpointer</v>, 8) (<v>a</v>, 1024)
+          <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+               (\<v>s</v>.
+                    <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_tmc <a s=52>/\</a>
+                    <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                    <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                    <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                    <a s=78>C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                    <a s=77>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                    <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=77>read</a> events <v>s</v> = <a s=157>APPEND</a> <v>e2</v> <v>e</v> <a s=52>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v> <a s=52>/\</a>
+                         <a s=158>memaccess_inbounds</a> <v>e2</v> [<v>a</v>,1024; <v>stackpointer</v>,8]
+                                               [<v>a</v>,1024; <v>stackpointer</v>,8]))
+               (\<v>s</v> <v>s'</v>. true)`</t>,
+  <a s=144>X86_PROMOTE_RETURN_NOSTACK_TAC</a> <a s=3>mldsa_caddq_tmc</a> <a s=154>MLDSA_CADDQ_SAFE</a> <a s=26>THEN</a>
+  <a s=159>DISCHARGE_SAFETY_PROPERTY_TAC</a>);;
+
+<k>let</k> <d s=160>MLDSA_CADDQ_SUBROUTINE_SAFE</d> = <a s=70>time</a> <a s=16>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+          <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+          <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>, <a s=141>LENGTH</a> mldsa_caddq_mc) (<v>a</v>, 1024) <a s=52>/\</a>
+          <a s=72>nonoverlapping</a> (<v>stackpointer</v>, 8) (<v>a</v>, 1024)
+          <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+               (\<v>s</v>.
+                    <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_mc <a s=52>/\</a>
+                    <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                    <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                    <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                    <a s=78>C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                    <a s=77>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                    <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=77>read</a> events <v>s</v> = <a s=157>APPEND</a> <v>e2</v> <v>e</v> <a s=52>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v> <a s=52>/\</a>
+                         <a s=158>memaccess_inbounds</a> <v>e2</v> [<v>a</v>,1024; <v>stackpointer</v>,8]
+                                               [<v>a</v>,1024; <v>stackpointer</v>,8]))
+               (\<v>s</v> <v>s'</v>. true)`</t>,
+  <a s=146>MATCH_ACCEPT_TAC</a>(<a s=147>ADD_IBT_RULE</a> <a s=156>MLDSA_CADDQ_NOIBT_SUBROUTINE_SAFE</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness of Windows ABI version.                                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=161>mldsa_caddq_windows_mc</d> = <a s=162>define_from_elf</a>
+   <g>"mldsa_caddq_windows_mc"</g> <g>"x86/mldsa/mldsa_caddq.obj"</g>;;
+
+<k>let</k> <d s=163>mldsa_caddq_windows_tmc</d> =
+  <a s=4>define_trimmed</a> <g>"mldsa_caddq_windows_tmc"</g> <a s=161>mldsa_caddq_windows_mc</a>;;
+
+<k>let</k> <d s=164>MLDSA_CADDQ_WINDOWS_TMC_EXEC</d> =
+  <a s=165>X86_MK_EXEC_RULE</a> <a s=163>mldsa_caddq_windows_tmc</a>;;
+
+<k>let</k> <d s=166>MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=16>prove</a>
+ (<t>`forall <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>,<a s=141>LENGTH</a> mldsa_caddq_windows_tmc) (<v>a</v>,1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),24) (<v>a</v>,1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>,<a s=141>LENGTH</a> mldsa_caddq_windows_tmc)
+                       (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),16)
+        <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+              (\<v>s</v>. <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_windows_tmc <a s=52>/\</a>
+                   <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                   <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                   <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                   <a s=168>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                       <a s=31>==&gt;</a> <a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>(<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v> =
+                           <v>x</v> <v>i</v>) <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256 <a s=31>==&gt;</a> <m c=3>abs</m>(<a s=17>ival</a>(<v>x</v> <v>i</v>)) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+              (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                   <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                       <a s=31>==&gt;</a> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                  (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) =
+                           <a s=17>ival</a>(<v>x</v> <v>i</v>) rem <m c=1>&amp;</m>8380417) <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                       <a s=31>==&gt;</a> <m c=1>&amp;</m>0 <m c=6>&lt;=</m> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                  (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <a s=52>/\</a>
+                           <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                  (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+              (<a s=83>MAYCHANGE</a> [<a s=142>RSP</a>] ,,
+               WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),16)] ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<v>a</v>,1024)])`</t>,
+  <a s=169>WINDOWS_X86_WRAP_NOSTACK_TAC</a> <a s=163>mldsa_caddq_windows_tmc</a> <a s=3>mldsa_caddq_tmc</a>
+      <a s=69>MLDSA_CADDQ_CORRECT</a>);;
+
+<k>let</k> <d s=170>MLDSA_CADDQ_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=16>prove</a>
+ (<t>`forall <v>a</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>,<a s=141>LENGTH</a> mldsa_caddq_windows_mc) (<v>a</v>,1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),24) (<v>a</v>,1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>,<a s=141>LENGTH</a> mldsa_caddq_windows_mc)
+                       (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),16)
+        <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+              (\<v>s</v>. <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_windows_mc <a s=52>/\</a>
+                   <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                   <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                   <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                   <a s=168>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                       <a s=31>==&gt;</a> <a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>(<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v> =
+                           <v>x</v> <v>i</v>) <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256 <a s=31>==&gt;</a> <m c=3>abs</m>(<a s=17>ival</a>(<v>x</v> <v>i</v>)) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+              (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                   <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                       <a s=31>==&gt;</a> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                  (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) =
+                           <a s=17>ival</a>(<v>x</v> <v>i</v>) rem <m c=1>&amp;</m>8380417) <a s=52>/\</a>
+                   (forall <v>i</v>. <v>i</v> <m c=0>&lt;</m> 256
+                       <a s=31>==&gt;</a> <m c=1>&amp;</m>0 <m c=6>&lt;=</m> <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                  (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <a s=52>/\</a>
+                           <a s=17>ival</a>(<a s=77>read</a>(memory <a s=79>:&gt;</a> <a s=80>bytes32</a>
+                                  (<a s=11>word_add</a> <v>a</v> (<a s=14>word</a>(4 <m c=8>*</m> <v>i</v>)))) <v>s</v>) <m c=0>&lt;</m> <m c=1>&amp;</m>8380417))
+              (<a s=83>MAYCHANGE</a> [<a s=142>RSP</a>] ,,
+               WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),16)] ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<v>a</v>,1024)])`</t>,
+  <a s=146>MATCH_ACCEPT_TAC</a>(<a s=147>ADD_IBT_RULE</a> <a s=166>MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a>));;
+
+<c>(* Windows safety proofs *)</c>
+
+<k>let</k> <d s=171>MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_SAFE</d> = <a s=16>prove</a>
+ (<t>`exists <v>f_events</v>. forall <v>e</v> <v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>, <a s=141>LENGTH</a> mldsa_caddq_windows_tmc) (<v>a</v>, 1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16), 24) (<v>a</v>, 1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>, <a s=141>LENGTH</a> mldsa_caddq_windows_tmc)
+                       (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16), 16)
+        <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+              (\<v>s</v>.
+                  <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_windows_tmc <a s=52>/\</a>
+                  <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                  <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=168>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                  <a s=77>read</a> events <v>s</v> = <v>e</v>)
+              (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                  (exists <v>e2</v>.
+                        <a s=77>read</a> events <v>s</v> = <a s=157>APPEND</a> <v>e2</v> <v>e</v> <a s=52>/\</a>
+                        <v>e2</v> = <v>f_events</v> <v>a</v> <v>pc</v> (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16)) <v>returnaddress</v> <a s=52>/\</a>
+                        <a s=158>memaccess_inbounds</a> <v>e2</v>
+                          [<v>a</v>,1024; <a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),24]
+                          [<v>a</v>,1024; <a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),16]))
+              (<a s=83>MAYCHANGE</a> [<a s=142>RSP</a>] ,,
+               WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16), 16)] ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<v>a</v>, 1024)])`</t>,
+  <a s=169>WINDOWS_X86_WRAP_NOSTACK_TAC</a> <a s=163>mldsa_caddq_windows_tmc</a> <a s=3>mldsa_caddq_tmc</a>
+      <a s=154>MLDSA_CADDQ_SAFE</a> <a s=26>THEN</a>
+  <a s=159>DISCHARGE_SAFETY_PROPERTY_TAC</a>);;
+
+<k>let</k> <d s=172>MLDSA_CADDQ_WINDOWS_SUBROUTINE_SAFE</d> = <a s=16>prove</a>
+ (<t>`exists <v>f_events</v>. forall <v>e</v> <v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>aligned</a> 32 <v>a</v> <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>, <a s=141>LENGTH</a> mldsa_caddq_windows_mc) (<v>a</v>, 1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16), 24) (<v>a</v>, 1024) <a s=52>/\</a>
+        <a s=72>nonoverlapping</a> (<a s=14>word</a> <v>pc</v>, <a s=141>LENGTH</a> mldsa_caddq_windows_mc)
+                       (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16), 16)
+        <a s=31>==&gt;</a> <a s=73>ensures</a> <a s=74>x86</a>
+              (\<v>s</v>.
+                  <a s=75>bytes_loaded</a> <v>s</v> (<a s=14>word</a> <v>pc</v>) mldsa_caddq_windows_mc <a s=52>/\</a>
+                  <a s=77>read</a> RIP <v>s</v> = <a s=14>word</a> <v>pc</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=52>/\</a>
+                  <a s=77>read</a> (memory <a s=79>:&gt;</a> <a s=143>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=168>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v> <a s=52>/\</a>
+                  <a s=77>read</a> events <v>s</v> = <v>e</v>)
+              (\<v>s</v>. <a s=77>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=52>/\</a>
+                  <a s=77>read</a> <a s=142>RSP</a> <v>s</v> = <a s=11>word_add</a> <v>stackpointer</v> (<a s=14>word</a> 8) <a s=52>/\</a>
+                  (exists <v>e2</v>.
+                        <a s=77>read</a> events <v>s</v> = <a s=157>APPEND</a> <v>e2</v> <v>e</v> <a s=52>/\</a>
+                        <v>e2</v> = <v>f_events</v> <v>a</v> <v>pc</v> (<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16)) <v>returnaddress</v> <a s=52>/\</a>
+                        <a s=158>memaccess_inbounds</a> <v>e2</v>
+                          [<v>a</v>,1024; <a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),24]
+                          [<v>a</v>,1024; <a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16),16]))
+              (<a s=83>MAYCHANGE</a> [<a s=142>RSP</a>] ,,
+               WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<a s=167>word_sub</a> <v>stackpointer</v> (<a s=14>word</a> 16), 16)] ,,
+               <a s=83>MAYCHANGE</a> [memory <a s=79>:&gt;</a> bytes(<v>a</v>, 1024)])`</t>,
+  <a s=146>MATCH_ACCEPT_TAC</a>(<a s=147>ADD_IBT_RULE</a> <a s=171>MLDSA_CADDQ_NOIBT_WINDOWS_SUBROUTINE_SAFE</a>));;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1084,""],[1066,"decode.ml.html"],[1192,"x86.ml.html"],[68,"../../../hol-light/define.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[85,"../../../hol-light/int.ml.html"],[105,"../../../hol-light/realax.ml.html"],[57,"../../../hol-light/arith.ml.html"],[109,"../../../hol-light/simp.ml.html"],[60,"../../../hol-light/bool.ml.html"],[66,"../../../hol-light/class.ml.html"],[114,"../../../hol-light/theorems.ml.html"],[70,"../../../hol-light/equal.ml.html"],[93,"../../../hol-light/meson.ml.html"],[88,"../../../hol-light/lib.ml.html"],[559,"../../common/overlap.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[89,"../../../hol-light/lists.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[536,"../../common/components.ml.html"],[97,"../../../hol-light/nums.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[557,"../../common/misc.ml.html"],[569,"../../common/wordlist.ml.html"],[58,"../../../hol-light/basics.ml.html"],[558,"../../common/mlkem_mldsa.ml.html"],[69,"../../../hol-light/drule.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[1057,"consttime.ml.html"],[1179,"subroutine_signatures.ml.html"],[567,"../../common/safety.ml.html"],[537,"../../common/consttime.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,18,0],[2,4028,195],[1,253,1],[2,4053,198],[1,254,2],[3,6704,635],[1,260,3],[4,960,40],[1,261,24],[5,421,1038],[5,2165,981],[5,1957,978],[5,3169,1003],[5,535,956],[1,267,4],[6,907,115],[5,955,957],[7,78,565],[8,1767,256],[9,278,274],[7,87,568],[8,397,242],[7,105,570],[9,49,270],[10,666,55],[6,134,8],[5,8941,939],[1,272,5],[7,142,573],[8,1776,259],[11,159,69],[6,183,16],[6,688,89],[12,405,56],[6,134,9],[10,670,57],[13,29,3],[7,1643,428],[6,350,46],[7,1828,452],[6,538,67],[7,703,333],[7,2329,497],[7,1333,382],[7,2071,477],[6,582,73],[14,373,43],[7,1367,387],[1,286,6],[7,75,564],[9,274,273],[11,98,68],[6,518,65],[6,432,57],[6,446,58],[11,249,31],[10,675,59],[6,639,79],[6,404,53],[11,263,32],[7,31,592],[7,830,349],[7,701,332],[7,2327,496],[7,852,354],[1,297,7],[15,981,71],[1,302,8],[1,311,9],[16,464,85],[5,6151,1018],[17,680,78],[18,1248,209],[3,4456,1089],[19,21,27],[20,54,156],[21,76,51],[3,4476,1091],[21,121,54],[22,1827,341],[7,130,572],[9,146,271],[18,631,204],[3,209,719],[3,210,720],[3,211,721],[3,212,722],[3,213,723],[3,214,724],[3,128,667],[3,4466,1090],[6,192,19],[6,472,62],[5,422,1039],[23,62,38],[17,899,75],[3,4475,458],[6,218,25],[6,629,76],[6,249,32],[14,133,21],[14,145,23],[14,214,31],[24,1511,45],[24,1478,40],[3,4465,457],[18,2351,166],[25,355,209],[3,248,751],[3,249,752],[18,1291,133],[16,128,25],[11,103,12],[16,48,12],[26,333,28],[27,160,19],[23,238,27],[22,1839,344],[16,188,33],[5,4630,600],[25,1342,121],[3,6142,607],[28,2127,152],[18,2327,165],[6,698,91],[6,671,85],[16,28,7],[14,344,40],[28,2121,151],[26,355,30],[16,95,20],[16,93,19],[29,165,10],[30,492,52],[14,101,14],[24,219,23],[5,4635,601],[25,1346,122],[6,180,15],[1,379,10],[20,43,153],[3,132,671],[22,1831,342],[3,6750,637],[1,409,11],[6,574,72],[3,7201,649],[1,446,12],[1,446,13],[31,18,0],[16,298,56],[32,1,0],[10,644,46],[1,452,14],[31,85,2],[1,456,15],[20,35,151],[33,179,20],[34,1111,23],[1,481,16],[1,509,17],[2,4025,194],[1,512,18],[1,515,19],[3,3137,451],[1,518,20],[5,2262,982],[3,4521,1096],[3,6788,640],[1,553,21],[1,589,22],[1,620,23]];window.HOLDOC_SETS=[[18,19,20],[21,22],[23,24],[29,30],[42,43],[44,45],[50,51],[63,64],[81,82]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/tutorial/memory.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/tutorial/memory.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/tutorial/memory.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-constant"><a href="#L23" title="memory_mc">memory_mc</a></li>
+<li class="k-definition"><a href="#L23" title="memory_mc">memory_mc</a></li>
+<li class="k-value"><a href="#L30" title="EXEC">EXEC</a></li>
+<li class="k-theorem"><a href="#L32" title="memory_SPEC">memory_SPEC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">arm/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="75"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Prove a property of a simple program that reads from and writes to
+  the memory.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+
+<c>(* The following program
+  0:   f9400002        ldr     x2, [x0]
+  4:   f9400023        ldr     x3, [x1]
+  8:   f9000022        str     x2, [x1]
+  c:   f9000003        str     x3, [x0]
+
+  .. swaps the two words at address x0 and x1, of x0 and x1 do not alias.
+  Let's prove this.
+*)</c>
+
+<k>let</k> <d s=1>memory_mc</d> = <m c=0>new_definition</m> <t>`<d s=4>memory_mc</d> = [
+  <a s=5>word</a> 0x02; <a s=5>word</a> 0x00; <a s=5>word</a> 0x40; <a s=5>word</a> 0xf9; // ldr     x2, [x0]
+  <a s=5>word</a> 0x23; <a s=5>word</a> 0x00; <a s=5>word</a> 0x40; <a s=5>word</a> 0xf9; // ldr     x3, [x1]
+  <a s=5>word</a> 0x22; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0xf9; // str     x2, [x1]
+  <a s=5>word</a> 0x03; <a s=5>word</a> 0x00; <a s=5>word</a> 0x00; <a s=5>word</a> 0xf9  // str     x3, [x0]
+]:((8)<a s=6>word</a>)<a s=7>list</a>`</t>;;
+
+<k>let</k> <d s=8>EXEC</d> = <a s=9>ARM_MK_EXEC_RULE</a> <a s=1>memory_mc</a>;;
+
+<k>let</k> <d s=10>memory_SPEC</d> = <a s=11>prove</a>(
+  <t>`forall <v>pc</v> <v>loc0</v> <v>loc1</v> <v>a</v> <v>b</v>.
+  // Assume that <v>loc0</v> (=x0) and <v>loc1</v>(=x1) do not overlap within 8 bytes.
+  <a s=12>nonoverlapping</a> (<a s=5>word</a> <v>loc0</v>:<a s=13>int64</a>, 8) (<a s=5>word</a> <v>loc1</v>:<a s=13>int64</a>, 8) <a s=14>/\</a>
+  // <a s=15>..</a> and the writing locations do not overlap with the loaded program.
+  <a s=12>nonoverlapping</a> (<a s=5>word</a> <v>loc0</v>:<a s=13>int64</a>, 8) (<a s=5>word</a> <v>pc</v>:<a s=13>int64</a>, <a s=16>LENGTH</a> <a s=4>memory_mc</a>) <a s=14>/\</a>
+  <a s=12>nonoverlapping</a> (<a s=5>word</a> <v>loc1</v>:<a s=13>int64</a>, 8) (<a s=5>word</a> <v>pc</v>:<a s=13>int64</a>, <a s=16>LENGTH</a> <a s=4>memory_mc</a>)
+  <a s=17>==&gt;</a> <a s=18>ensures</a> <a s=19>arm</a>
+    // Precondition
+    (\<v>s</v>. <a s=20>aligned_bytes_loaded</a> <v>s</v> (<a s=5>word</a> <v>pc</v>) <a s=4>memory_mc</a> <a s=14>/\</a>
+         <a s=21>read</a> PC <v>s</v> = <a s=5>word</a> <v>pc</v> <a s=14>/\</a>
+         <a s=21>read</a> <a s=22>X0</a> <v>s</v> = <a s=5>word</a> <v>loc0</v> <a s=14>/\</a>
+         <a s=21>read</a> <a s=23>X1</a> <v>s</v> = <a s=5>word</a> <v>loc1</v> <a s=14>/\</a>
+         <a s=21>read</a> (memory <a s=24>:&gt;</a> <a s=25>bytes64</a> (<a s=5>word</a> <v>loc0</v>)) <v>s</v> = <a s=5>word</a> <v>a</v> <a s=14>/\</a>
+         <a s=21>read</a> (memory <a s=24>:&gt;</a> <a s=25>bytes64</a> (<a s=5>word</a> <v>loc1</v>)) <v>s</v> = <a s=5>word</a> <v>b</v>)
+    // Postcondition
+    (\<v>s</v>. <a s=21>read</a> PC <v>s</v> = <a s=5>word</a> (<v>pc</v> <m c=1>+</m> 16) <a s=14>/\</a>
+         <a s=21>read</a> (memory <a s=24>:&gt;</a> <a s=25>bytes64</a> (<a s=5>word</a> <v>loc0</v>)) <v>s</v> = <a s=5>word</a> <v>b</v> <a s=14>/\</a>
+         <a s=21>read</a> (memory <a s=24>:&gt;</a> <a s=25>bytes64</a> (<a s=5>word</a> <v>loc1</v>)) <v>s</v> = <a s=5>word</a> <v>a</v>)
+    // Registers (and memory locations) that may change after execution.
+    // ',,' is composition of relations.
+    (<a s=28>MAYCHANGE</a> [PC;<a s=29>X2</a>;<a s=30>X3</a>] ,,
+     // The memory locations may change. Record this.
+     <a s=28>MAYCHANGE</a> [memory <a s=24>:&gt;</a> <a s=25>bytes64</a> (<a s=5>word</a> <v>loc0</v>); memory <a s=24>:&gt;</a> <a s=25>bytes64</a> (<a s=5>word</a> <v>loc1</v>)] ,,
+     // Memory instructions raise observable microarchitectural events<a s=31>!</a>
+     <a s=28>MAYCHANGE</a> [events])`</t>,
+
+  <c>(* Rewrite 'LENGTH memory_mc' with the concrete number. *)</c>
+  <a s=32>REWRITE_TAC</a>[fst <a s=8>EXEC</a>] <a s=33>THEN</a>
+  <c>(* Strips the assumption and outermost universal quantifier from the conclusion of a goal *)</c>
+  <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=33>THEN</a>
+
+  <c>(* Let's do symbolic execution until it hits the branch instruction. *)</c>
+  <a s=36>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=33>THEN</a>
+  <a s=37>ARM_STEPS_TAC</a> <a s=8>EXEC</a> (1<a s=38>--</a>4) <a s=33>THEN</a>
+
+  <a s=39>ENSURES_FINAL_STATE_TAC</a> <a s=33>THEN</a>
+  <a s=40>ASM_REWRITE_TAC</a>[]);;
+
+<c>(* If the written nonoverlapping condition is not sufficient, existing assumptions
+   on memory loads may be erased after simulating store instructions.
+   To print which instructions are erased, set
+     components_print_log := true;;
+*)</c>
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[521,""],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[128,"../proofs/arm.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[559,"../../common/overlap.ml.html"],[60,"../../../hol-light/bool.ml.html"],[87,"../../../hol-light/iterate.ml.html"],[89,"../../../hol-light/lists.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[387,"../proofs/instruction.ml.html"],[536,"../../common/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,23,0],[2,575,19],[3,150,27],[1,23,3],[4,535,956],[4,397,1034],[5,976,92],[1,30,1],[6,79,6],[1,32,2],[7,907,115],[8,680,78],[4,422,1039],[9,98,68],[10,19,341],[11,43,153],[9,159,69],[12,1248,209],[6,138,84],[13,91,28],[14,76,51],[15,95,584],[15,96,585],[14,121,54],[16,1831,342],[17,105,570],[18,49,270],[12,631,204],[15,97,586],[15,98,587],[9,244,70],[19,666,55],[7,134,8],[7,183,16],[7,688,89],[12,1291,133],[6,539,41],[20,188,33],[12,2327,165],[19,675,59]];window.HOLDOC_SETS=[[2,3],[26,27]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

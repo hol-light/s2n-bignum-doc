@@ -1,0 +1,1 @@
+HOLDOC.defs(78,[["value","float_sqrt","","HOL Light: hol_lib.ml:25"],["value","float_fabs","","HOL Light: hol_lib.ml:26"],["value","check_axioms","","HOL Light: hol_lib.ml:111","Checks that no axioms other than the three basic ones have been asserted.","https://hol-light.github.io/references/HTML/index.html#check_axioms"]]);

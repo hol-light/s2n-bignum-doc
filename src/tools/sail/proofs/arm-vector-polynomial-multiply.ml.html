@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/proofs/arm-vector-polynomial-multiply.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/proofs/arm-vector-polynomial-multiply.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/proofs/arm-vector-polynomial-multiply.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (4)</summary><ul class="outline"><li class="k-value"><a href="#L10" title="SAIL_HL_ARM_PMUL_VALUE_TAC">SAIL_HL_ARM_PMUL_VALUE_TAC</a></li>
+<li class="k-value"><a href="#L43" title="SAIL_HL_ARM_PMUL_TAC">SAIL_HL_ARM_PMUL_TAC</a></li>
+<li class="k-value"><a href="#L57" title="SAIL_HL_ARM_PMUL_CLAIM">SAIL_HL_ARM_PMUL_CLAIM</a></li>
+<li class="k-value"><a href="#L69" title="SAIL_HL_ARM_PMUL_CLAIMS">SAIL_HL_ARM_PMUL_CLAIMS</a></li></ul></details>
+<details open><summary>Loads (6)</summary><ul><li><a href="../../../arm/proofs/base.ml.html">arm/proofs/base.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="../generated/arm-vector-polynomial-multiply.ml.html">tools/sail/generated/arm-vector-polynomial-multiply.ml</a> <small class="extra" title="From the extra dependencies, not the source">(extra)</small></li><li><a href="report.ml.html">tools/sail/proofs/report.ml</a></li><li class="missing">tools/sail/_build/arm-vector-polynomial-multiply.ml</li><li><a href="arm-lemmas.ml.html">tools/sail/proofs/arm-lemmas.ml</a></li><li><a href="arm-vector-model-parameters.ml.html">tools/sail/proofs/arm-vector-model-parameters.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="75"></pre><pre class="src"><c>(* PMUL's byte products have no widening-PMULL feature query or FPSR update.
+   Translate PolynomialMult's genuine XOR loop, then compare its bits with
+   HOL's polynomial product. Every lane value, state and register overlap is
+   arbitrary. PMULL/PMULL2 are proved in arm-vector-poly.ml. *)</c>
+<a s=0>needs</a> <a href="report.ml.html"><g>"tools/sail/proofs/report.ml"</g></a>;;
+<a s=1>loadt</a> <g>"tools/sail/_build/arm-vector-polynomial-multiply.ml"</g>;;
+<a s=0>needs</a> <a href="arm-lemmas.ml.html"><g>"tools/sail/proofs/arm-lemmas.ml"</g></a>;;
+<a s=0>needs</a> <a href="arm-vector-model-parameters.ml.html"><g>"tools/sail/proofs/arm-vector-model-parameters.ml"</g></a>;;
+
+<k>let</k> <d s=2>SAIL_HL_ARM_PMUL_VALUE_TAC</d> =
+  <a s=3>W</a>(<k>fun</k> (_,goal) -&gt;
+    <k>let</k> is_write term =
+      <k>let</k> head,arguments = <a s=4>strip_comb</a> <a href="#L12">term</a> <k>in</k>
+      <a s=5>is_const</a> <a href="#L13">head</a> &amp;&amp; fst(<a s=6>dest_const</a> <a href="#L13">head</a>) = <g>"write"</g> &amp;&amp;
+      <a s=7>length</a> arguments = 3 <k>in</k>
+    <k>let</k> _,source = <a s=4>strip_comb</a>(<a s=8>find_term</a> <a href="#L12">is_write</a>(<a s=9>lhand</a> <a href="#L11">goal</a>)) <k>in</k>
+    <k>let</k> _,target = <a s=4>strip_comb</a>(<a s=8>find_term</a> <a href="#L12">is_write</a>(<a s=10>rand</a> <a href="#L11">goal</a>)) <k>in</k>
+    <a s=11>SUBGOAL_THEN</a>(<a s=12>mk_eq</a>(<a s=13>el</a> 1 source,<a s=13>el</a> 1 target))
+      (<k>fun</k> theorem -&gt; <a s=14>SUBST1_TAC</a> <a href="#L19">theorem</a> <a s=15>THEN</a> <a s=16>REWRITE_TAC</a>[<a s=17>EQ_SYM_EQ</a>]) <a s=15>THEN</a>
+    <a s=16>REWRITE_TAC</a>[<a s=18>WORD_EQ_BITS_ALT</a>] <a s=15>THEN</a>
+    <a s=19>CONV_TAC</a>(<a s=20>DEPTH_CONV</a> <a s=21>DIMINDEX_CONV</a>) <a s=15>THEN</a>
+    <a s=19>CONV_TAC</a> <a s=22>EXPAND_CASES_CONV</a> <a s=15>THEN</a> <a s=23>REPEAT</a> <a s=24>CONJ_TAC</a> <a s=15>THEN</a>
+    <c>(* Reduce each concrete output-bit position before entering the lane
+       calculations. This avoids copying all other lanes through the
+       insert/join conditions for every bit of the complete vector. *)</c>
+    <a s=19>CONV_TAC</a>(<a s=25>TOP_DEPTH_CONV</a>
+      (<a s=26>BIT_WORD_CONV</a> <a s=27>ORELSEC</a>
+       <a s=28>GEN_REWRITE_CONV</a> <a s=29>I</a> [<a s=30>SAIL_HL_ARM_CONDITIONAL_BIT</a>])) <a s=15>THEN</a>
+    <a s=16>REWRITE_TAC</a>[<a s=31>SAIL_HL_ARM_XOR_STEP</a>; <a s=32>BIT_WORD_PMUL</a>] <a s=15>THEN</a>
+    <a s=19>CONV_TAC</a>(<a s=20>DEPTH_CONV</a> <a s=21>DIMINDEX_CONV</a>) <a s=15>THEN</a>
+    <a s=19>CONV_TAC</a> <a s=33>NUM_REDUCE_CONV</a> <a s=15>THEN</a>
+    <a s=19>CONV_TAC</a>(<a s=34>ONCE_DEPTH_CONV</a> <a s=35>EXPAND_NSUM_CONV</a>) <a s=15>THEN</a>
+    <a s=19>CONV_TAC</a> <a s=33>NUM_REDUCE_CONV</a> <a s=15>THEN</a>
+    <a s=16>REWRITE_TAC</a>[<a s=36>ODD_ADD</a>; <a s=37>ODD_MULT</a>; <a s=38>SAIL_HL_ARM_ODD_BITVAL</a>;
+      <a s=39>BIT_WORD_SUBWORD</a>; <a s=40>BIT_WORD_ZX</a>;
+      <a s=30>SAIL_HL_ARM_CONDITIONAL_BIT</a>;
+      <a s=31>SAIL_HL_ARM_XOR_STEP</a>] <a s=15>THEN</a>
+    <a s=41>SIMP_TAC</a>[<a s=42>BIT_TRIVIAL</a>; <a s=43>DIMINDEX_8</a>; <a s=44>DIMINDEX_16</a>; <a s=45>DIMINDEX_64</a>;
+      <a s=46>DIMINDEX_128</a>] <a s=15>THEN</a>
+    <a s=19>CONV_TAC</a> <a s=33>NUM_REDUCE_CONV</a> <a s=15>THEN</a>
+    <a s=16>REWRITE_TAC</a>[<a s=31>SAIL_HL_ARM_XOR_STEP</a>] <a s=15>THEN</a> <a s=19>CONV_TAC</a> <m c=0>TAUT</m>);;
+
+<k>let</k> <d s=49>SAIL_HL_ARM_PMUL_TAC</d> definition =
+  <a s=23>REPEAT</a> <a s=50>GEN_TAC</a> <a s=15>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a href="#L43">definition</a>; <a s=51>SAIL_HL_ARM_CONDITIONAL_PAIR</a>; <a s=52>COND_ID</a>;
+    <a s=53>SAIL_HL_ARM_WORD_XOR_STEP</a>;
+    <a s=54>arm_PMUL_VEC_ALT</a>; <a s=55>assign</a>; <a s=56>LET_DEF</a>; <a s=57>LET_END_DEF</a>; <a s=58>FST</a>; <a s=59>SND</a>;
+    <a s=60>NUM_OF_INT_OF_NUM</a>; <a s=61>QREG'</a>; <a s=62>DREG</a>; <a s=63>READ_ZEROTOP_64</a>; <a s=64>WRITE_ZEROTOP_64</a>;
+    <a s=65>SAIL_HL_ARM_BIT_WORD_ONE</a>; <a s=66>WORD_PMUL_ZX</a>] <a s=15>THEN</a>
+  <a s=19>CONV_TAC</a>(<a s=20>DEPTH_CONV</a> <a s=21>DIMINDEX_CONV</a>) <a s=15>THEN</a>
+  <a s=19>CONV_TAC</a> <a s=67>INT_REDUCE_CONV</a> <a s=15>THEN</a> <a s=19>CONV_TAC</a> <a s=33>NUM_REDUCE_CONV</a> <a s=15>THEN</a>
+  <a s=19>CONV_TAC</a> <a s=68>WORD_REDUCE_CONV</a> <a s=15>THEN</a>
+  <a s=19>CONV_TAC</a>(<a s=69>REDEPTH_CONV</a> <a s=70>WORD_SIMPLE_SUBWORD_CONV</a>) <a s=15>THEN</a>
+  <a s=16>REWRITE_TAC</a>[<a s=65>SAIL_HL_ARM_BIT_WORD_ONE</a>; <a s=66>WORD_PMUL_ZX</a>; <a s=17>EQ_SYM_EQ</a>] <a s=15>THEN</a>
+  <a s=2>SAIL_HL_ARM_PMUL_VALUE_TAC</a>;;
+
+<k>let</k> <d s=71>SAIL_HL_ARM_PMUL_CLAIM</d> width definition =
+  <k>let</k> configuration,source =
+    <a s=72>SAIL_HL_ARM_VECTOR_MODEL_APPLICATION</a> 3 <a href="#L57">definition</a> <k>in</k>
+  <k>let</k> statement = <a s=73>parse_term</a>(
+    <a href="#L58">configuration</a> ^ <g>"!d n m:5 word. !s t:armstate. "</g> ^
+    source ^ <g>" d n m s t &lt;=&gt; arm_PMUL_VEC "</g> ^
+    <g>"(QREG' d) (QREG' n) (QREG' m) "</g> ^ string_of_int <a href="#L57">width</a> ^ <g>" s t"</g>) <k>in</k>
+  <k>let</k> theorem = <a s=74>prove</a>(<a href="#L60">statement</a>, <a s=49>SAIL_HL_ARM_PMUL_TAC</a> <a href="#L57">definition</a>) <k>in</k>
+  <k>let</k> name = Printf.sprintf <g>"SAIL_HL_ARM_PMUL_VEC%dE8_EQ"</g> <a href="#L57">width</a> <k>in</k>
+  <a s=75>sail_hl_report</a> (<a href="#L65">name</a>, <a href="#L64">theorem</a>);
+  <a href="#L65">name</a>,<a href="#L64">theorem</a>;;
+
+<k>let</k> <d s=76>SAIL_HL_ARM_PMUL_CLAIMS</d> = <a s=77>map</a>
+  (<k>fun</k> (width,definition) -&gt; <a s=71>SAIL_HL_ARM_PMUL_CLAIM</a> <a href="#L70">width</a> <a href="#L70">definition</a>) [
+  64,<m c=1>sail_hl_arm_5fPMUL_5fVEC64E8</m>;
+  128,<m c=2>sail_hl_arm_5fPMUL_5fVEC128E8</m>;
+];;
+<a s=82>check_axioms</a> ();;
+print_endline <g>"SAIL_HOL_LIGHT_ARM_VECTOR_POLYNOMIAL_MULTIPLY_PROOFS_OK"</g>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../../hol-light/hol_loader.ml.html"],[751,""],[88,"../../../../hol-light/lib.ml.html"],[58,"../../../../hol-light/basics.ml.html"],[72,"../../../../hol-light/fusion.ml.html"],[70,"../../../../hol-light/equal.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[109,"../../../../hol-light/simp.ml.html"],[114,"../../../../hol-light/theorems.ml.html"],[56,"../../../../hol-light/Library/words.ml.html"],[65,"../../../../hol-light/cart.ml.html"],[62,"../../../../hol-light/calc_num.ml.html"],[698,"arm-lemmas.ml.html"],[87,"../../../../hol-light/iterate.ml.html"],[57,"../../../../hol-light/arith.ml.html"],[66,"../../../../hol-light/class.ml.html"],[387,"../../../arm/proofs/instruction.ml.html"],[564,"../../../common/relational.ml.html"],[98,"../../../../hol-light/pair.ml.html"],[85,"../../../../hol-light/int.ml.html"],[370,"../../../arm/proofs/decode.ml.html"],[536,"../../../common/components.ml.html"],[739,"arm-vector-model-parameters.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[766,"report.ml.html"],[650,"../generated/arm-vector-polynomial-multiply.ml.html"],[78,"../../../../hol-light/hol_lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[0,113,11],[1,10,0],[2,26,6],[3,106,12],[4,247,21],[4,282,29],[2,210,37],[3,259,27],[5,22,0],[4,410,41],[6,705,92],[4,657,72],[2,67,15],[6,404,53],[6,134,8],[7,666,55],[8,29,3],[9,434,71],[6,350,46],[5,215,32],[10,388,66],[11,1511,45],[6,183,16],[6,538,67],[5,217,34],[9,6523,843],[5,107,15],[7,621,39],[2,20,3],[12,151,19],[12,174,22],[9,6042,794],[11,1478,40],[5,214,31],[13,2036,207],[14,765,121],[14,770,122],[12,25,4],[9,3932,549],[9,3602,507],[7,732,73],[9,444,73],[9,53,7],[9,54,8],[9,56,10],[9,57,11],[15,171,19],[15,371,52],[1,43,1],[6,518,65],[12,130,16],[15,347,47],[12,167,21],[16,4107,497],[17,105,13],[18,17,0],[18,20,1],[18,87,18],[18,91,19],[19,2080,479],[20,14,4],[16,246,88],[21,1323,139],[21,1327,140],[12,11,1],[9,6085,798],[19,1828,452],[9,8260,913],[5,216,33],[9,4443,591],[1,57,2],[22,10,0],[23,564,24],[6,907,115],[24,466,25],[1,69,3],[2,48,12],[25,550,30],[25,567,32],[25,526,29],[25,562,31],[26,111,2]];window.HOLDOC_SETS=[[47,48],[78,79],[80,81]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

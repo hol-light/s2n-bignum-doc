@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>riscv/proofs/decode.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">riscv/proofs/decode.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/riscv/proofs/decode.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (24)</summary><ul class="outline"><li class="k-definition"><a href="#L23" title="riscv_xreg">riscv_xreg</a></li>
+<li class="k-constant"><a href="#L24" title="riscv_xreg">riscv_xreg</a></li>
+<li class="k-definition"><a href="#L77" title="decode">decode</a></li>
+<li class="k-constant"><a href="#L78" title="decode">decode</a></li>
+<li class="k-value"><a href="#L220" title="PURE_DECODE_CONV">PURE_DECODE_CONV</a></li>
+<li class="k-value"><a href="#L249" title="DECODE_CONV">DECODE_CONV</a></li>
+<li class="k-value"><a href="#L256" title="RISCV_DECODE_TESTS">RISCV_DECODE_TESTS</a></li>
+<li class="k-definition"><a href="#L420" title="riscv_decode">riscv_decode</a></li>
+<li class="k-constant"><a href="#L421" title="riscv_decode">riscv_decode</a></li>
+<li class="k-theorem"><a href="#L423" title="RISCV_DECODE_CONS">RISCV_DECODE_CONS</a></li>
+<li class="k-theorem"><a href="#L432" title="riscv_decode_unique">riscv_decode_unique</a></li>
+<li class="k-value"><a href="#L446" title="RISCV_DECODES_THM">RISCV_DECODES_THM</a></li>
+<li class="k-value"><a href="#L496" title="RISCV_MK_EXEC_RULE">RISCV_MK_EXEC_RULE</a></li>
+<li class="k-value"><a href="#L507" title="decode_all">decode_all</a></li>
+<li class="k-value"><a href="#L519" title="define_assert_word_list">define_assert_word_list</a></li>
+<li class="k-value"><a href="#L531" title="elf_machine_riscv">elf_machine_riscv</a></li>
+<li class="k-value"><a href="#L532" title="ef_riscv_rvc">ef_riscv_rvc</a></li>
+<li class="k-value"><a href="#L533" title="ef_riscv_rve">ef_riscv_rve</a></li>
+<li class="k-value"><a href="#L534" title="r_riscv_branch">r_riscv_branch</a></li>
+<li class="k-value"><a href="#L536" title="set_int32_le">set_int32_le</a></li>
+<li class="k-value"><a href="#L545" title="riscv_apply_elf_relocation">riscv_apply_elf_relocation</a></li>
+<li class="k-value"><a href="#L584" title="load_elf_contents_riscv">load_elf_contents_riscv</a></li>
+<li class="k-value"><a href="#L604" title="define_from_elf">define_from_elf</a></li>
+<li class="k-value"><a href="#L607" title="define_assert_from_elf">define_assert_from_elf</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../../common/decode32.ml.html">common/decode32.ml</a></li></ul></details>
+<details><summary>Loaded by (1)</summary><ul><li><a href="base.ml.html">riscv/proofs/base.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="609"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* RV32IM instruction decoding.                                              *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(* Field and immediate layouts follow "Base Instruction Formats" in "RV32I
+   Base Integer Instruction Set, Version 2.1" of The RISC-V Instruction Set
+   Manual, Volume I: Unprivileged Architecture. Exact opcode, funct3, and
+   funct7 values follow the manual's "RV32/64G Instruction Set Listings". The
+   M instructions follow "Multiplication Operations" and "Division
+   Operations" in "M Extension for Integer Multiplication and Division,
+   Version 2.0".
+
+   https://docs.riscv.org/reference/isa/unpriv/rv32.html
+   https://docs.riscv.org/reference/isa/unpriv/m-st-ext.html *)</c>
+
+<c>(* Map a five-bit register field to its state component. *)</c>
+
+<k>let</k> <d s=0>riscv_xreg</d> = <m c=0>new_definition</m>
+ <t>`<d s=3>riscv_xreg</d> (r:5 <a s=4>word</a>) = <a s=5>riscv_gpr</a> r`</t>;;
+
+<c>(* Instruction words are decoded with `bitmatch`, as in the ARM and x86
+   models: each clause lists the 32-bit fields from most- to least-significant
+   bit, binding the register and immediate sub-fields positionally and pinning
+   the opcode / funct3 / funct7 selectors as literals. The scrambled RISC-V
+   immediate formats are reassembled with `word_join` and sign-extended with
+   `word_sx`, following the "Base Instruction Formats" and "Immediate Encoding
+   Variants" tables:
+
+     R-type  [funct7:7; rs2:5; rs1:5; funct3:3; rd:5; opcode:7]
+     I-type  [imm[11:0]:12; rs1:5; funct3:3; rd:5; opcode:7]
+     I-shift [funct7:7; shamt:5; rs1:5; funct3:3; rd:5; opcode:7]
+     S-type  [imm[11:5]:7; rs2:5; rs1:5; funct3:3; imm[4:0]:5; opcode:7]
+     B-type  [imm[12]; imm[10:5]:6; rs2:5; rs1:5; funct3:3; imm[4:1]:4;
+              imm[11]; opcode:7]
+     U-type  [imm[31:12]:20; rd:5; opcode:7]
+     J-type  [imm[20]; imm[10:1]:10; imm[11]; imm[19:12]:8; rd:5;
+              opcode:7]
+
+   Opcode / funct selectors (binary):
+
+     ADD   0110011 / 000 / 0000000   SUB   0110011 / 000 / 0100000
+     SLL   0110011 / 001 / 0000000   SLT   0110011 / 010 / 0000000
+     SLTU  0110011 / 011 / 0000000   XOR   0110011 / 100 / 0000000
+     SRL   0110011 / 101 / 0000000   SRA   0110011 / 101 / 0100000
+     OR    0110011 / 110 / 0000000   AND   0110011 / 111 / 0000000
+     MUL   0110011 / 000 / 0000001   MULH  0110011 / 001 / 0000001
+     MULHSU 0110011 / 010 / 0000001  MULHU 0110011 / 011 / 0000001
+     DIV   0110011 / 100 / 0000001   DIVU  0110011 / 101 / 0000001
+     REM   0110011 / 110 / 0000001   REMU  0110011 / 111 / 0000001
+     ADDI  0010011 / 000             SLTI  0010011 / 010
+     SLTIU 0010011 / 011             XORI  0010011 / 100
+     ORI   0010011 / 110             ANDI  0010011 / 111
+     SLLI  0010011 / 001 / 0000000   SRLI  0010011 / 101 / 0000000
+     SRAI  0010011 / 101 / 0100000
+     LB    0000011 / 000             LH    0000011 / 001
+     LW    0000011 / 010             LBU   0000011 / 100
+     LHU   0000011 / 101
+     SB    0100011 / 000             SH    0100011 / 001
+     SW    0100011 / 010
+     BEQ   1100011 / 000             BNE   1100011 / 001
+     BLT   1100011 / 100             BGE   1100011 / 101
+     BLTU  1100011 / 110             BGEU  1100011 / 111
+     LUI   0110111                   AUIPC 0010111
+     JAL   1101111                   JALR  1100111 / 000
+     FENCE 0001111 / 000             ECALL 0x00000073, EBREAK 0x00100073
+
+   FENCE is accepted with any fm, pred, succ, rs1, and rd fields, as the
+   base ISA requires, so FENCE.TSO and PAUSE decode as FENCE. Unsupported
+   opcodes and variants, including FENCE.I, the CSR instructions, and the
+   other SYSTEM instructions, fall through to `NONE`. *)</c>
+
+<k>let</k> <d s=6>decode</d> = <m c=0>new_definition</m>
+ <t>`<d s=7>decode</d> (w:<a s=8>int32</a>) =
+    bitmatch w:<a s=8>int32</a> with
+    | [0b0000000:7; rs2:5; rs1:5; 0b000:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=9>riscv_ADD</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0100000:7; rs2:5; rs1:5; 0b000:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=10>riscv_SUB</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000000:7; rs2:5; rs1:5; 0b001:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=11>riscv_SLL</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000000:7; rs2:5; rs1:5; 0b010:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=12>riscv_SLT</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000000:7; rs2:5; rs1:5; 0b011:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=13>riscv_SLTU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000000:7; rs2:5; rs1:5; 0b100:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=14>riscv_XOR</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000000:7; rs2:5; rs1:5; 0b101:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=15>riscv_SRL</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0100000:7; rs2:5; rs1:5; 0b101:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=16>riscv_SRA</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000000:7; rs2:5; rs1:5; 0b110:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=17>riscv_OR</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000000:7; rs2:5; rs1:5; 0b111:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=18>riscv_AND</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b000:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=19>riscv_MUL</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b001:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=20>riscv_MULH</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b010:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=21>riscv_MULHSU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b011:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=22>riscv_MULHU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b100:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=23>riscv_DIV</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b101:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=24>riscv_DIVU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b110:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=25>riscv_REM</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [0b0000001:7; rs2:5; rs1:5; 0b111:3; rd:5; 0b0110011:7] -&gt;
+        SOME (<a s=26>riscv_REMU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2))
+    | [imm:12; rs1:5; 0b000:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=27>riscv_ADDI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b010:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=29>riscv_SLTI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b011:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=30>riscv_SLTIU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b100:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=31>riscv_XORI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b110:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=32>riscv_ORI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b111:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=33>riscv_ANDI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [0b0000000:7; shamt:5; rs1:5; 0b001:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=34>riscv_SLLI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=35>val</a> shamt))
+    | [0b0000000:7; shamt:5; rs1:5; 0b101:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=36>riscv_SRLI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=35>val</a> shamt))
+    | [0b0100000:7; shamt:5; rs1:5; 0b101:3; rd:5; 0b0010011:7] -&gt;
+        SOME (<a s=37>riscv_SRAI</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=35>val</a> shamt))
+    | [imm:12; rs1:5; 0b000:3; rd:5; 0b0000011:7] -&gt;
+        SOME (<a s=38>riscv_LB</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b001:3; rd:5; 0b0000011:7] -&gt;
+        SOME (<a s=39>riscv_LH</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b010:3; rd:5; 0b0000011:7] -&gt;
+        SOME (<a s=40>riscv_LW</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b100:3; rd:5; 0b0000011:7] -&gt;
+        SOME (<a s=41>riscv_LBU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [imm:12; rs1:5; 0b101:3; rd:5; 0b0000011:7] -&gt;
+        SOME (<a s=42>riscv_LHU</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [immhi:7; rs2:5; rs1:5; 0b000:3; immlo:5; 0b0100011:7] -&gt;
+        SOME (<a s=43>riscv_SB</a> (<a s=3>riscv_xreg</a> rs2) (<a s=3>riscv_xreg</a> rs1)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a> immhi immlo:12 <a s=4>word</a>)))
+    | [immhi:7; rs2:5; rs1:5; 0b001:3; immlo:5; 0b0100011:7] -&gt;
+        SOME (<a s=45>riscv_SH</a> (<a s=3>riscv_xreg</a> rs2) (<a s=3>riscv_xreg</a> rs1)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a> immhi immlo:12 <a s=4>word</a>)))
+    | [immhi:7; rs2:5; rs1:5; 0b010:3; immlo:5; 0b0100011:7] -&gt;
+        SOME (<a s=46>riscv_SW</a> (<a s=3>riscv_xreg</a> rs2) (<a s=3>riscv_xreg</a> rs1)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a> immhi immlo:12 <a s=4>word</a>)))
+    | [imm12:<a s=47>1</a>; imm10_5:6; rs2:5; rs1:5; 0b000:3; imm4_1:4; imm11:<a s=47>1</a>;
+       0b1100011:7] -&gt;
+        SOME (<a s=48>riscv_BEQ</a> (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a>
+             (<a s=44>word_join</a> (<a s=44>word_join</a> imm12 imm11:2 <a s=4>word</a>) imm10_5:8 <a s=4>word</a>)
+             (<a s=44>word_join</a> imm4_1 (<a s=49>word</a> 0:<a s=47>1</a> <a s=4>word</a>):5 <a s=4>word</a>):13 <a s=4>word</a>)))
+    | [imm12:<a s=47>1</a>; imm10_5:6; rs2:5; rs1:5; 0b001:3; imm4_1:4; imm11:<a s=47>1</a>;
+       0b1100011:7] -&gt;
+        SOME (<a s=50>riscv_BNE</a> (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a>
+             (<a s=44>word_join</a> (<a s=44>word_join</a> imm12 imm11:2 <a s=4>word</a>) imm10_5:8 <a s=4>word</a>)
+             (<a s=44>word_join</a> imm4_1 (<a s=49>word</a> 0:<a s=47>1</a> <a s=4>word</a>):5 <a s=4>word</a>):13 <a s=4>word</a>)))
+    | [imm12:<a s=47>1</a>; imm10_5:6; rs2:5; rs1:5; 0b100:3; imm4_1:4; imm11:<a s=47>1</a>;
+       0b1100011:7] -&gt;
+        SOME (<a s=51>riscv_BLT</a> (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a>
+             (<a s=44>word_join</a> (<a s=44>word_join</a> imm12 imm11:2 <a s=4>word</a>) imm10_5:8 <a s=4>word</a>)
+             (<a s=44>word_join</a> imm4_1 (<a s=49>word</a> 0:<a s=47>1</a> <a s=4>word</a>):5 <a s=4>word</a>):13 <a s=4>word</a>)))
+    | [imm12:<a s=47>1</a>; imm10_5:6; rs2:5; rs1:5; 0b101:3; imm4_1:4; imm11:<a s=47>1</a>;
+       0b1100011:7] -&gt;
+        SOME (<a s=52>riscv_BGE</a> (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a>
+             (<a s=44>word_join</a> (<a s=44>word_join</a> imm12 imm11:2 <a s=4>word</a>) imm10_5:8 <a s=4>word</a>)
+             (<a s=44>word_join</a> imm4_1 (<a s=49>word</a> 0:<a s=47>1</a> <a s=4>word</a>):5 <a s=4>word</a>):13 <a s=4>word</a>)))
+    | [imm12:<a s=47>1</a>; imm10_5:6; rs2:5; rs1:5; 0b110:3; imm4_1:4; imm11:<a s=47>1</a>;
+       0b1100011:7] -&gt;
+        SOME (<a s=53>riscv_BLTU</a> (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a>
+             (<a s=44>word_join</a> (<a s=44>word_join</a> imm12 imm11:2 <a s=4>word</a>) imm10_5:8 <a s=4>word</a>)
+             (<a s=44>word_join</a> imm4_1 (<a s=49>word</a> 0:<a s=47>1</a> <a s=4>word</a>):5 <a s=4>word</a>):13 <a s=4>word</a>)))
+    | [imm12:<a s=47>1</a>; imm10_5:6; rs2:5; rs1:5; 0b111:3; imm4_1:4; imm11:<a s=47>1</a>;
+       0b1100011:7] -&gt;
+        SOME (<a s=54>riscv_BGEU</a> (<a s=3>riscv_xreg</a> rs1) (<a s=3>riscv_xreg</a> rs2)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a>
+             (<a s=44>word_join</a> (<a s=44>word_join</a> imm12 imm11:2 <a s=4>word</a>) imm10_5:8 <a s=4>word</a>)
+             (<a s=44>word_join</a> imm4_1 (<a s=49>word</a> 0:<a s=47>1</a> <a s=4>word</a>):5 <a s=4>word</a>):13 <a s=4>word</a>)))
+    | [imm:20; rd:5; 0b0110111:7] -&gt;
+        SOME (<a s=55>riscv_LUI</a> (<a s=3>riscv_xreg</a> rd)
+          (<a s=44>word_join</a> imm (<a s=49>word</a> 0:12 <a s=4>word</a>):<a s=8>int32</a>))
+    | [imm:20; rd:5; 0b0010111:7] -&gt;
+        SOME (<a s=56>riscv_AUIPC</a> (<a s=3>riscv_xreg</a> rd)
+          (<a s=44>word_join</a> imm (<a s=49>word</a> 0:12 <a s=4>word</a>):<a s=8>int32</a>))
+    | [imm20:<a s=47>1</a>; imm10_1:10; imm11:<a s=47>1</a>; imm19_12:8; rd:5; 0b1101111:7] -&gt;
+        SOME (<a s=57>riscv_JAL</a> (<a s=3>riscv_xreg</a> rd)
+          (<a s=28>word_sx</a> (<a s=44>word_join</a>
+             (<a s=44>word_join</a> (<a s=44>word_join</a> imm20 imm19_12:9 <a s=4>word</a>) imm11:10 <a s=4>word</a>)
+             (<a s=44>word_join</a> imm10_1 (<a s=49>word</a> 0:<a s=47>1</a> <a s=4>word</a>):11 <a s=4>word</a>):21 <a s=4>word</a>)))
+    | [imm:12; rs1:5; 0b000:3; rd:5; 0b1100111:7] -&gt;
+        SOME (<a s=58>riscv_JALR</a> (<a s=3>riscv_xreg</a> rd) (<a s=3>riscv_xreg</a> rs1) (<a s=28>word_sx</a> imm))
+    | [fm:4; pred:4; succ:4; rs1:5; 0b000:3; rd:5; 0b0001111:7] -&gt;
+        SOME <a s=59>riscv_FENCE</a>
+    | [0b000000000000:12; 0b00000:5; 0b000:3; 0b00000:5; 0b1110011:7] -&gt;
+        SOME <a s=60>riscv_ECALL</a>
+    | [0b000000000001:12; 0b00000:5; 0b000:3; 0b00000:5; 0b1110011:7] -&gt;
+        SOME <a s=61>riscv_EBREAK</a>
+    | _ -&gt; NONE`</t>;;
+
+<k>open</k> <a s=62>Compute</a>;;
+
+<c>(* Prove the result of decoding one concrete 32-bit instruction word. The
+   input must have the form `decode (word n)`, and the conversion fails when
+   the encoding is unsupported. For example, applying `PURE_DECODE_CONV` to
+
+     `decode (word 0x00b50533)`
+
+   proves that 0x00b50533 decodes to `riscv_ADD A0 A0 A1`. *)</c>
+
+<k>let</k> <d s=63>PURE_DECODE_CONV</d> =
+  <k>let</k> decode_rw =
+    <k>let</k> rw = <a s=64>bool_compset</a>() <k>in</k>
+    <c>(* Evaluate only the selected arm of a conditional or (bit)match before
+       folding its branches. *)</c>
+    <a s=65>set_skip</a> <a href="#L222">rw</a> <t>`<a s=66>COND</a>:<a s=67>bool</a>-&gt;A-&gt;A-&gt;A`</t> (Some 1);
+    <a s=65>set_skip</a> <a href="#L222">rw</a> <t>`<a s=68>_MATCH</a>:A-&gt;(A-&gt;B-&gt;<a s=67>bool</a>)-&gt;B`</t> (Some 1);
+    <a s=65>set_skip</a> <a href="#L222">rw</a> <t>`<a s=69>_BITMATCH</a>:(N)<a s=4>word</a>-&gt;(<a s=70>num</a>-&gt;B-&gt;<a s=67>bool</a>)-&gt;B`</t> (Some 1);
+    <c>(* basic word/num expression evaluation *)</c>
+    <a s=71>word_compute_add_convs</a> <a href="#L222">rw</a>;
+    <a s=72>num_compute_add_convs</a> <a href="#L222">rw</a>;
+    <a s=73>add_conv</a> (<t>`<a s=68>_MATCH</a>:A-&gt;(A-&gt;B-&gt;<a s=67>bool</a>)-&gt;B`</t>, 2, <a s=74>MATCH_CONV</a>) <a href="#L222">rw</a>;
+    <a s=75>add_thms</a> [<a s=76>riscv_gpr</a>; <a s=0>riscv_xreg</a>] <a href="#L222">rw</a>;
+    <c>(* `decode` carries a bitmatch, so conceal it under an opaque constant and
+       supply the matching reducer, as ARM's PURE_DECODE_CONV does. *)</c>
+    (<k>let</k> Some (conceal_th, opaque_const, opaque_arity, _, opaque_conv) =
+        <a s=77>conceal_bitmatch</a> (<a s=78>concl</a> <a s=6>decode</a>) <k>in</k>
+     <a s=75>add_thms</a> [<a s=79>GEN_REWRITE_RULE</a> <a s=80>I</a> [conceal_th] <a s=6>decode</a>] <a href="#L222">rw</a>;
+     <a s=73>add_conv</a> (opaque_const, opaque_arity, opaque_conv) <a href="#L222">rw</a>);
+    <a href="#L222">rw</a> <k>in</k>
+  <k>let</k> base_conv = <a s=81>WEAK_CBV_CONV</a> <a href="#L221">decode_rw</a> <k>in</k>
+  <k>fun</k> t -&gt;
+    <k>try</k>
+      <k>let</k> th = <a href="#L240">base_conv</a> <a href="#L241">t</a> <k>in</k>
+      <k>let</k> c = <a s=78>concl</a> <a href="#L243">th</a> <k>in</k>
+      <k>let</k> r,_ = <a s=82>dest_comb</a> (<a s=83>rhs</a> <a href="#L244">c</a>) <k>in</k>
+      <k>if</k> <a s=84>is_const</a> <a href="#L245">r</a> &amp;&amp; <a s=85>name_of</a> <a href="#L245">r</a> = <g>"SOME"</g> <k>then</k> <a href="#L243">th</a> <k>else</k> failwith <g>""</g>
+    <k>with</k> Failure _ -&gt; failwith (<g>"PURE_DECODE_CONV: "</g> ^ <a s=86>string_of_term</a> <a href="#L241">t</a>);;
+
+<k>let</k> <d s=87>DECODE_CONV</d> = <a s=63>PURE_DECODE_CONV</a>;;
+
+<c>(* Keep one explicit encoding test for every supported instruction form. These
+   examples exercise the opcode and funct selectors as well as positive and
+   negative I-, S-, and B-type immediates. Loading this file fails if a
+   conversion result differs from the stated instruction. *)</c>
+
+<k>let</k> <d s=88>RISCV_DECODE_TESTS</d> =
+  <k>let</k> cases =
+   [<t>`<a s=7>decode</a> (<a s=49>word</a> 0x00b50533)`</t>,
+      <t>`SOME (<a s=9>riscv_ADD</a> <a s=89>A0</a> <a s=89>A0</a> <a s=90>A1</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x40b50533)`</t>,
+      <t>`SOME (<a s=10>riscv_SUB</a> <a s=89>A0</a> <a s=89>A0</a> <a s=90>A1</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00c59533)`</t>,
+      <t>`SOME (<a s=11>riscv_SLL</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00c5a533)`</t>,
+      <t>`SOME (<a s=12>riscv_SLT</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00c5b533)`</t>,
+      <t>`SOME (<a s=13>riscv_SLTU</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00c5c533)`</t>,
+      <t>`SOME (<a s=14>riscv_XOR</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00c5d533)`</t>,
+      <t>`SOME (<a s=15>riscv_SRL</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x40c5d533)`</t>,
+      <t>`SOME (<a s=16>riscv_SRA</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00c5e533)`</t>,
+      <t>`SOME (<a s=17>riscv_OR</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00c5f533)`</t>,
+      <t>`SOME (<a s=18>riscv_AND</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02b50533)`</t>,
+      <t>`SOME (<a s=19>riscv_MUL</a> <a s=89>A0</a> <a s=89>A0</a> <a s=90>A1</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02b51533)`</t>,
+      <t>`SOME (<a s=20>riscv_MULH</a> <a s=89>A0</a> <a s=89>A0</a> <a s=90>A1</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02c5a533)`</t>,
+      <t>`SOME (<a s=21>riscv_MULHSU</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02c5b533)`</t>,
+      <t>`SOME (<a s=22>riscv_MULHU</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02c5c533)`</t>,
+      <t>`SOME (<a s=23>riscv_DIV</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02c5d533)`</t>,
+      <t>`SOME (<a s=24>riscv_DIVU</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02c5e533)`</t>,
+      <t>`SOME (<a s=25>riscv_REM</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x02c5f533)`</t>,
+      <t>`SOME (<a s=26>riscv_REMU</a> <a s=89>A0</a> <a s=90>A1</a> <a s=91>A2</a>)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00150513)`</t>,
+      <t>`SOME (<a s=27>riscv_ADDI</a> <a s=89>A0</a> <a s=89>A0</a> (<a s=49>word</a> 1))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfff50513)`</t>,
+      <t>`SOME (<a s=27>riscv_ADDI</a> <a s=89>A0</a> <a s=89>A0</a> (<a s=49>word</a> 0xffffffff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x0055a513)`</t>,
+      <t>`SOME (<a s=29>riscv_SLTI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 5))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfff5a513)`</t>,
+      <t>`SOME (<a s=29>riscv_SLTI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xffffffff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x0015b513)`</t>,
+      <t>`SOME (<a s=30>riscv_SLTIU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 1))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfff5b513)`</t>,
+      <t>`SOME (<a s=30>riscv_SLTIU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xffffffff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x7ff5c513)`</t>,
+      <t>`SOME (<a s=31>riscv_XORI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0x7ff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfff5c513)`</t>,
+      <t>`SOME (<a s=31>riscv_XORI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xffffffff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x1235e513)`</t>,
+      <t>`SOME (<a s=32>riscv_ORI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0x123))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x8005e513)`</t>,
+      <t>`SOME (<a s=32>riscv_ORI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffff800))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x0ff5f513)`</t>,
+      <t>`SOME (<a s=33>riscv_ANDI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xff05f513)`</t>,
+      <t>`SOME (<a s=33>riscv_ANDI</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffff0))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00359513)`</t>,
+      <t>`SOME (<a s=34>riscv_SLLI</a> <a s=89>A0</a> <a s=90>A1</a> 3)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x0035d513)`</t>,
+      <t>`SOME (<a s=36>riscv_SRLI</a> <a s=89>A0</a> <a s=90>A1</a> 3)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x4035d513)`</t>,
+      <t>`SOME (<a s=37>riscv_SRAI</a> <a s=89>A0</a> <a s=90>A1</a> 3)`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00458503)`</t>,
+      <t>`SOME (<a s=38>riscv_LB</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 4))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xffc58503)`</t>,
+      <t>`SOME (<a s=38>riscv_LB</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffffc))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00659503)`</t>,
+      <t>`SOME (<a s=39>riscv_LH</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 6))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xffe59503)`</t>,
+      <t>`SOME (<a s=39>riscv_LH</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffffe))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x0045a503)`</t>,
+      <t>`SOME (<a s=40>riscv_LW</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 4))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x7ff5c503)`</t>,
+      <t>`SOME (<a s=41>riscv_LBU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0x7ff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x8005c503)`</t>,
+      <t>`SOME (<a s=41>riscv_LBU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffff800))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00a5d503)`</t>,
+      <t>`SOME (<a s=42>riscv_LHU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 10))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xffa5d503)`</t>,
+      <t>`SOME (<a s=42>riscv_LHU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffffa))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00a580a3)`</t>,
+      <t>`SOME (<a s=43>riscv_SB</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 1))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfea58fa3)`</t>,
+      <t>`SOME (<a s=43>riscv_SB</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xffffffff))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00a59123)`</t>,
+      <t>`SOME (<a s=45>riscv_SH</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 2))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x80a59023)`</t>,
+      <t>`SOME (<a s=45>riscv_SH</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffff800))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00a5a223)`</t>,
+      <t>`SOME (<a s=46>riscv_SW</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 4))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfea5ae23)`</t>,
+      <t>`SOME (<a s=46>riscv_SW</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffffc))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00b50463)`</t>,
+      <t>`SOME (<a s=48>riscv_BEQ</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 8))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfeb50ee3)`</t>,
+      <t>`SOME (<a s=48>riscv_BEQ</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffffc))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00b51463)`</t>,
+      <t>`SOME (<a s=50>riscv_BNE</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 8))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfeb51ee3)`</t>,
+      <t>`SOME (<a s=50>riscv_BNE</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffffc))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00b540e3)`</t>,
+      <t>`SOME (<a s=51>riscv_BLT</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0x800))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x80b54063)`</t>,
+      <t>`SOME (<a s=51>riscv_BLT</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffff000))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x7eb55f63)`</t>,
+      <t>`SOME (<a s=52>riscv_BGE</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0x7fe))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfeb55fe3)`</t>,
+      <t>`SOME (<a s=52>riscv_BGE</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffffe))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00b56863)`</t>,
+      <t>`SOME (<a s=53>riscv_BLTU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 16))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x80b560e3)`</t>,
+      <t>`SOME (<a s=53>riscv_BLTU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffff800))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x7eb57fe3)`</t>,
+      <t>`SOME (<a s=54>riscv_BGEU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xffe))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfeb57ce3)`</t>,
+      <t>`SOME (<a s=54>riscv_BGEU</a> <a s=89>A0</a> <a s=90>A1</a> (<a s=49>word</a> 0xfffffff8))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x12345537)`</t>,
+      <t>`SOME (<a s=55>riscv_LUI</a> <a s=89>A0</a> (<a s=49>word</a> 0x12345000))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x12345517)`</t>,
+      <t>`SOME (<a s=56>riscv_AUIPC</a> <a s=89>A0</a> (<a s=49>word</a> 0x12345000))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xfffff517)`</t>,
+      <t>`SOME (<a s=56>riscv_AUIPC</a> <a s=89>A0</a> (<a s=49>word</a> 0xfffff000))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x005120ef)`</t>,
+      <t>`SOME (<a s=57>riscv_JAL</a> <a s=92>RA</a> (<a s=49>word</a> 0x12804))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xffdff06f)`</t>,
+      <t>`SOME (<a s=57>riscv_JAL</a> <a s=93>ZERO</a> (<a s=49>word</a> 0xfffffffc))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00008067)`</t>,
+      <t>`SOME (<a s=58>riscv_JALR</a> <a s=93>ZERO</a> <a s=92>RA</a> (<a s=49>word</a> 0))`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x0ff0000f)`</t>,
+      <t>`SOME <a s=59>riscv_FENCE</a>`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x8330000f)`</t>,
+      <t>`SOME <a s=59>riscv_FENCE</a>`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x0100000f)`</t>,
+      <t>`SOME <a s=59>riscv_FENCE</a>`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0xf335850f)`</t>,
+      <t>`SOME <a s=59>riscv_FENCE</a>`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00000073)`</t>,
+      <t>`SOME <a s=60>riscv_ECALL</a>`</t>;
+    <t>`<a s=7>decode</a> (<a s=49>word</a> 0x00100073)`</t>,
+      <t>`SOME <a s=61>riscv_EBREAK</a>`</t>] <k>in</k>
+  <a s=94>end_itlist</a> <a s=95>CONJ</a>
+   (<a s=96>map</a>
+     (<k>fun</k> tm,expected -&gt;
+        <k>let</k> th = <a s=87>DECODE_CONV</a> <a href="#L404">tm</a> <k>in</k>
+        <k>if</k> <a s=83>rhs</a>(<a s=78>concl</a> <a href="#L405">th</a>) = <a href="#L404">expected</a> <k>then</k> <a href="#L405">th</a>
+        <k>else</k>
+          failwith
+           (<g>"RISCV_DECODE_TESTS: expected "</g> ^
+            <a s=86>string_of_term</a> <a href="#L404">expected</a> ^ <g>" but got "</g> ^
+            <a s=86>string_of_term</a>(<a s=83>rhs</a>(<a s=78>concl</a> <a href="#L405">th</a>))))
+     <a href="#L257">cases</a>);;
+
+<a s=97>loadt</a> <a href="../../common/decode32.ml.html"><g>"common/decode32.ml"</g></a>;;
+
+<c>(* `decode32` is the shared four-byte fetch relation. It reads one
+   little-endian word from an aligned address and applies the backend decoder;
+   this specialization supplies the RV32IM `decode` function above. *)</c>
+
+<k>let</k> <d s=98>riscv_decode</d> = <m c=0>new_definition</m>
+ <t>`<d s=99>riscv_decode</d> s pc inst &lt;=&gt; <a s=100>decode32</a> <a s=7>decode</a> s pc inst`</t>;;
+
+<k>let</k> <d s=101>RISCV_DECODE_CONS</d> = <a s=102>prove</a>
+ (<t>`<a s=103>!</a><v>s</v> <v>pc</v> <v>l</v> <v>i</v> <v>inst</v> <v>l'</v>.
+      <a s=104>aligned_bytes_loaded</a> <v>s</v> (<a s=49>word</a> <v>pc</v>) <v>l</v> <a s=105>==&gt;</a>
+      <a s=106>read_int32</a> <v>l</v> = SOME (<v>i</v>,<v>l'</v>) <a s=105>==&gt;</a>
+      <a s=7>decode</a> <v>i</v> = SOME <v>inst</v> <a s=105>==&gt;</a>
+      <a s=99>riscv_decode</a> <v>s</v> (<a s=49>word</a> <v>pc</v>) <v>inst</v> <a s=107>/\</a>
+      <a s=104>aligned_bytes_loaded</a> <v>s</v> (<a s=49>word</a> (<v>pc</v> <m c=1>+</m> 4)) <v>l'</v>`</t>,
+  <a s=110>REWRITE_TAC</a>[<a s=98>riscv_decode</a>] <a s=111>THEN</a> <a s=112>MATCH_ACCEPT_TAC</a> <a s=113>DECODE32_CONS</a>);;
+
+<k>let</k> <d s=114>riscv_decode_unique</d> = <a s=102>prove</a>
+ (<t>`<a s=103>!</a><v>s</v> <v>pc</v> <v>x</v> <v>y</v>. <a s=99>riscv_decode</a> <v>s</v> <v>pc</v> <v>x</v> <a s=105>==&gt;</a> <a s=99>riscv_decode</a> <v>s</v> <v>pc</v> <v>y</v> <a s=105>==&gt;</a> <v>x</v> = <v>y</v>`</t>,
+  <a s=110>REWRITE_TAC</a>[<a s=98>riscv_decode</a>] <a s=111>THEN</a> <a s=115>MESON_TAC</a>[<a s=116>decode32_unique</a>]);;
+
+<c>(* Turn a concrete byte-list definition into one decode theorem per
+   instruction. For the word at byte offset n, the result has the form
+
+     !s pc. aligned_bytes_loaded s (word pc) code
+            ==&gt; riscv_decode s (word (pc + n)) instruction
+
+   paired with n. The recursive step advances by four bytes and proves the
+   loading fact for the unconsumed suffix; the returned offsets are therefore
+   0, 4, 8, and so on. *)</c>
+
+<k>let</k> <d s=117>RISCV_DECODES_THM</d> =
+  <k>let</k> pth = (<a s=118>UNDISCH_ALL</a> <a s=119>o</a> <a s=102>prove</a>)
+   (<t>`i = i' <a s=105>==&gt;</a> pc <m c=1>+</m> 4 = pc' <a s=105>==&gt;</a>
+     <a s=104>aligned_bytes_loaded</a> s (<a s=49>word</a> pc) l <a s=105>==&gt;</a>
+     <a s=106>read_int32</a> l = SOME (a,l') <a s=105>==&gt;</a> <a s=7>decode</a> a = SOME i <a s=105>==&gt;</a>
+     <a s=99>riscv_decode</a> s (<a s=49>word</a> pc) i' <a s=107>/\</a>
+     <a s=104>aligned_bytes_loaded</a> s (<a s=49>word</a> pc') l'`</t>,
+    <a s=120>REPEAT</a>(<a s=121>DISCH_THEN</a>(<a s=122>SUBST1_TAC</a> <a s=119>o</a> <a s=123>SYM</a>)) <a s=111>THEN</a>
+    <a s=112>MATCH_ACCEPT_TAC</a> <a s=101>RISCV_DECODE_CONS</a>)
+  <k>and</k> pth_pc = (<a s=124>UNDISCH</a> <a s=119>o</a> <a s=125>ARITH_RULE</a>) <t>`n <m c=1>+</m> 4 = p <a s=105>==&gt;</a> (pc <m c=1>+</m> n) <m c=1>+</m> 4 = pc <m c=1>+</m> p`</t>
+  <k>and</k> r32,dec,n4 = <t>`<a s=106>read_int32</a>`</t>,<t>`<a s=7>decode</a>`</t>,<t>`4`</t>
+  <k>and</k> ei,ei' =
+    <t>`i:riscvstate-&gt;riscvstate-&gt;<a s=67>bool</a>`</t>,<t>`i':riscvstate-&gt;riscvstate-&gt;<a s=67>bool</a>`</t>
+  <k>and</k> pl,el,el' = <t>`(<m c=1>+</m>):<a s=70>num</a>-&gt;<a s=70>num</a>-&gt;<a s=70>num</a>`</t>,<t>`l:<a s=126>byte</a> <a s=127>list</a>`</t>,<t>`l':<a s=126>byte</a> <a s=127>list</a>`</t>
+  <k>and</k> ea,en,ep,epc,epc' =
+    <t>`a:<a s=8>int32</a>`</t>,<t>`n:<a s=70>num</a>`</t>,<t>`p:<a s=70>num</a>`</t>,<t>`pc:<a s=70>num</a>`</t>,<t>`pc':<a s=70>num</a>`</t> <k>in</k>
+  <k>let</k> <k>rec</k> go th: (thm*term) list =
+    <k>let</k> pc,l = (<a s=128>rand</a> <a s=119>o</a> <a s=128>rand</a> <a s=129>F_F</a> <a s=80>I</a>) (<a s=82>dest_comb</a> (<a s=78>concl</a> <a href="#L462">th</a>)) <k>in</k>
+    <k>let</k> th1 = <a s=130>READ_WORD_CONV</a> (<a s=131>mk_comb</a> (<a href="#L456">r32</a>,l)) <k>in</k>
+    <k>let</k> a,l' = <a s=132>dest_pair</a> (<a s=128>rand</a> (<a s=83>rhs</a> (<a s=78>concl</a> <a href="#L464">th1</a>))) <k>in</k>
+    <k>let</k> th2 = <a s=87>DECODE_CONV</a> (<a s=131>mk_comb</a> (dec,<a href="#L465">a</a>)) <k>in</k>
+    <k>let</k> i = <a s=128>rand</a> (<a s=83>rhs</a> (<a s=78>concl</a> <a href="#L466">th2</a>)) <k>in</k>
+    <k>let</k> ith = <a s=133>REFL</a> <a href="#L467">i</a> <k>in</k>
+    <k>let</k> th4,pcofs = <k>match</k> <a href="#L463">pc</a> <k>with</k>
+    | Comb(Comb(Const(<g>"+"</g>,_),pc),a) -&gt;
+      <k>let</k> th = <a s=134>NUM_ADD_CONV</a> (<a s=131>mk_comb</a> (<a s=131>mk_comb</a> (<a href="#L459">pl</a>,<a href="#L470">a</a>),n4)) <k>in</k>
+      <a s=135>PROVE_HYP</a> <a href="#L471">th</a> (<a s=136>INST</a> [<a href="#L470">pc</a>,epc; <a href="#L470">a</a>,en; <a s=83>rhs</a> (<a s=78>concl</a> <a href="#L471">th</a>),ep] <a href="#L455">pth_pc</a>),<a href="#L470">a</a>
+    | _ -&gt; <a s=133>REFL</a> (<a s=131>mk_comb</a> (<a s=131>mk_comb</a> (<a href="#L459">pl</a>,<a href="#L463">pc</a>),n4)),<t>`0`</t> <k>in</k>
+    <k>let</k> pc' = <a s=83>rhs</a> (<a s=78>concl</a> <a href="#L469">th4</a>) <k>in</k>
+    <k>let</k> th' = <a s=137>itlist</a> <a s=135>PROVE_HYP</a> [<a href="#L468">ith</a>; <a href="#L469">th4</a>; <a href="#L471">th</a>; <a href="#L464">th1</a>; <a href="#L466">th2</a>]
+      (<a s=136>INST</a> [<a href="#L467">i</a>,<a href="#L457">ei</a>; <a href="#L467">i</a>,ei'; <a href="#L463">pc</a>,epc; <a href="#L474">pc'</a>,epc'; l,<a s=138>el</a>; <a href="#L465">a</a>,<a href="#L460">ea</a>; l',el'] <a href="#L447">pth</a>) <k>in</k>
+    <k>match</k> l' <k>with</k>
+    | Const(<g>"NIL"</g>,_) -&gt; [<a s=139>CONJUNCT1</a> <a href="#L475">th'</a>,pcofs]
+    | _ -&gt;
+        <k>let</k> dth,bth = <a s=140>CONJ_PAIR</a> <a href="#L475">th'</a> <k>in</k>
+        (<a href="#L480">dth</a>,pcofs)::<a href="#L462">go</a> bth <k>in</k>
+  <k>fun</k> th -&gt;
+    <k>let</k> decodes:(thm*term) list =
+      (<a href="#L462">go</a> <a s=119>o</a>
+       (<k>fun</k> dth -&gt; <a s=141>EQ_MP</a> <a href="#L485">dth</a> (<a s=142>ASSUME</a> (<a s=143>lhs</a> (<a s=78>concl</a> <a href="#L485">dth</a>)))) <a s=119>o</a>
+       <a s=144>AP_TERM</a> <t>`<a s=104>aligned_bytes_loaded</a> s (<a s=49>word</a> pc)`</t>) <a href="#L482">th</a> <k>in</k>
+    <a s=96>map</a>
+      (<k>fun</k> th,pcofs -&gt;
+        ((<a s=145>GENL</a> [<t>`s:riscvstate`</t>; <t>`pc:<a s=70>num</a>`</t>] <a s=119>o</a> <a s=146>DISCH_ALL</a>) <a href="#L488">th</a>,<a href="#L488">pcofs</a>))
+      <a href="#L483">decodes</a>;;
+
+<c>(* Build the code-length theorem and an array containing the decode theorem
+   for each instruction at its byte offset. Array entries between aligned
+   instruction offsets are left as NONE. *)</c>
+
+<k>let</k> <d s=147>RISCV_MK_EXEC_RULE</d> th0:thm * thm option array =
+  <a s=148>GEN_MK_EXEC_RULE</a>
+    [<a s=149>LENGTH_BYTELIST_OF_NUM</a>; <a s=150>LENGTH</a>; <a s=151>LENGTH_APPEND</a>]
+    <a s=117>RISCV_DECODES_THM</a> <a href="#L496">th0</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Testing and preparation.                                                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* Decode every four-byte word in a concrete byte-list term. *)</c>
+
+<k>let</k> <k>rec</k> <d s=152>decode_all</d> = <k>function</k>
+| Const(<g>"NIL"</g>,_) -&gt; []
+| tm -&gt;
+  <k>let</k> th1 = <a s=130>READ_WORD_CONV</a> (<a s=131>mk_comb</a> (<t>`<a s=106>read_int32</a>`</t>,<a href="#L509">tm</a>)) <k>in</k>
+  <k>let</k> a,next = <a s=132>dest_pair</a> (<a s=128>rand</a> (<a s=83>rhs</a> (<a s=78>concl</a> <a href="#L510">th1</a>))) <k>in</k>
+  <k>let</k> th = <a s=87>DECODE_CONV</a> (<a s=131>mk_comb</a> (<t>`<a s=7>decode</a>`</t>,<a href="#L511">a</a>)) <k>in</k>
+  <k>let</k> h = <a s=128>rand</a> (<a s=83>rhs</a> (<a s=78>concl</a> <a href="#L512">th</a>)) <k>in</k>
+  <a href="#L513">h</a>::<a s=152>decode_all</a> next;;
+
+<c>(* Define the checked byte list only after `assert_word_list` has confirmed
+   that the supplied 32-bit words are exactly its little-endian contents. *)</c>
+
+<k>let</k> <d s=153>define_assert_word_list</d> name tm ls =
+  <a s=154>define_word_list</a> <a href="#L519">name</a> (<a s=155>assert_word_list</a> <a href="#L519">tm</a> <a href="#L519">ls</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* ELF32 object loading.                                                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* ELF machine IDs, flags, and relocation numbers follow the "ELF Object
+   Files" and "Relocations" sections of the RISC-V ABIs Specification:
+
+   https://riscv-non-isa.github.io/riscv-elf-psabi-doc/ *)</c>
+
+<k>let</k> <d s=156>elf_machine_riscv</d> = 243;;
+<k>let</k> <d s=157>ef_riscv_rvc</d> = 0x1;;
+<k>let</k> <d s=158>ef_riscv_rve</d> = 0x8;;
+<k>let</k> <d s=159>r_riscv_branch</d> = 16;;
+
+<k>let</k> <d s=160>set_int32_le</d> bs off n =
+  <k>if</k> <a href="#L536">off</a> &lt; 0 || <a href="#L536">off</a> + 4 &gt; Bytes.length <a href="#L536">bs</a> <k>then</k>
+    failwith <g>"set_int32_le: offset outside byte array"</g>
+  <k>else</k>
+    <k>for</k> i = 0 <k>to</k> 3 <k>do</k>
+      Bytes.set <a href="#L536">bs</a> (<a href="#L536">off</a> + <a href="#L540">i</a>)
+        (Char.chr ((<a href="#L536">n</a> <k>lsr</k> (8 * <a href="#L540">i</a>)) <k>land</k> 0xff))
+    <k>done</k>;;
+
+<k>let</k> <d s=161>riscv_apply_elf_relocation</d> text (relocation:elf_relocation) =
+  <k>let</k> off = relocation.elf_relocation_offset
+  <k>and</k> symbol = relocation.elf_relocation_symbol <k>in</k>
+  <k>if</k> relocation.elf_relocation_type &lt;&gt; <a s=159>r_riscv_branch</a> <k>then</k>
+    failwith (Printf.sprintf <g>"unexpected RISC-V relocation type: %d"</g>
+      relocation.elf_relocation_type)
+  <k>else</k> <k>if</k> symbol.elf_symbol_section_name &lt;&gt; <g>".text"</g> <k>then</k>
+    failwith <g>"R_RISCV_BRANCH target is not in .text"</g>
+  <k>else</k> <k>if</k> <a href="#L546">off</a> <k>land</k> 3 &lt;&gt; 0 <k>then</k>
+    failwith <g>"R_RISCV_BRANCH offset is not four-byte aligned"</g>
+  <k>else</k> <k>if</k> <a href="#L546">off</a> &lt; 0 || <a href="#L546">off</a> + 4 &gt; Bytes.length <a href="#L545">text</a> <k>then</k>
+    failwith <g>"R_RISCV_BRANCH offset is outside .text"</g>
+  <k>else</k>
+    <k>let</k> target =
+      symbol.elf_symbol_value + relocation.elf_relocation_addend <k>in</k>
+    <k>let</k> displacement = <a href="#L558">target</a> - <a href="#L546">off</a> <k>in</k>
+    <k>let</k> instruction = <a s=162>get_int_le</a> <a href="#L545">text</a> <a href="#L546">off</a> 4 <k>in</k>
+    <k>if</k> <a href="#L558">target</a> &lt; 0 || <a href="#L558">target</a> &gt;= Bytes.length <a href="#L545">text</a> <k>then</k>
+      failwith <g>"R_RISCV_BRANCH target is outside .text"</g>
+    <k>else</k> <k>if</k> <a href="#L558">target</a> <k>land</k> 3 &lt;&gt; 0 <k>then</k>
+      failwith <g>"R_RISCV_BRANCH target is not four-byte aligned"</g>
+    <k>else</k> <k>if</k> <a href="#L561">instruction</a> <k>land</k> 0x7f &lt;&gt; 0x63 <k>then</k>
+      failwith <g>"R_RISCV_BRANCH does not refer to a branch instruction"</g>
+    <k>else</k> <k>if</k> <a href="#L560">displacement</a> &lt; -4096 || <a href="#L560">displacement</a> &gt; 4094 ||
+            <a href="#L560">displacement</a> <k>land</k> 1 &lt;&gt; 0 <k>then</k>
+      failwith <g>"R_RISCV_BRANCH displacement does not fit"</g>
+    <k>else</k>
+      <c>(* Place immediate bits 12, 10:5, 4:1, and 11 in the B-type fields
+         inst[31], inst[30:25], inst[11:8], and inst[7], respectively. *)</c>
+      <k>let</k> imm = <a href="#L560">displacement</a> <k>land</k> 0x1fff <k>in</k>
+      <k>let</k> encoded =
+        ((<a href="#L574">imm</a> <k>land</k> 0x1000) <k>lsl</k> 19) <k>lor</k>
+        ((<a href="#L574">imm</a> <k>land</k> 0x07e0) <k>lsl</k> 20) <k>lor</k>
+        ((<a href="#L574">imm</a> <k>land</k> 0x001e) <k>lsl</k> 7) <k>lor</k>
+        ((<a href="#L574">imm</a> <k>land</k> 0x0800) <k>lsr</k> 4) <k>in</k>
+      <k>let</k> relocated =
+        (<a href="#L561">instruction</a> <k>land</k> (lnot 0xfe000f80)) <k>lor</k> <a href="#L575">encoded</a> <k>in</k>
+      <a s=160>set_int32_le</a> <a href="#L545">text</a> <a href="#L546">off</a> <a href="#L580">relocated</a>;;
+
+<k>let</k> <d s=163>load_elf_contents_riscv</d> path =
+  <k>let</k> file = <a s=164>load_file</a> <a href="#L584">path</a> <k>in</k>
+  <k>let</k> text,_,relocations =
+    <a s=165>load_elf32_raw</a> <a s=156>elf_machine_riscv</a> <a href="#L585">file</a> <k>in</k>
+  <k>let</k> flags = <a s=162>get_int_le</a> <a href="#L585">file</a> 0x24 4 <k>in</k>
+  <k>if</k> <a href="#L588">flags</a> <k>land</k> <a s=157>ef_riscv_rvc</a> &lt;&gt; 0 <k>then</k>
+    failwith <g>"RISC-V compressed instructions are not supported"</g>
+  <k>else</k> <k>if</k> <a href="#L588">flags</a> <k>land</k> <a s=158>ef_riscv_rve</a> &lt;&gt; 0 <k>then</k>
+    failwith <g>"RISC-V RV32E ABI is not supported"</g>
+  <k>else</k> <k>if</k> Bytes.length <a href="#L586">text</a> <k>mod</k> 4 &lt;&gt; 0 <k>then</k>
+    failwith <g>"RISC-V .text size is not a multiple of four"</g>
+  <k>else</k>
+    <k>let</k> relocated_text = Bytes.copy <a href="#L586">text</a> <k>in</k>
+    List.iter (<a s=161>riscv_apply_elf_relocation</a> <a href="#L596">relocated_text</a>) relocations;
+    <a href="#L596">relocated_text</a>;;
+
+<c>(* Define machine code from relocated ELF text, with an optional explicit
+   word list that is checked against those bytes before the definition is
+   created. *)</c>
+
+<k>let</k> <d s=166>define_from_elf</d> name file =
+  <a s=154>define_word_list</a> <a href="#L604">name</a> (<a s=167>term_of_bytes</a> (<a s=163>load_elf_contents_riscv</a> <a href="#L604">file</a>));;
+
+<k>let</k> <d s=168>define_assert_from_elf</d> name file =
+  <a s=153>define_assert_word_list</a> <a href="#L607">name</a>
+    (<a s=167>term_of_bytes</a> (<a s=163>load_elf_contents_riscv</a> <a href="#L607">file</a>));;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[573,""],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[574,"instruction.ml.html"],[115,"../../../hol-light/trivia.ml.html"],[67,"../../../hol-light/compute.ml.html"],[66,"../../../hol-light/class.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[28,"../../../hol-light/Library/bitmatch.ml.html"],[97,"../../../hol-light/nums.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[546,"../../common/for_hollight.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[70,"../../../hol-light/equal.ml.html"],[101,"../../../hol-light/printer.ml.html"],[60,"../../../hol-light/bool.ml.html"],[80,"../../../hol-light/hol_loader.ml.html"],[539,"../../common/decode32.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[535,"../../common/code_loading.ml.html"],[570,"../../common/words2.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[93,"../../../hol-light/meson.ml.html"],[543,"../../common/execution.ml.html"],[89,"../../../hol-light/lists.ml.html"],[541,"../../common/elf.ml.html"]];window.HOLDOC_SYMBOLS=[[0,23,0],[1,575,19],[2,150,27],[0,24,21],[3,397,1034],[4,194,194],[0,77,1],[0,78,22],[3,421,1038],[4,306,205],[4,321,207],[4,329,208],[4,337,209],[4,345,210],[4,353,211],[4,361,212],[4,369,213],[4,377,214],[4,385,215],[4,460,226],[4,468,227],[4,476,228],[4,484,229],[4,502,230],[4,511,231],[4,520,232],[4,529,233],[4,314,206],[3,3684,1005],[4,393,216],[4,400,217],[4,407,218],[4,414,219],[4,421,220],[4,428,221],[3,526,955],[4,435,222],[4,442,223],[4,547,235],[4,554,236],[4,538,234],[4,563,237],[4,570,238],[4,588,240],[3,3836,1009],[4,595,241],[4,579,239],[5,55,20],[4,615,243],[3,535,956],[4,604,242],[4,626,244],[4,637,245],[4,648,246],[4,659,247],[4,449,224],[4,454,225],[4,670,248],[4,682,249],[4,697,250],[4,700,251],[4,703,252],[6,60,0],[0,220,2],[6,760,72],[6,743,70],[7,316,66],[8,114,75],[2,39,67],[9,48,71],[10,62,38],[3,8263,914],[11,1480,41],[6,740,69],[12,1935,70],[6,399,38],[4,193,70],[13,303,38],[8,492,52],[14,640,44],[15,20,3],[6,726,67],[8,285,30],[16,26,2],[8,247,21],[17,160,32],[17,749,71],[0,249,3],[0,256,4],[4,156,172],[4,157,173],[4,158,174],[4,147,163],[4,146,162],[15,128,25],[18,103,12],[15,48,12],[19,113,11],[0,420,5],[0,421,23],[20,17,5],[0,423,6],[21,907,115],[18,244,70],[22,91,28],[18,159,69],[23,356,62],[18,98,68],[24,105,570],[25,49,270],[14,666,55],[21,134,8],[21,574,72],[20,25,1],[0,432,7],[26,981,71],[20,48,2],[0,446,8],[18,200,23],[15,28,7],[21,183,16],[21,639,79],[21,404,53],[16,66,7],[18,196,22],[24,2159,492],[3,419,1036],[12,976,92],[8,410,41],[15,30,8],[23,396,46],[8,269,27],[2,119,24],[8,498,53],[11,219,22],[18,67,4],[8,563,61],[15,118,23],[15,67,15],[18,124,13],[18,148,15],[8,545,58],[8,541,57],[16,24,1],[16,57,5],[18,314,38],[18,192,21],[0,496,9],[27,22,1],[23,41,5],[28,42,5],[28,198,39],[0,507,10],[0,519,11],[29,774,32],[20,79,4],[0,531,12],[0,532,13],[0,533,14],[0,534,15],[0,536,16],[0,545,17],[29,12,0],[0,584,18],[29,30,2],[29,367,16],[0,604,19],[29,767,29],[0,607,20]];window.HOLDOC_SETS=[[1,2],[108,109]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

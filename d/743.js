@@ -1,0 +1,1 @@
+HOLDOC.defs(743,[["value","SAIL_HL_ARM_VECTOR_MULTIPLY_LONG_CLAIMS","","tools/sail/proofs/arm-vector-multiply-long.ml:9"],["value","SAIL_HL_ARM_VECTOR_MULTIPLY_LONG_INDEXED_CLAIMS","","tools/sail/proofs/arm-vector-multiply-long.ml:26"]]);

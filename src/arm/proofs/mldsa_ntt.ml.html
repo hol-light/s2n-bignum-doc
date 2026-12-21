@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>arm/proofs/mldsa_ntt.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">arm/proofs/mldsa_ntt.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/arm/proofs/mldsa_ntt.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (11)</summary><ul class="outline"><li class="k-value"><a href="#L17" title="mldsa_ntt_mc">mldsa_ntt_mc</a></li>
+<li class="k-value"><a href="#L606" title="MLDSA_NTT_EXEC">MLDSA_NTT_EXEC</a></li>
+<li class="k-definition"><a href="#L612" title="ntt_zetas_layer012345">ntt_zetas_layer012345</a></li>
+<li class="k-constant"><a href="#L613" title="ntt_zetas_layer012345">ntt_zetas_layer012345</a></li>
+<li class="k-definition"><a href="#L639" title="ntt_zetas_layer67">ntt_zetas_layer67</a></li>
+<li class="k-constant"><a href="#L640" title="ntt_zetas_layer67">ntt_zetas_layer67</a></li>
+<li class="k-theorem"><a href="#L710" title="MLDSA_NTT_CORRECT">MLDSA_NTT_CORRECT</a></li>
+<li class="k-theorem"><a href="#L802" title="MLDSA_NTT_SUBROUTINE_CORRECT">MLDSA_NTT_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L851" title="full_spec">full_spec</a></li>
+<li class="k-value"><a href="#L851" title="public_vars">public_vars</a></li>
+<li class="k-theorem"><a href="#L857" title="MLDSA_NTT_SUBROUTINE_SAFE">MLDSA_NTT_SUBROUTINE_SAFE</a></li></ul></details>
+<details open><summary>Loads (5)</summary><ul><li><a href="base.ml.html">arm/proofs/base.ml</a></li><li><a href="../../common/mlkem_mldsa.ml.html">common/mlkem_mldsa.ml</a></li><li><a href="../../common/int_linear.ml.html">common/int_linear.ml</a></li><li><a href="consttime.ml.html">arm/proofs/consttime.ml</a></li><li><a href="subroutine_signatures.ml.html">arm/proofs/subroutine_signatures.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="887"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Forward number theoretic transform.                                       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"arm/proofs/base.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../common/mlkem_mldsa.ml.html"><g>"common/mlkem_mldsa.ml"</g></a>;;
+<a s=0>needs</a> <a href="../../common/int_linear.ml.html"><g>"common/int_linear.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "arm/mldsa/mldsa_ntt.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>mldsa_ntt_mc</d> = <a s=2>define_assert_from_elf</a>
+ <g>"mldsa_ntt_mc"</g> <g>"arm/mldsa/mldsa_ntt.o"</g>
+[
+  0xd10103ff;       <c>(* arm_SUB SP SP (rvalue (word 64)) *)</c>
+  0x6d0027e8;       <c>(* arm_STP D8 D9 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x6d012fea;       <c>(* arm_STP D10 D11 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x6d0237ec;       <c>(* arm_STP D12 D13 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x6d033fee;       <c>(* arm_STP D14 D15 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x529c0025;       <c>(* arm_MOV W5 (rvalue (word 57345)) *)</c>
+  0x72a00fe5;       <c>(* arm_MOVK W5 (word 127) 16 *)</c>
+  0x4e040ca7;       <c>(* arm_DUP_GEN Q7 X5 32 128 *)</c>
+  0xaa0003e3;       <c>(* arm_MOV X3 X0 *)</c>
+  0xd2800104;       <c>(* arm_MOV X4 (rvalue (word 8)) *)</c>
+  0x3cc40420;       <c>(* arm_LDR Q0 X1 (Postimmediate_Offset (word 64)) *)</c>
+  0x3cdd0021;       <c>(* arm_LDR Q1 X1 (Immediate_Offset (word 18446744073709551568)) *)</c>
+  0x3cde0022;       <c>(* arm_LDR Q2 X1 (Immediate_Offset (word 18446744073709551584)) *)</c>
+  0x3cdf0023;       <c>(* arm_LDR Q3 X1 (Immediate_Offset (word 18446744073709551600)) *)</c>
+  0x3dc0e417;       <c>(* arm_LDR Q23 X0 (Immediate_Offset (word 912)) *)</c>
+  0x3dc0e00d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 896)) *)</c>
+  0x3dc02016;       <c>(* arm_LDR Q22 X0 (Immediate_Offset (word 128)) *)</c>
+  0x3dc0641a;       <c>(* arm_LDR Q26 X0 (Immediate_Offset (word 400)) *)</c>
+  0x3dc0a008;       <c>(* arm_LDR Q8 X0 (Immediate_Offset (word 640)) *)</c>
+  0x3dc08406;       <c>(* arm_LDR Q6 X0 (Immediate_Offset (word 528)) *)</c>
+  0x4f8081aa;       <c>(* arm_MUL_VEC Q10 Q13 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa0d1ad;       <c>(* arm_SQRDMULH_VEC Q13 Q13 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f80810c;       <c>(* arm_MUL_VEC Q12 Q8 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa0d11b;       <c>(* arm_SQRDMULH_VEC Q27 Q8 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f8080c4;       <c>(* arm_MUL_VEC Q4 Q6 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f8741aa;       <c>(* arm_MLS_VEC Q10 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0600d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 384)) *)</c>
+  0x4fa0d2ee;       <c>(* arm_SQRDMULH_VEC Q14 Q23 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6f87436c;       <c>(* arm_MLS_VEC Q12 Q27 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eaa85bf;       <c>(* arm_ADD_VEC Q31 Q13 Q10 32 128 *)</c>
+  0x6eaa85ad;       <c>(* arm_SUB_VEC Q13 Q13 Q10 32 128 *)</c>
+  0x4f8082ea;       <c>(* arm_MUL_VEC Q10 Q23 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa1d1a8;       <c>(* arm_SQRDMULH_VEC Q8 Q13 (Q1 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6eac86d2;       <c>(* arm_SUB_VEC Q18 Q22 Q12 32 128 *)</c>
+  0x6f8741ca;       <c>(* arm_MLS_VEC Q10 Q14 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f8181ad;       <c>(* arm_MUL_VEC Q13 Q13 (Q1 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f87410d;       <c>(* arm_MLS_VEC Q13 Q8 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eaa875d;       <c>(* arm_SUB_VEC Q29 Q26 Q10 32 128 *)</c>
+  0x4eaa8759;       <c>(* arm_ADD_VEC Q25 Q26 Q10 32 128 *)</c>
+  0x4f808bea;       <c>(* arm_MUL_VEC Q10 Q31 (Q0 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4f808b2e;       <c>(* arm_MUL_VEC Q14 Q25 (Q0 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4ead8651;       <c>(* arm_ADD_VEC Q17 Q18 Q13 32 128 *)</c>
+  0x6ead864f;       <c>(* arm_SUB_VEC Q15 Q18 Q13 32 128 *)</c>
+  0x4fa0dbed;       <c>(* arm_SQRDMULH_VEC Q13 Q31 (Q0 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4fa3d1f4;       <c>(* arm_SQRDMULH_VEC Q20 Q15 (Q3 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4fa2da25;       <c>(* arm_SQRDMULH_VEC Q5 Q17 (Q2 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6f8741aa;       <c>(* arm_MLS_VEC Q10 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0c00d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 768)) *)</c>
+  0x4f828a32;       <c>(* arm_MUL_VEC Q18 Q17 (Q2 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4eac86df;       <c>(* arm_ADD_VEC Q31 Q22 Q12 32 128 *)</c>
+  0x4f8381f7;       <c>(* arm_MUL_VEC Q23 Q15 (Q3 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc02411;       <c>(* arm_LDR Q17 X0 (Immediate_Offset (word 144)) *)</c>
+  0x4eaa87f3;       <c>(* arm_ADD_VEC Q19 Q31 Q10 32 128 *)</c>
+  0x6eaa87f0;       <c>(* arm_SUB_VEC Q16 Q31 Q10 32 128 *)</c>
+  0x4f8081aa;       <c>(* arm_MUL_VEC Q10 Q13 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa0d1ad;       <c>(* arm_SQRDMULH_VEC Q13 Q13 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4fa2d21b;       <c>(* arm_SQRDMULH_VEC Q27 Q16 (Q2 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f82820b;       <c>(* arm_MUL_VEC Q11 Q16 (Q2 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f8741aa;       <c>(* arm_MLS_VEC Q10 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0a40d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 656)) *)</c>
+  0x3dc04016;       <c>(* arm_LDR Q22 X0 (Immediate_Offset (word 256)) *)</c>
+  0x6f87436b;       <c>(* arm_MLS_VEC Q11 Q27 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa0d1af;       <c>(* arm_SQRDMULH_VEC Q15 Q13 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6eaa86cc;       <c>(* arm_SUB_VEC Q12 Q22 Q10 32 128 *)</c>
+  0x4eaa86de;       <c>(* arm_ADD_VEC Q30 Q22 Q10 32 128 *)</c>
+  0x4f8081aa;       <c>(* arm_MUL_VEC Q10 Q13 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0001c;       <c>(* arm_LDR Q28 X0 (Immediate_Offset (word 0)) *)</c>
+  0x4fa0db2d;       <c>(* arm_SQRDMULH_VEC Q13 Q25 (Q0 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4fa0dbdb;       <c>(* arm_SQRDMULH_VEC Q27 Q30 (Q0 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6f8741ea;       <c>(* arm_MLS_VEC Q10 Q15 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f8741ae;       <c>(* arm_MLS_VEC Q14 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0800d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 512)) *)</c>
+  0x4fa1d199;       <c>(* arm_SQRDMULH_VEC Q25 Q12 (Q1 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4eaa8638;       <c>(* arm_ADD_VEC Q24 Q17 Q10 32 128 *)</c>
+  0x6eaa8635;       <c>(* arm_SUB_VEC Q21 Q17 Q10 32 128 *)</c>
+  0x4fa0d1a8;       <c>(* arm_SQRDMULH_VEC Q8 Q13 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6eae8709;       <c>(* arm_SUB_VEC Q9 Q24 Q14 32 128 *)</c>
+  0x4f81819a;       <c>(* arm_MUL_VEC Q26 Q12 (Q1 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f8081ad;       <c>(* arm_MUL_VEC Q13 Q13 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f87410d;       <c>(* arm_MLS_VEC Q13 Q8 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f808bc8;       <c>(* arm_MUL_VEC Q8 Q30 (Q0 :&gt; LANE_S 2) 32 128 *)</c>
+  0x6f874368;       <c>(* arm_MLS_VEC Q8 Q27 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ead8790;       <c>(* arm_ADD_VEC Q16 Q28 Q13 32 128 *)</c>
+  0x6ead878a;       <c>(* arm_SUB_VEC Q10 Q28 Q13 32 128 *)</c>
+  0x6f87433a;       <c>(* arm_MLS_VEC Q26 Q25 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa1da6c;       <c>(* arm_SQRDMULH_VEC Q12 Q19 (Q1 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6ea88619;       <c>(* arm_SUB_VEC Q25 Q16 Q8 32 128 *)</c>
+  0x6f874297;       <c>(* arm_MLS_VEC Q23 Q20 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eab8736;       <c>(* arm_SUB_VEC Q22 Q25 Q11 32 128 *)</c>
+  0x4fa2d134;       <c>(* arm_SQRDMULH_VEC Q20 Q9 (Q2 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6eba854f;       <c>(* arm_SUB_VEC Q15 Q10 Q26 32 128 *)</c>
+  0xd1000884;       <c>(* arm_SUB X4 X4 (rvalue (word 2)) *)</c>
+  0x4eba855f;       <c>(* arm_ADD_VEC Q31 Q10 Q26 32 128 *)</c>
+  0x4f818a71;       <c>(* arm_MUL_VEC Q17 Q19 (Q1 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4eb785fa;       <c>(* arm_ADD_VEC Q26 Q15 Q23 32 128 *)</c>
+  0x3dc0a81e;       <c>(* arm_LDR Q30 X0 (Immediate_Offset (word 672)) *)</c>
+  0x6eb785ed;       <c>(* arm_SUB_VEC Q13 Q15 Q23 32 128 *)</c>
+  0x4f8183b7;       <c>(* arm_MUL_VEC Q23 Q29 (Q1 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eab8739;       <c>(* arm_ADD_VEC Q25 Q25 Q11 32 128 *)</c>
+  0x3d806016;       <c>(* arm_STR Q22 X0 (Immediate_Offset (word 384)) *)</c>
+  0x4f82812b;       <c>(* arm_MUL_VEC Q11 Q9 (Q2 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3d80e00d;       <c>(* arm_STR Q13 X0 (Immediate_Offset (word 896)) *)</c>
+  0x3dc0041c;       <c>(* arm_LDR Q28 X0 (Immediate_Offset (word 16)) *)</c>
+  0x4ea8860a;       <c>(* arm_ADD_VEC Q10 Q16 Q8 32 128 *)</c>
+  0x6f874191;       <c>(* arm_MLS_VEC Q17 Q12 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0e80d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 928)) *)</c>
+  0x3d80c01a;       <c>(* arm_STR Q26 X0 (Immediate_Offset (word 768)) *)</c>
+  0x4fa0d3db;       <c>(* arm_SQRDMULH_VEC Q27 Q30 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6f8740b2;       <c>(* arm_MLS_VEC Q18 Q5 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc06809;       <c>(* arm_LDR Q9 X0 (Immediate_Offset (word 416)) *)</c>
+  0x6eb18550;       <c>(* arm_SUB_VEC Q16 Q10 Q17 32 128 *)</c>
+  0x4eb1854f;       <c>(* arm_ADD_VEC Q15 Q10 Q17 32 128 *)</c>
+  0x4fa0d0ca;       <c>(* arm_SQRDMULH_VEC Q10 Q6 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x3d802010;       <c>(* arm_STR Q16 X0 (Immediate_Offset (word 128)) *)</c>
+  0x3c81040f;       <c>(* arm_STR Q15 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x4fa0d1b3;       <c>(* arm_SQRDMULH_VEC Q19 Q13 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6eb287ef;       <c>(* arm_SUB_VEC Q15 Q31 Q18 32 128 *)</c>
+  0x4f8081a8;       <c>(* arm_MUL_VEC Q8 Q13 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eb287fa;       <c>(* arm_ADD_VEC Q26 Q31 Q18 32 128 *)</c>
+  0x3d809c0f;       <c>(* arm_STR Q15 X0 (Immediate_Offset (word 624)) *)</c>
+  0x4fa1d3ad;       <c>(* arm_SQRDMULH_VEC Q13 Q29 (Q1 :&gt; LANE_S 1) 32 128 *)</c>
+  0x3d807c1a;       <c>(* arm_STR Q26 X0 (Immediate_Offset (word 496)) *)</c>
+  0x6f874268;       <c>(* arm_MLS_VEC Q8 Q19 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f87428b;       <c>(* arm_MLS_VEC Q11 Q20 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f8741b7;       <c>(* arm_MLS_VEC Q23 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ea88536;       <c>(* arm_ADD_VEC Q22 Q9 Q8 32 128 *)</c>
+  0x3dc08406;       <c>(* arm_LDR Q6 X0 (Immediate_Offset (word 528)) *)</c>
+  0x6ea8853d;       <c>(* arm_SUB_VEC Q29 Q9 Q8 32 128 *)</c>
+  0x4f8083d1;       <c>(* arm_MUL_VEC Q17 Q30 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0c009;       <c>(* arm_LDR Q9 X0 (Immediate_Offset (word 768)) *)</c>
+  0x4fa0dacd;       <c>(* arm_SQRDMULH_VEC Q13 Q22 (Q0 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4eb786b2;       <c>(* arm_ADD_VEC Q18 Q21 Q23 32 128 *)</c>
+  0x6f874144;       <c>(* arm_MLS_VEC Q4 Q10 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb786bf;       <c>(* arm_SUB_VEC Q31 Q21 Q23 32 128 *)</c>
+  0x4fa3d3f0;       <c>(* arm_SQRDMULH_VEC Q16 Q31 (Q3 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4eae8713;       <c>(* arm_ADD_VEC Q19 Q24 Q14 32 128 *)</c>
+  0x4f808ace;       <c>(* arm_MUL_VEC Q14 Q22 (Q0 :&gt; LANE_S 2) 32 128 *)</c>
+  0x6ea4878a;       <c>(* arm_SUB_VEC Q10 Q28 Q4 32 128 *)</c>
+  0x6f8741ae;       <c>(* arm_MLS_VEC Q14 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0400d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 256)) *)</c>
+  0x4fa0d136;       <c>(* arm_SQRDMULH_VEC Q22 Q9 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f808128;       <c>(* arm_MUL_VEC Q8 Q9 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f8383f7;       <c>(* arm_MUL_VEC Q23 Q31 (Q3 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f8742c8;       <c>(* arm_MLS_VEC Q8 Q22 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f874217;       <c>(* arm_MLS_VEC Q23 Q16 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ea48790;       <c>(* arm_ADD_VEC Q16 Q28 Q4 32 128 *)</c>
+  0x3dc02416;       <c>(* arm_LDR Q22 X0 (Immediate_Offset (word 144)) *)</c>
+  0x4f8080c4;       <c>(* arm_MUL_VEC Q4 Q6 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f874371;       <c>(* arm_MLS_VEC Q17 Q27 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ea885b5;       <c>(* arm_ADD_VEC Q21 Q13 Q8 32 128 *)</c>
+  0x6ea885bb;       <c>(* arm_SUB_VEC Q27 Q13 Q8 32 128 *)</c>
+  0x4fa0dabf;       <c>(* arm_SQRDMULH_VEC Q31 Q21 (Q0 :&gt; LANE_S 3) 32 128 *)</c>
+  0x3d803c19;       <c>(* arm_STR Q25 X0 (Immediate_Offset (word 240)) *)</c>
+  0x4f808aa8;       <c>(* arm_MUL_VEC Q8 Q21 (Q0 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4eb186d8;       <c>(* arm_ADD_VEC Q24 Q22 Q17 32 128 *)</c>
+  0x6eb186d5;       <c>(* arm_SUB_VEC Q21 Q22 Q17 32 128 *)</c>
+  0x4fa2da45;       <c>(* arm_SQRDMULH_VEC Q5 Q18 (Q2 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6f8743e8;       <c>(* arm_MLS_VEC Q8 Q31 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eae8709;       <c>(* arm_SUB_VEC Q9 Q24 Q14 32 128 *)</c>
+  0x4fa1d374;       <c>(* arm_SQRDMULH_VEC Q20 Q27 (Q1 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f81837a;       <c>(* arm_MUL_VEC Q26 Q27 (Q1 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6ea88619;       <c>(* arm_SUB_VEC Q25 Q16 Q8 32 128 *)</c>
+  0x4f828a52;       <c>(* arm_MUL_VEC Q18 Q18 (Q2 :&gt; LANE_S 2) 32 128 *)</c>
+  0x6eab8736;       <c>(* arm_SUB_VEC Q22 Q25 Q11 32 128 *)</c>
+  0x6f87429a;       <c>(* arm_MLS_VEC Q26 Q20 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa2d134;       <c>(* arm_SQRDMULH_VEC Q20 Q9 (Q2 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4fa1da6c;       <c>(* arm_SQRDMULH_VEC Q12 Q19 (Q1 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6eba854f;       <c>(* arm_SUB_VEC Q15 Q10 Q26 32 128 *)</c>
+  0xf1000484;       <c>(* arm_SUBS X4 X4 (rvalue (word 1)) *)</c>
+  0xb5fff664;       <c>(* arm_CBNZ X4 (word 2096844) *)</c>
+  0x4eba854d;       <c>(* arm_ADD_VEC Q13 Q10 Q26 32 128 *)</c>
+  0x6f8740b2;       <c>(* arm_MLS_VEC Q18 Q5 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3d806016;       <c>(* arm_STR Q22 X0 (Immediate_Offset (word 384)) *)</c>
+  0x4ea8861b;       <c>(* arm_ADD_VEC Q27 Q16 Q8 32 128 *)</c>
+  0x4f818a76;       <c>(* arm_MUL_VEC Q22 Q19 (Q1 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4eae871a;       <c>(* arm_ADD_VEC Q26 Q24 Q14 32 128 *)</c>
+  0x3dc0441f;       <c>(* arm_LDR Q31 X0 (Immediate_Offset (word 272)) *)</c>
+  0x6eb785ee;       <c>(* arm_SUB_VEC Q14 Q15 Q23 32 128 *)</c>
+  0x4eb785f1;       <c>(* arm_ADD_VEC Q17 Q15 Q23 32 128 *)</c>
+  0x6f874196;       <c>(* arm_MLS_VEC Q22 Q12 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eb285bc;       <c>(* arm_ADD_VEC Q28 Q13 Q18 32 128 *)</c>
+  0x3d80e00e;       <c>(* arm_STR Q14 X0 (Immediate_Offset (word 896)) *)</c>
+  0x4fa0d0d8;       <c>(* arm_SQRDMULH_VEC Q24 Q6 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4eab8725;       <c>(* arm_ADD_VEC Q5 Q25 Q11 32 128 *)</c>
+  0x6eb285b3;       <c>(* arm_SUB_VEC Q19 Q13 Q18 32 128 *)</c>
+  0x3d80c011;       <c>(* arm_STR Q17 X0 (Immediate_Offset (word 768)) *)</c>
+  0x3d804005;       <c>(* arm_STR Q5 X0 (Immediate_Offset (word 256)) *)</c>
+  0x4f828130;       <c>(* arm_MUL_VEC Q16 Q9 (Q2 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc0c412;       <c>(* arm_LDR Q18 X0 (Immediate_Offset (word 784)) *)</c>
+  0x3d80a013;       <c>(* arm_STR Q19 X0 (Immediate_Offset (word 640)) *)</c>
+  0x6f874290;       <c>(* arm_MLS_VEC Q16 Q20 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3d80801c;       <c>(* arm_STR Q28 X0 (Immediate_Offset (word 512)) *)</c>
+  0x4eb6876d;       <c>(* arm_ADD_VEC Q13 Q27 Q22 32 128 *)</c>
+  0x3dc0040f;       <c>(* arm_LDR Q15 X0 (Immediate_Offset (word 16)) *)</c>
+  0x6eb6876a;       <c>(* arm_SUB_VEC Q10 Q27 Q22 32 128 *)</c>
+  0x6f874304;       <c>(* arm_MLS_VEC Q4 Q24 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3c81040d;       <c>(* arm_STR Q13 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x3d801c0a;       <c>(* arm_STR Q10 X0 (Immediate_Offset (word 112)) *)</c>
+  0x4fa1d3ac;       <c>(* arm_SQRDMULH_VEC Q12 Q29 (Q1 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f8183b7;       <c>(* arm_MUL_VEC Q23 Q29 (Q1 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f818b48;       <c>(* arm_MUL_VEC Q8 Q26 (Q1 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4ea485f4;       <c>(* arm_ADD_VEC Q20 Q15 Q4 32 128 *)</c>
+  0x6ea485e6;       <c>(* arm_SUB_VEC Q6 Q15 Q4 32 128 *)</c>
+  0x6f874197;       <c>(* arm_MLS_VEC Q23 Q12 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa0d256;       <c>(* arm_SQRDMULH_VEC Q22 Q18 (Q0 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f808245;       <c>(* arm_MUL_VEC Q5 Q18 (Q0 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb786bc;       <c>(* arm_SUB_VEC Q28 Q21 Q23 32 128 *)</c>
+  0x4fa1db4a;       <c>(* arm_SQRDMULH_VEC Q10 Q26 (Q1 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6f8742c5;       <c>(* arm_MLS_VEC Q5 Q22 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fa3d39e;       <c>(* arm_SQRDMULH_VEC Q30 Q28 (Q3 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4eb786a4;       <c>(* arm_ADD_VEC Q4 Q21 Q23 32 128 *)</c>
+  0x6f874148;       <c>(* arm_MLS_VEC Q8 Q10 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ea587ec;       <c>(* arm_ADD_VEC Q12 Q31 Q5 32 128 *)</c>
+  0x6ea587e9;       <c>(* arm_SUB_VEC Q9 Q31 Q5 32 128 *)</c>
+  0x4fa2d899;       <c>(* arm_SQRDMULH_VEC Q25 Q4 (Q2 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4fa1d12f;       <c>(* arm_SQRDMULH_VEC Q15 Q9 (Q1 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4fa0d99f;       <c>(* arm_SQRDMULH_VEC Q31 Q12 (Q0 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4f808992;       <c>(* arm_MUL_VEC Q18 Q12 (Q0 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4f81812b;       <c>(* arm_MUL_VEC Q11 Q9 (Q1 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f8743f2;       <c>(* arm_MLS_VEC Q18 Q31 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f82889d;       <c>(* arm_MUL_VEC Q29 Q4 (Q2 :&gt; LANE_S 2) 32 128 *)</c>
+  0x6f87433d;       <c>(* arm_MLS_VEC Q29 Q25 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eb28697;       <c>(* arm_ADD_VEC Q23 Q20 Q18 32 128 *)</c>
+  0x6f8741eb;       <c>(* arm_MLS_VEC Q11 Q15 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb2869f;       <c>(* arm_SUB_VEC Q31 Q20 Q18 32 128 *)</c>
+  0x4ea886f1;       <c>(* arm_ADD_VEC Q17 Q23 Q8 32 128 *)</c>
+  0x4eb087e5;       <c>(* arm_ADD_VEC Q5 Q31 Q16 32 128 *)</c>
+  0x4f838398;       <c>(* arm_MUL_VEC Q24 Q28 (Q3 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3c810411;       <c>(* arm_STR Q17 X0 (Postimmediate_Offset (word 16)) *)</c>
+  0x6eb087f3;       <c>(* arm_SUB_VEC Q19 Q31 Q16 32 128 *)</c>
+  0x6f8743d8;       <c>(* arm_MLS_VEC Q24 Q30 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3d803c05;       <c>(* arm_STR Q5 X0 (Immediate_Offset (word 240)) *)</c>
+  0x4eab84df;       <c>(* arm_ADD_VEC Q31 Q6 Q11 32 128 *)</c>
+  0x6ea886fa;       <c>(* arm_SUB_VEC Q26 Q23 Q8 32 128 *)</c>
+  0x3d805c13;       <c>(* arm_STR Q19 X0 (Immediate_Offset (word 368)) *)</c>
+  0x4ebd87e4;       <c>(* arm_ADD_VEC Q4 Q31 Q29 32 128 *)</c>
+  0x6eab84cd;       <c>(* arm_SUB_VEC Q13 Q6 Q11 32 128 *)</c>
+  0x3d801c1a;       <c>(* arm_STR Q26 X0 (Immediate_Offset (word 112)) *)</c>
+  0x6ebd87eb;       <c>(* arm_SUB_VEC Q11 Q31 Q29 32 128 *)</c>
+  0x6eb885b6;       <c>(* arm_SUB_VEC Q22 Q13 Q24 32 128 *)</c>
+  0x4eb885b7;       <c>(* arm_ADD_VEC Q23 Q13 Q24 32 128 *)</c>
+  0x3d807c04;       <c>(* arm_STR Q4 X0 (Immediate_Offset (word 496)) *)</c>
+  0x3d809c0b;       <c>(* arm_STR Q11 X0 (Immediate_Offset (word 624)) *)</c>
+  0x3d80bc17;       <c>(* arm_STR Q23 X0 (Immediate_Offset (word 752)) *)</c>
+  0x3d80dc16;       <c>(* arm_STR Q22 X0 (Immediate_Offset (word 880)) *)</c>
+  0xaa0303e0;       <c>(* arm_MOV X0 X3 *)</c>
+  0xd2800104;       <c>(* arm_MOV X4 (rvalue (word 8)) *)</c>
+  0x3dc01009;       <c>(* arm_LDR Q9 X0 (Immediate_Offset (word 64)) *)</c>
+  0x3cc40437;       <c>(* arm_LDR Q23 X1 (Postimmediate_Offset (word 64)) *)</c>
+  0x3dc01855;       <c>(* arm_LDR Q21 X2 (Immediate_Offset (word 96)) *)</c>
+  0x3dc00801;       <c>(* arm_LDR Q1 X0 (Immediate_Offset (word 32)) *)</c>
+  0x3cdd002e;       <c>(* arm_LDR Q14 X1 (Immediate_Offset (word 18446744073709551568)) *)</c>
+  0x3dc0000d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 0)) *)</c>
+  0x3dc0144b;       <c>(* arm_LDR Q11 X2 (Immediate_Offset (word 80)) *)</c>
+  0x4fb7d130;       <c>(* arm_SQRDMULH_VEC Q16 Q9 (Q23 :&gt; LANE_S 1) 32 128 *)</c>
+  0x3dc01411;       <c>(* arm_LDR Q17 X0 (Immediate_Offset (word 80)) *)</c>
+  0x4f97812f;       <c>(* arm_MUL_VEC Q15 Q9 (Q23 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc01c1e;       <c>(* arm_LDR Q30 X0 (Immediate_Offset (word 112)) *)</c>
+  0x3dc0181b;       <c>(* arm_LDR Q27 X0 (Immediate_Offset (word 96)) *)</c>
+  0x3dc00c48;       <c>(* arm_LDR Q8 X2 (Immediate_Offset (word 48)) *)</c>
+  0x4fb7d22c;       <c>(* arm_SQRDMULH_VEC Q12 Q17 (Q23 :&gt; LANE_S 1) 32 128 *)</c>
+  0x3dc00c06;       <c>(* arm_LDR Q6 X0 (Immediate_Offset (word 48)) *)</c>
+  0x6f87420f;       <c>(* arm_MLS_VEC Q15 Q16 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4fb7d372;       <c>(* arm_SQRDMULH_VEC Q18 Q27 (Q23 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4fb7d3d3;       <c>(* arm_SQRDMULH_VEC Q19 Q30 (Q23 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4eaf85a5;       <c>(* arm_ADD_VEC Q5 Q13 Q15 32 128 *)</c>
+  0x4f978379;       <c>(* arm_MUL_VEC Q25 Q27 (Q23 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eaf85ba;       <c>(* arm_SUB_VEC Q26 Q13 Q15 32 128 *)</c>
+  0x6f874259;       <c>(* arm_MLS_VEC Q25 Q18 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f97822a;       <c>(* arm_MUL_VEC Q10 Q17 (Q23 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f87418a;       <c>(* arm_MLS_VEC Q10 Q12 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f9783c4;       <c>(* arm_MUL_VEC Q4 Q30 (Q23 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb98436;       <c>(* arm_SUB_VEC Q22 Q1 Q25 32 128 *)</c>
+  0x6f874264;       <c>(* arm_MLS_VEC Q4 Q19 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eb9843c;       <c>(* arm_ADD_VEC Q28 Q1 Q25 32 128 *)</c>
+  0x4fb7db93;       <c>(* arm_SQRDMULH_VEC Q19 Q28 (Q23 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4faed2c9;       <c>(* arm_SQRDMULH_VEC Q9 Q22 (Q14 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4ea484c2;       <c>(* arm_ADD_VEC Q2 Q6 Q4 32 128 *)</c>
+  0x4f978b80;       <c>(* arm_MUL_VEC Q0 Q28 (Q23 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4fb7d85b;       <c>(* arm_SQRDMULH_VEC Q27 Q2 (Q23 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6ea484d1;       <c>(* arm_SUB_VEC Q17 Q6 Q4 32 128 *)</c>
+  0x4f978843;       <c>(* arm_MUL_VEC Q3 Q2 (Q23 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4faed234;       <c>(* arm_SQRDMULH_VEC Q20 Q17 (Q14 :&gt; LANE_S 1) 32 128 *)</c>
+  0x3dc00401;       <c>(* arm_LDR Q1 X0 (Immediate_Offset (word 16)) *)</c>
+  0x6f874363;       <c>(* arm_MLS_VEC Q3 Q27 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f874260;       <c>(* arm_MLS_VEC Q0 Q19 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3cde0030;       <c>(* arm_LDR Q16 X1 (Immediate_Offset (word 18446744073709551584)) *)</c>
+  0x4eaa843f;       <c>(* arm_ADD_VEC Q31 Q1 Q10 32 128 *)</c>
+  0x4f8e823e;       <c>(* arm_MUL_VEC Q30 Q17 (Q14 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f87429e;       <c>(* arm_MLS_VEC Q30 Q20 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ea387fb;       <c>(* arm_ADD_VEC Q27 Q31 Q3 32 128 *)</c>
+  0x6eaa8437;       <c>(* arm_SUB_VEC Q23 Q1 Q10 32 128 *)</c>
+  0x6ea387f8;       <c>(* arm_SUB_VEC Q24 Q31 Q3 32 128 *)</c>
+  0x4faedb64;       <c>(* arm_SQRDMULH_VEC Q4 Q27 (Q14 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4fb0d30a;       <c>(* arm_SQRDMULH_VEC Q10 Q24 (Q16 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4f908312;       <c>(* arm_MUL_VEC Q18 Q24 (Q16 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ebe86ef;       <c>(* arm_ADD_VEC Q15 Q23 Q30 32 128 *)</c>
+  0x6ebe86f7;       <c>(* arm_SUB_VEC Q23 Q23 Q30 32 128 *)</c>
+  0x4f8e8b7d;       <c>(* arm_MUL_VEC Q29 Q27 (Q14 :&gt; LANE_S 2) 32 128 *)</c>
+  0x6ea084a2;       <c>(* arm_SUB_VEC Q2 Q5 Q0 32 128 *)</c>
+  0x4ea084ac;       <c>(* arm_ADD_VEC Q12 Q5 Q0 32 128 *)</c>
+  0x6f874152;       <c>(* arm_MLS_VEC Q18 Q10 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3cdf0023;       <c>(* arm_LDR Q3 X1 (Immediate_Offset (word 18446744073709551600)) *)</c>
+  0x6f87409d;       <c>(* arm_MLS_VEC Q29 Q4 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4f8e82c4;       <c>(* arm_MUL_VEC Q4 Q22 (Q14 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eb28441;       <c>(* arm_ADD_VEC Q1 Q2 Q18 32 128 *)</c>
+  0x6eb28458;       <c>(* arm_SUB_VEC Q24 Q2 Q18 32 128 *)</c>
+  0x6f874124;       <c>(* arm_MLS_VEC Q4 Q9 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc00454;       <c>(* arm_LDR Q20 X2 (Immediate_Offset (word 16)) *)</c>
+  0x4ebd8599;       <c>(* arm_ADD_VEC Q25 Q12 Q29 32 128 *)</c>
+  0x4f8382e9;       <c>(* arm_MUL_VEC Q9 Q23 (Q3 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6ebd8585;       <c>(* arm_SUB_VEC Q5 Q12 Q29 32 128 *)</c>
+  0x4fa3d2ff;       <c>(* arm_SQRDMULH_VEC Q31 Q23 (Q3 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4e986826;       <c>(* arm_TRN2 Q6 Q1 Q24 32 128 *)</c>
+  0x4e856b2a;       <c>(* arm_TRN2 Q10 Q25 Q5 32 128 *)</c>
+  0x4fb0d9ed;       <c>(* arm_SQRDMULH_VEC Q13 Q15 (Q16 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4ec6695e;       <c>(* arm_TRN2 Q30 Q10 Q6 64 128 *)</c>
+  0x3ccc0443;       <c>(* arm_LDR Q3 X2 (Postimmediate_Offset (word 192)) *)</c>
+  0x4f9089ec;       <c>(* arm_MUL_VEC Q12 Q15 (Q16 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4ec6295b;       <c>(* arm_TRN1 Q27 Q10 Q6 64 128 *)</c>
+  0x6f8743e9;       <c>(* arm_MLS_VEC Q9 Q31 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4e852b36;       <c>(* arm_TRN1 Q22 Q25 Q5 32 128 *)</c>
+  0x6ea48746;       <c>(* arm_SUB_VEC Q6 Q26 Q4 32 128 *)</c>
+  0x6f8741ac;       <c>(* arm_MLS_VEC Q12 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4e982821;       <c>(* arm_TRN1 Q1 Q1 Q24 32 128 *)</c>
+  0x4ea4874d;       <c>(* arm_ADD_VEC Q13 Q26 Q4 32 128 *)</c>
+  0x4ec16aca;       <c>(* arm_TRN2 Q10 Q22 Q1 64 128 *)</c>
+  0x4ea39fdc;       <c>(* arm_MUL_VEC Q28 Q30 Q3 32 128 *)</c>
+  0x6ea984df;       <c>(* arm_SUB_VEC Q31 Q6 Q9 32 128 *)</c>
+  0xd1000484;       <c>(* arm_SUB X4 X4 (rvalue (word 1)) *)</c>
+  0x4eac85a2;       <c>(* arm_ADD_VEC Q2 Q13 Q12 32 128 *)</c>
+  0x6eb4b7c5;       <c>(* arm_SQRDMULH_VEC Q5 Q30 Q20 32 128 *)</c>
+  0x6eac85b9;       <c>(* arm_SUB_VEC Q25 Q13 Q12 32 128 *)</c>
+  0x4ea984d1;       <c>(* arm_ADD_VEC Q17 Q6 Q9 32 128 *)</c>
+  0x4ea39d53;       <c>(* arm_MUL_VEC Q19 Q10 Q3 32 128 *)</c>
+  0x4e996844;       <c>(* arm_TRN2 Q4 Q2 Q25 32 128 *)</c>
+  0x3cdb0058;       <c>(* arm_LDR Q24 X2 (Immediate_Offset (word 18446744073709551536)) *)</c>
+  0x4e9f6a3d;       <c>(* arm_TRN2 Q29 Q17 Q31 32 128 *)</c>
+  0x6eb4b54f;       <c>(* arm_SQRDMULH_VEC Q15 Q10 Q20 32 128 *)</c>
+  0x6f8740bc;       <c>(* arm_MLS_VEC Q28 Q5 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4edd6883;       <c>(* arm_TRN2 Q3 Q4 Q29 64 128 *)</c>
+  0x6eb8b46c;       <c>(* arm_SQRDMULH_VEC Q12 Q3 Q24 32 128 *)</c>
+  0x4eb59c70;       <c>(* arm_MUL_VEC Q16 Q3 Q21 32 128 *)</c>
+  0x6f8741f3;       <c>(* arm_MLS_VEC Q19 Q15 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3cd6004a;       <c>(* arm_LDR Q10 X2 (Immediate_Offset (word 18446744073709551456)) *)</c>
+  0x4ebc876d;       <c>(* arm_ADD_VEC Q13 Q27 Q28 32 128 *)</c>
+  0x6f874190;       <c>(* arm_MLS_VEC Q16 Q12 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6ea8b5a9;       <c>(* arm_SQRDMULH_VEC Q9 Q13 Q8 32 128 *)</c>
+  0x6ebc877e;       <c>(* arm_SUB_VEC Q30 Q27 Q28 32 128 *)</c>
+  0x3cc40432;       <c>(* arm_LDR Q18 X1 (Postimmediate_Offset (word 64)) *)</c>
+  0x4eaa9da8;       <c>(* arm_MUL_VEC Q8 Q13 Q10 32 128 *)</c>
+  0x3dc0340a;       <c>(* arm_LDR Q10 X0 (Immediate_Offset (word 208)) *)</c>
+  0x6eabb7ce;       <c>(* arm_SQRDMULH_VEC Q14 Q30 Q11 32 128 *)</c>
+  0x3dc03817;       <c>(* arm_LDR Q23 X0 (Immediate_Offset (word 224)) *)</c>
+  0x4fb2d14d;       <c>(* arm_SQRDMULH_VEC Q13 Q10 (Q18 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4fb2d2ec;       <c>(* arm_SQRDMULH_VEC Q12 Q23 (Q18 :&gt; LANE_S 1) 32 128 *)</c>
+  0x3cd80046;       <c>(* arm_LDR Q6 X2 (Immediate_Offset (word 18446744073709551488)) *)</c>
+  0x4f928143;       <c>(* arm_MUL_VEC Q3 Q10 (Q18 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f8741a3;       <c>(* arm_MLS_VEC Q3 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc03c0d;       <c>(* arm_LDR Q13 X0 (Immediate_Offset (word 240)) *)</c>
+  0x4e99285b;       <c>(* arm_TRN1 Q27 Q2 Q25 32 128 *)</c>
+  0x4ea69fc2;       <c>(* arm_MUL_VEC Q2 Q30 Q6 32 128 *)</c>
+  0x4e9f2a34;       <c>(* arm_TRN1 Q20 Q17 Q31 32 128 *)</c>
+  0x4edd2899;       <c>(* arm_TRN1 Q25 Q4 Q29 64 128 *)</c>
+  0x4fb2d1aa;       <c>(* arm_SQRDMULH_VEC Q10 Q13 (Q18 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4ed46b65;       <c>(* arm_TRN2 Q5 Q27 Q20 64 128 *)</c>
+  0x3cdf0046;       <c>(* arm_LDR Q6 X2 (Immediate_Offset (word 18446744073709551600)) *)</c>
+  0x6f874128;       <c>(* arm_MLS_VEC Q8 Q9 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb0872f;       <c>(* arm_SUB_VEC Q15 Q25 Q16 32 128 *)</c>
+  0x6eb8b4bf;       <c>(* arm_SQRDMULH_VEC Q31 Q5 Q24 32 128 *)</c>
+  0x6ea6b5fe;       <c>(* arm_SQRDMULH_VEC Q30 Q15 Q6 32 128 *)</c>
+  0x3cdd0049;       <c>(* arm_LDR Q9 X2 (Immediate_Offset (word 18446744073709551568)) *)</c>
+  0x4eb59ca4;       <c>(* arm_MUL_VEC Q4 Q5 Q21 32 128 *)</c>
+  0x3cdc0055;       <c>(* arm_LDR Q21 X2 (Immediate_Offset (word 18446744073709551552)) *)</c>
+  0x3cde0046;       <c>(* arm_LDR Q6 X2 (Immediate_Offset (word 18446744073709551584)) *)</c>
+  0x4eb08725;       <c>(* arm_ADD_VEC Q5 Q25 Q16 32 128 *)</c>
+  0x6f8743e4;       <c>(* arm_MLS_VEC Q4 Q31 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eb59ca0;       <c>(* arm_MUL_VEC Q0 Q5 Q21 32 128 *)</c>
+  0x4f9281b1;       <c>(* arm_MUL_VEC Q17 Q13 (Q18 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6f874151;       <c>(* arm_MLS_VEC Q17 Q10 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc02c1c;       <c>(* arm_LDR Q28 X0 (Immediate_Offset (word 176)) *)</c>
+  0x6ea9b4ba;       <c>(* arm_SQRDMULH_VEC Q26 Q5 Q9 32 128 *)</c>
+  0x4ea69de9;       <c>(* arm_MUL_VEC Q9 Q15 Q6 32 128 *)</c>
+  0x4ec12ac6;       <c>(* arm_TRN1 Q6 Q22 Q1 64 128 *)</c>
+  0x6f8743c9;       <c>(* arm_MLS_VEC Q9 Q30 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eb18799;       <c>(* arm_ADD_VEC Q25 Q28 Q17 32 128 *)</c>
+  0x6f8741c2;       <c>(* arm_MLS_VEC Q2 Q14 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ed42b65;       <c>(* arm_TRN1 Q5 Q27 Q20 64 128 *)</c>
+  0x3dc00454;       <c>(* arm_LDR Q20 X2 (Immediate_Offset (word 16)) *)</c>
+  0x4f928b3d;       <c>(* arm_MUL_VEC Q29 Q25 (Q18 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4eb384cf;       <c>(* arm_ADD_VEC Q15 Q6 Q19 32 128 *)</c>
+  0x3dc0301e;       <c>(* arm_LDR Q30 X0 (Immediate_Offset (word 192)) *)</c>
+  0x6eb384d3;       <c>(* arm_SUB_VEC Q19 Q6 Q19 32 128 *)</c>
+  0x4ea885ff;       <c>(* arm_ADD_VEC Q31 Q15 Q8 32 128 *)</c>
+  0x6f874340;       <c>(* arm_MLS_VEC Q0 Q26 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3cdd002e;       <c>(* arm_LDR Q14 X1 (Immediate_Offset (word 18446744073709551568)) *)</c>
+  0x4ea28675;       <c>(* arm_ADD_VEC Q21 Q19 Q2 32 128 *)</c>
+  0x6ea28678;       <c>(* arm_SUB_VEC Q24 Q19 Q2 32 128 *)</c>
+  0x4fb2db3b;       <c>(* arm_SQRDMULH_VEC Q27 Q25 (Q18 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6ea885fa;       <c>(* arm_SUB_VEC Q26 Q15 Q8 32 128 *)</c>
+  0x3dc02402;       <c>(* arm_LDR Q2 X0 (Immediate_Offset (word 144)) *)</c>
+  0x4f9283d0;       <c>(* arm_MUL_VEC Q16 Q30 (Q18 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb18799;       <c>(* arm_SUB_VEC Q25 Q28 Q17 32 128 *)</c>
+  0x4e9a2beb;       <c>(* arm_TRN1 Q11 Q31 Q26 32 128 *)</c>
+  0x3dc02801;       <c>(* arm_LDR Q1 X0 (Immediate_Offset (word 160)) *)</c>
+  0x4e982aa6;       <c>(* arm_TRN1 Q6 Q21 Q24 32 128 *)</c>
+  0x4faed32d;       <c>(* arm_SQRDMULH_VEC Q13 Q25 (Q14 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4ea38448;       <c>(* arm_ADD_VEC Q8 Q2 Q3 32 128 *)</c>
+  0x4ec6697c;       <c>(* arm_TRN2 Q28 Q11 Q6 64 128 *)</c>
+  0x4fb2d3d3;       <c>(* arm_SQRDMULH_VEC Q19 Q30 (Q18 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6ea484aa;       <c>(* arm_SUB_VEC Q10 Q5 Q4 32 128 *)</c>
+  0x3cde0036;       <c>(* arm_LDR Q22 X1 (Immediate_Offset (word 18446744073709551584)) *)</c>
+  0x3d80081c;       <c>(* arm_STR Q28 X0 (Immediate_Offset (word 32)) *)</c>
+  0x6f87437d;       <c>(* arm_MLS_VEC Q29 Q27 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ea9854f;       <c>(* arm_ADD_VEC Q15 Q10 Q9 32 128 *)</c>
+  0x4f8e8339;       <c>(* arm_MUL_VEC Q25 Q25 (Q14 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3cdf003b;       <c>(* arm_LDR Q27 X1 (Immediate_Offset (word 18446744073709551600)) *)</c>
+  0x4e9a6bf1;       <c>(* arm_TRN2 Q17 Q31 Q26 32 128 *)</c>
+  0x4e986ab5;       <c>(* arm_TRN2 Q21 Q21 Q24 32 128 *)</c>
+  0x6f874270;       <c>(* arm_MLS_VEC Q16 Q19 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6ebd8518;       <c>(* arm_SUB_VEC Q24 Q8 Q29 32 128 *)</c>
+  0x6ea9854a;       <c>(* arm_SUB_VEC Q10 Q10 Q9 32 128 *)</c>
+  0x6f8741b9;       <c>(* arm_MLS_VEC Q25 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ec6296d;       <c>(* arm_TRN1 Q13 Q11 Q6 64 128 *)</c>
+  0x3dc0201c;       <c>(* arm_LDR Q28 X0 (Immediate_Offset (word 128)) *)</c>
+  0x4fb6d31e;       <c>(* arm_SQRDMULH_VEC Q30 Q24 (Q22 :&gt; LANE_S 1) 32 128 *)</c>
+  0x4ed56a33;       <c>(* arm_TRN2 Q19 Q17 Q21 64 128 *)</c>
+  0x4ed52a26;       <c>(* arm_TRN1 Q6 Q17 Q21 64 128 *)</c>
+  0x4f9282ff;       <c>(* arm_MUL_VEC Q31 Q23 (Q18 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3c88040d;       <c>(* arm_STR Q13 X0 (Postimmediate_Offset (word 128)) *)</c>
+  0x3c990006;       <c>(* arm_STR Q6 X0 (Immediate_Offset (word 18446744073709551504)) *)</c>
+  0x3c9b0013;       <c>(* arm_STR Q19 X0 (Immediate_Offset (word 18446744073709551536)) *)</c>
+  0x3dc0144b;       <c>(* arm_LDR Q11 X2 (Immediate_Offset (word 80)) *)</c>
+  0x6f87419f;       <c>(* arm_MLS_VEC Q31 Q12 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3dc01855;       <c>(* arm_LDR Q21 X2 (Immediate_Offset (word 96)) *)</c>
+  0x4e8a29e9;       <c>(* arm_TRN1 Q9 Q15 Q10 32 128 *)</c>
+  0x4e8a69e6;       <c>(* arm_TRN2 Q6 Q15 Q10 32 128 *)</c>
+  0x4f968318;       <c>(* arm_MUL_VEC Q24 Q24 (Q22 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6ea3844a;       <c>(* arm_SUB_VEC Q10 Q2 Q3 32 128 *)</c>
+  0x3ccc0443;       <c>(* arm_LDR Q3 X2 (Postimmediate_Offset (word 192)) *)</c>
+  0x6f8743d8;       <c>(* arm_MLS_VEC Q24 Q30 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ebd851a;       <c>(* arm_ADD_VEC Q26 Q8 Q29 32 128 *)</c>
+  0x3cd70048;       <c>(* arm_LDR Q8 X2 (Immediate_Offset (word 18446744073709551472)) *)</c>
+  0x4ea484b1;       <c>(* arm_ADD_VEC Q17 Q5 Q4 32 128 *)</c>
+  0x4faedb42;       <c>(* arm_SQRDMULH_VEC Q2 Q26 (Q14 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6ebf842d;       <c>(* arm_SUB_VEC Q13 Q1 Q31 32 128 *)</c>
+  0x4ebf843e;       <c>(* arm_ADD_VEC Q30 Q1 Q31 32 128 *)</c>
+  0x4eb9854f;       <c>(* arm_ADD_VEC Q15 Q10 Q25 32 128 *)</c>
+  0x4faed1b3;       <c>(* arm_SQRDMULH_VEC Q19 Q13 (Q14 :&gt; LANE_S 1) 32 128 *)</c>
+  0x6eb98559;       <c>(* arm_SUB_VEC Q25 Q10 Q25 32 128 *)</c>
+  0x4f8e81bd;       <c>(* arm_MUL_VEC Q29 Q13 (Q14 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb08785;       <c>(* arm_SUB_VEC Q5 Q28 Q16 32 128 *)</c>
+  0x4fb2dbc4;       <c>(* arm_SQRDMULH_VEC Q4 Q30 (Q18 :&gt; LANE_S 3) 32 128 *)</c>
+  0x6ea08637;       <c>(* arm_SUB_VEC Q23 Q17 Q0 32 128 *)</c>
+  0x4ea0863f;       <c>(* arm_ADD_VEC Q31 Q17 Q0 32 128 *)</c>
+  0x4f928bd2;       <c>(* arm_MUL_VEC Q18 Q30 (Q18 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4eb08781;       <c>(* arm_ADD_VEC Q1 Q28 Q16 32 128 *)</c>
+  0x4e976bec;       <c>(* arm_TRN2 Q12 Q31 Q23 32 128 *)</c>
+  0x6f87427d;       <c>(* arm_MLS_VEC Q29 Q19 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4e972bed;       <c>(* arm_TRN1 Q13 Q31 Q23 32 128 *)</c>
+  0x4ec6699e;       <c>(* arm_TRN2 Q30 Q12 Q6 64 128 *)</c>
+  0x6f874092;       <c>(* arm_MLS_VEC Q18 Q4 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ec969aa;       <c>(* arm_TRN2 Q10 Q13 Q9 64 128 *)</c>
+  0x4ec929bf;       <c>(* arm_TRN1 Q31 Q13 Q9 64 128 *)</c>
+  0x4f8e8b53;       <c>(* arm_MUL_VEC Q19 Q26 (Q14 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4ec6298c;       <c>(* arm_TRN1 Q12 Q12 Q6 64 128 *)</c>
+  0x6ebd84a6;       <c>(* arm_SUB_VEC Q6 Q5 Q29 32 128 *)</c>
+  0x6f874053;       <c>(* arm_MLS_VEC Q19 Q2 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ebd84ad;       <c>(* arm_ADD_VEC Q13 Q5 Q29 32 128 *)</c>
+  0x3c9e000a;       <c>(* arm_STR Q10 X0 (Immediate_Offset (word 18446744073709551584)) *)</c>
+  0x6eb2842a;       <c>(* arm_SUB_VEC Q10 Q1 Q18 32 128 *)</c>
+  0x4eb2843c;       <c>(* arm_ADD_VEC Q28 Q1 Q18 32 128 *)</c>
+  0x4fbbd325;       <c>(* arm_SQRDMULH_VEC Q5 Q25 (Q27 :&gt; LANE_S 1) 32 128 *)</c>
+  0x3c9c001f;       <c>(* arm_STR Q31 X0 (Immediate_Offset (word 18446744073709551552)) *)</c>
+  0x4eb8855a;       <c>(* arm_ADD_VEC Q26 Q10 Q24 32 128 *)</c>
+  0x6eb8855f;       <c>(* arm_SUB_VEC Q31 Q10 Q24 32 128 *)</c>
+  0x4f9b8329;       <c>(* arm_MUL_VEC Q9 Q25 (Q27 :&gt; LANE_S 0) 32 128 *)</c>
+  0x3c9d000c;       <c>(* arm_STR Q12 X0 (Immediate_Offset (word 18446744073709551568)) *)</c>
+  0x6eb38798;       <c>(* arm_SUB_VEC Q24 Q28 Q19 32 128 *)</c>
+  0x4fb6d9ea;       <c>(* arm_SQRDMULH_VEC Q10 Q15 (Q22 :&gt; LANE_S 3) 32 128 *)</c>
+  0x4e9f2b41;       <c>(* arm_TRN1 Q1 Q26 Q31 32 128 *)</c>
+  0x3c9f001e;       <c>(* arm_STR Q30 X0 (Immediate_Offset (word 18446744073709551600)) *)</c>
+  0x4eb3879e;       <c>(* arm_ADD_VEC Q30 Q28 Q19 32 128 *)</c>
+  0x6f8740a9;       <c>(* arm_MLS_VEC Q9 Q5 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4e9f6b59;       <c>(* arm_TRN2 Q25 Q26 Q31 32 128 *)</c>
+  0x4e986bce;       <c>(* arm_TRN2 Q14 Q30 Q24 32 128 *)</c>
+  0x4f9689ec;       <c>(* arm_MUL_VEC Q12 Q15 (Q22 :&gt; LANE_S 2) 32 128 *)</c>
+  0x4e982bd6;       <c>(* arm_TRN1 Q22 Q30 Q24 32 128 *)</c>
+  0x4ed929db;       <c>(* arm_TRN1 Q27 Q14 Q25 64 128 *)</c>
+  0x6f87414c;       <c>(* arm_MLS_VEC Q12 Q10 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ed969de;       <c>(* arm_TRN2 Q30 Q14 Q25 64 128 *)</c>
+  0x6ea984df;       <c>(* arm_SUB_VEC Q31 Q6 Q9 32 128 *)</c>
+  0x4ec16aca;       <c>(* arm_TRN2 Q10 Q22 Q1 64 128 *)</c>
+  0x4ea39fdc;       <c>(* arm_MUL_VEC Q28 Q30 Q3 32 128 *)</c>
+  0xf1000484;       <c>(* arm_SUBS X4 X4 (rvalue (word 1)) *)</c>
+  0xb5ffeb64;       <c>(* arm_CBNZ X4 (word 2096492) *)</c>
+  0x4ea984c9;       <c>(* arm_ADD_VEC Q9 Q6 Q9 32 128 *)</c>
+  0x6eb4b7c6;       <c>(* arm_SQRDMULH_VEC Q6 Q30 Q20 32 128 *)</c>
+  0x3cd60058;       <c>(* arm_LDR Q24 X2 (Immediate_Offset (word 18446744073709551456)) *)</c>
+  0x4eac85b9;       <c>(* arm_ADD_VEC Q25 Q13 Q12 32 128 *)</c>
+  0x6eac85af;       <c>(* arm_SUB_VEC Q15 Q13 Q12 32 128 *)</c>
+  0x4ea39d53;       <c>(* arm_MUL_VEC Q19 Q10 Q3 32 128 *)</c>
+  0x4e9f6925;       <c>(* arm_TRN2 Q5 Q9 Q31 32 128 *)</c>
+  0x6eb4b543;       <c>(* arm_SQRDMULH_VEC Q3 Q10 Q20 32 128 *)</c>
+  0x4e8f6b2a;       <c>(* arm_TRN2 Q10 Q25 Q15 32 128 *)</c>
+  0x6f8740dc;       <c>(* arm_MLS_VEC Q28 Q6 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ec5694d;       <c>(* arm_TRN2 Q13 Q10 Q5 64 128 *)</c>
+  0x3cdb005e;       <c>(* arm_LDR Q30 X2 (Immediate_Offset (word 18446744073709551536)) *)</c>
+  0x4eb59dac;       <c>(* arm_MUL_VEC Q12 Q13 Q21 32 128 *)</c>
+  0x6f874073;       <c>(* arm_MLS_VEC Q19 Q3 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ebc8774;       <c>(* arm_ADD_VEC Q20 Q27 Q28 32 128 *)</c>
+  0x6ebeb5ad;       <c>(* arm_SQRDMULH_VEC Q13 Q13 Q30 32 128 *)</c>
+  0x6ebc8763;       <c>(* arm_SUB_VEC Q3 Q27 Q28 32 128 *)</c>
+  0x4eb89e98;       <c>(* arm_MUL_VEC Q24 Q20 Q24 32 128 *)</c>
+  0x6eabb466;       <c>(* arm_SQRDMULH_VEC Q6 Q3 Q11 32 128 *)</c>
+  0x3cd8005b;       <c>(* arm_LDR Q27 X2 (Immediate_Offset (word 18446744073709551488)) *)</c>
+  0x6f8741ac;       <c>(* arm_MLS_VEC Q12 Q13 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4e8f2b39;       <c>(* arm_TRN1 Q25 Q25 Q15 32 128 *)</c>
+  0x4ebb9c7b;       <c>(* arm_MUL_VEC Q27 Q3 Q27 32 128 *)</c>
+  0x4e9f293f;       <c>(* arm_TRN1 Q31 Q9 Q31 32 128 *)</c>
+  0x4ec52943;       <c>(* arm_TRN1 Q3 Q10 Q5 64 128 *)</c>
+  0x3cdd004d;       <c>(* arm_LDR Q13 X2 (Immediate_Offset (word 18446744073709551568)) *)</c>
+  0x3cdc004f;       <c>(* arm_LDR Q15 X2 (Immediate_Offset (word 18446744073709551552)) *)</c>
+  0x6ea8b689;       <c>(* arm_SQRDMULH_VEC Q9 Q20 Q8 32 128 *)</c>
+  0x4edf6b34;       <c>(* arm_TRN2 Q20 Q25 Q31 64 128 *)</c>
+  0x3cdf004a;       <c>(* arm_LDR Q10 X2 (Immediate_Offset (word 18446744073709551600)) *)</c>
+  0x6f8740db;       <c>(* arm_MLS_VEC Q27 Q6 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4eac8465;       <c>(* arm_ADD_VEC Q5 Q3 Q12 32 128 *)</c>
+  0x6eac8466;       <c>(* arm_SUB_VEC Q6 Q3 Q12 32 128 *)</c>
+  0x6ebeb683;       <c>(* arm_SQRDMULH_VEC Q3 Q20 Q30 32 128 *)</c>
+  0x4ec12acc;       <c>(* arm_TRN1 Q12 Q22 Q1 64 128 *)</c>
+  0x6eaab4ca;       <c>(* arm_SQRDMULH_VEC Q10 Q6 Q10 32 128 *)</c>
+  0x6f874138;       <c>(* arm_MLS_VEC Q24 Q9 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6eb38589;       <c>(* arm_SUB_VEC Q9 Q12 Q19 32 128 *)</c>
+  0x4edf2b39;       <c>(* arm_TRN1 Q25 Q25 Q31 64 128 *)</c>
+  0x6eadb4bf;       <c>(* arm_SQRDMULH_VEC Q31 Q5 Q13 32 128 *)</c>
+  0x4ebb853e;       <c>(* arm_ADD_VEC Q30 Q9 Q27 32 128 *)</c>
+  0x4eb3858d;       <c>(* arm_ADD_VEC Q13 Q12 Q19 32 128 *)</c>
+  0x4eb59e81;       <c>(* arm_MUL_VEC Q1 Q20 Q21 32 128 *)</c>
+  0x3cde004c;       <c>(* arm_LDR Q12 X2 (Immediate_Offset (word 18446744073709551584)) *)</c>
+  0x4eb885b5;       <c>(* arm_ADD_VEC Q21 Q13 Q24 32 128 *)</c>
+  0x6eb885ad;       <c>(* arm_SUB_VEC Q13 Q13 Q24 32 128 *)</c>
+  0x6f874061;       <c>(* arm_MLS_VEC Q1 Q3 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x6ebb8523;       <c>(* arm_SUB_VEC Q3 Q9 Q27 32 128 *)</c>
+  0x4eac9cc9;       <c>(* arm_MUL_VEC Q9 Q6 Q12 32 128 *)</c>
+  0x4e8d6aac;       <c>(* arm_TRN2 Q12 Q21 Q13 32 128 *)</c>
+  0x4e832bc6;       <c>(* arm_TRN1 Q6 Q30 Q3 32 128 *)</c>
+  0x4e836bde;       <c>(* arm_TRN2 Q30 Q30 Q3 32 128 *)</c>
+  0x6f874149;       <c>(* arm_MLS_VEC Q9 Q10 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4e8d2aad;       <c>(* arm_TRN1 Q13 Q21 Q13 32 128 *)</c>
+  0x4eaf9caf;       <c>(* arm_MUL_VEC Q15 Q5 Q15 32 128 *)</c>
+  0x6ea18723;       <c>(* arm_SUB_VEC Q3 Q25 Q1 32 128 *)</c>
+  0x4ea18725;       <c>(* arm_ADD_VEC Q5 Q25 Q1 32 128 *)</c>
+  0x6f8743ef;       <c>(* arm_MLS_VEC Q15 Q31 (Q7 :&gt; LANE_S 0) 32 128 *)</c>
+  0x4ec629b5;       <c>(* arm_TRN1 Q21 Q13 Q6 64 128 *)</c>
+  0x4ec669a6;       <c>(* arm_TRN2 Q6 Q13 Q6 64 128 *)</c>
+  0x4ea9846a;       <c>(* arm_ADD_VEC Q10 Q3 Q9 32 128 *)</c>
+  0x6ea9846d;       <c>(* arm_SUB_VEC Q13 Q3 Q9 32 128 *)</c>
+  0x3c880415;       <c>(* arm_STR Q21 X0 (Postimmediate_Offset (word 128)) *)</c>
+  0x4ede2983;       <c>(* arm_TRN1 Q3 Q12 Q30 64 128 *)</c>
+  0x4ede699f;       <c>(* arm_TRN2 Q31 Q12 Q30 64 128 *)</c>
+  0x4e8d2955;       <c>(* arm_TRN1 Q21 Q10 Q13 32 128 *)</c>
+  0x6eaf84be;       <c>(* arm_SUB_VEC Q30 Q5 Q15 32 128 *)</c>
+  0x4eaf84ac;       <c>(* arm_ADD_VEC Q12 Q5 Q15 32 128 *)</c>
+  0x3c990003;       <c>(* arm_STR Q3 X0 (Immediate_Offset (word 18446744073709551504)) *)</c>
+  0x4e8d694d;       <c>(* arm_TRN2 Q13 Q10 Q13 32 128 *)</c>
+  0x4e9e2993;       <c>(* arm_TRN1 Q19 Q12 Q30 32 128 *)</c>
+  0x4e9e698c;       <c>(* arm_TRN2 Q12 Q12 Q30 32 128 *)</c>
+  0x3c9a0006;       <c>(* arm_STR Q6 X0 (Immediate_Offset (word 18446744073709551520)) *)</c>
+  0x3c9b001f;       <c>(* arm_STR Q31 X0 (Immediate_Offset (word 18446744073709551536)) *)</c>
+  0x4ed52a6a;       <c>(* arm_TRN1 Q10 Q19 Q21 64 128 *)</c>
+  0x4ed56a63;       <c>(* arm_TRN2 Q3 Q19 Q21 64 128 *)</c>
+  0x4ecd2995;       <c>(* arm_TRN1 Q21 Q12 Q13 64 128 *)</c>
+  0x4ecd698d;       <c>(* arm_TRN2 Q13 Q12 Q13 64 128 *)</c>
+  0x3c9c000a;       <c>(* arm_STR Q10 X0 (Immediate_Offset (word 18446744073709551552)) *)</c>
+  0x3c9e0003;       <c>(* arm_STR Q3 X0 (Immediate_Offset (word 18446744073709551584)) *)</c>
+  0x3c9f000d;       <c>(* arm_STR Q13 X0 (Immediate_Offset (word 18446744073709551600)) *)</c>
+  0x3c9d0015;       <c>(* arm_STR Q21 X0 (Immediate_Offset (word 18446744073709551568)) *)</c>
+  0x6d4027e8;       <c>(* arm_LDP D8 D9 SP (Immediate_Offset (iword (&amp;0))) *)</c>
+  0x6d412fea;       <c>(* arm_LDP D10 D11 SP (Immediate_Offset (iword (&amp;16))) *)</c>
+  0x6d4237ec;       <c>(* arm_LDP D12 D13 SP (Immediate_Offset (iword (&amp;32))) *)</c>
+  0x6d433fee;       <c>(* arm_LDP D14 D15 SP (Immediate_Offset (iword (&amp;48))) *)</c>
+  0x910103ff;       <c>(* arm_ADD SP SP (rvalue (word 64)) *)</c>
+  0xd65f03c0        <c>(* arm_RET X30 *)</c>
+];;
+
+<k>let</k> <d s=3>MLDSA_NTT_EXEC</d> = <a s=4>ARM_MK_EXEC_RULE</a> <a s=1>mldsa_ntt_mc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Data tables that are assumed in the precondition.                         *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=5>ntt_zetas_layer012345</d> = <a s=6>define</a>
+ <t>`<d s=7>ntt_zetas_layer012345</d>:<a s=8>int</a> <a s=9>list</a> =
+   [<a s=10>--</a> <m c=0>&amp;</m>3572223; <a s=10>--</a> <m c=0>&amp;</m>915382907; <m c=0>&amp;</m>3765607; <m c=0>&amp;</m>964937599; <m c=0>&amp;</m>3761513; <m c=0>&amp;</m>963888510;
+    <a s=10>--</a> <m c=0>&amp;</m>3201494; <a s=10>--</a> <m c=0>&amp;</m>820383522; <a s=10>--</a> <m c=0>&amp;</m>2883726; <a s=10>--</a> <m c=0>&amp;</m>738955404; <a s=10>--</a> <m c=0>&amp;</m>3145678; <a s=10>--</a> <m c=0>&amp;</m>806080660;
+    <a s=10>--</a> <m c=0>&amp;</m>3201430; <a s=10>--</a> <m c=0>&amp;</m>820367122; <m c=0>&amp;</m>0; <m c=0>&amp;</m>0; <a s=10>--</a> <m c=0>&amp;</m>601683; <a s=10>--</a> <m c=0>&amp;</m>154181397;
+    <a s=10>--</a> <m c=0>&amp;</m>3370349; <a s=10>--</a> <m c=0>&amp;</m>863652652; <a s=10>--</a> <m c=0>&amp;</m>4063053; <a s=10>--</a> <m c=0>&amp;</m>1041158200; <m c=0>&amp;</m>3602218; <m c=0>&amp;</m>923069133;
+    <m c=0>&amp;</m>3182878; <m c=0>&amp;</m>815613168; <m c=0>&amp;</m>2740543; <m c=0>&amp;</m>702264730; <a s=10>--</a> <m c=0>&amp;</m>3586446; <a s=10>--</a> <m c=0>&amp;</m>919027554;
+    <m c=0>&amp;</m>0; <m c=0>&amp;</m>0; <m c=0>&amp;</m>3542485; <m c=0>&amp;</m>907762539; <m c=0>&amp;</m>2663378; <m c=0>&amp;</m>682491182;
+    <a s=10>--</a> <m c=0>&amp;</m>1674615; <a s=10>--</a> <m c=0>&amp;</m>429120452; <a s=10>--</a> <m c=0>&amp;</m>3110818; <a s=10>--</a> <m c=0>&amp;</m>797147778; <m c=0>&amp;</m>2101410; <m c=0>&amp;</m>538486762;
+    <m c=0>&amp;</m>3704823; <m c=0>&amp;</m>949361686; <m c=0>&amp;</m>1159875; <m c=0>&amp;</m>297218217; <m c=0>&amp;</m>0; <m c=0>&amp;</m>0;
+    <m c=0>&amp;</m>2682288; <m c=0>&amp;</m>687336873; <a s=10>--</a> <m c=0>&amp;</m>3524442; <a s=10>--</a> <m c=0>&amp;</m>903139016; <a s=10>--</a> <m c=0>&amp;</m>434125; <a s=10>--</a> <m c=0>&amp;</m>111244624;
+    <m c=0>&amp;</m>394148; <m c=0>&amp;</m>101000509; <m c=0>&amp;</m>928749; <m c=0>&amp;</m>237992130; <m c=0>&amp;</m>1095468; <m c=0>&amp;</m>280713909;
+    <a s=10>--</a> <m c=0>&amp;</m>3506380; <a s=10>--</a> <m c=0>&amp;</m>898510625; <m c=0>&amp;</m>0; <m c=0>&amp;</m>0; <m c=0>&amp;</m>2129892; <m c=0>&amp;</m>545785280;
+    <m c=0>&amp;</m>676590; <m c=0>&amp;</m>173376332; <a s=10>--</a> <m c=0>&amp;</m>1335936; <a s=10>--</a> <m c=0>&amp;</m>342333886; <m c=0>&amp;</m>2071829; <m c=0>&amp;</m>530906624;
+    <a s=10>--</a> <m c=0>&amp;</m>4018989; <a s=10>--</a> <m c=0>&amp;</m>1029866791; <m c=0>&amp;</m>3241972; <m c=0>&amp;</m>830756018; <m c=0>&amp;</m>2156050; <m c=0>&amp;</m>552488273;
+    <m c=0>&amp;</m>0; <m c=0>&amp;</m>0; <m c=0>&amp;</m>3764867; <m c=0>&amp;</m>964747974; <a s=10>--</a> <m c=0>&amp;</m>3227876; <a s=10>--</a> <m c=0>&amp;</m>827143915;
+    <m c=0>&amp;</m>1714295; <m c=0>&amp;</m>439288460; <m c=0>&amp;</m>3415069; <m c=0>&amp;</m>875112161; <m c=0>&amp;</m>1759347; <m c=0>&amp;</m>450833045;
+    <a s=10>--</a> <m c=0>&amp;</m>817536; <a s=10>--</a> <m c=0>&amp;</m>209493775; <a s=10>--</a> <m c=0>&amp;</m>3574466; <a s=10>--</a> <m c=0>&amp;</m>915957677; <m c=0>&amp;</m>0; <m c=0>&amp;</m>0;
+    <a s=10>--</a> <m c=0>&amp;</m>1005239; <a s=10>--</a> <m c=0>&amp;</m>257592709; <m c=0>&amp;</m>2453983; <m c=0>&amp;</m>628833668; <m c=0>&amp;</m>1460718; <m c=0>&amp;</m>374309300;
+    <m c=0>&amp;</m>3756790; <m c=0>&amp;</m>962678241; <a s=10>--</a> <m c=0>&amp;</m>1935799; <a s=10>--</a> <m c=0>&amp;</m>496048908; <a s=10>--</a> <m c=0>&amp;</m>1716988; <a s=10>--</a> <m c=0>&amp;</m>439978542;
+    <a s=10>--</a> <m c=0>&amp;</m>3950053; <a s=10>--</a> <m c=0>&amp;</m>1012201926; <m c=0>&amp;</m>0; <m c=0>&amp;</m>0; <m c=0>&amp;</m>557458; <m c=0>&amp;</m>142848732;
+    <a s=10>--</a> <m c=0>&amp;</m>642628; <a s=10>--</a> <m c=0>&amp;</m>164673562; <a s=10>--</a> <m c=0>&amp;</m>3585098; <a s=10>--</a> <m c=0>&amp;</m>918682129; <a s=10>--</a> <m c=0>&amp;</m>2897314; <a s=10>--</a> <m c=0>&amp;</m>742437332;
+    <m c=0>&amp;</m>3192354; <m c=0>&amp;</m>818041395; <m c=0>&amp;</m>556856; <m c=0>&amp;</m>142694469; <m c=0>&amp;</m>3870317; <m c=0>&amp;</m>991769559;
+    <m c=0>&amp;</m>0; <m c=0>&amp;</m>0; <a s=10>--</a> <m c=0>&amp;</m>1221177; <a s=10>--</a> <m c=0>&amp;</m>312926867; <m c=0>&amp;</m>2815639; <m c=0>&amp;</m>721508096;
+    <m c=0>&amp;</m>2283733; <m c=0>&amp;</m>585207070; <m c=0>&amp;</m>2917338; <m c=0>&amp;</m>747568486; <m c=0>&amp;</m>1853806; <m c=0>&amp;</m>475038184;
+    <m c=0>&amp;</m>3345963; <m c=0>&amp;</m>857403734; <m c=0>&amp;</m>1858416; <m c=0>&amp;</m>476219497; <m c=0>&amp;</m>0; <m c=0>&amp;</m>0]`</t>;;
+
+<k>let</k> <d s=13>ntt_zetas_layer67</d> = <a s=6>define</a>
+ <t>`<d s=14>ntt_zetas_layer67</d>:<a s=8>int</a> <a s=9>list</a> =
+   [<m c=0>&amp;</m>3073009; <m c=0>&amp;</m>1277625; <a s=10>--</a> <m c=0>&amp;</m>2635473; <m c=0>&amp;</m>3852015; <m c=0>&amp;</m>787459213; <m c=0>&amp;</m>327391679;
+    <a s=10>--</a> <m c=0>&amp;</m>675340520; <m c=0>&amp;</m>987079667; <m c=0>&amp;</m>1753; <a s=10>--</a> <m c=0>&amp;</m>2659525; <m c=0>&amp;</m>2660408; <a s=10>--</a> <m c=0>&amp;</m>59148;
+    <m c=0>&amp;</m>449207; <a s=10>--</a> <m c=0>&amp;</m>681503850; <m c=0>&amp;</m>681730119; <a s=10>--</a> <m c=0>&amp;</m>15156688; <a s=10>--</a> <m c=0>&amp;</m>1935420; <a s=10>--</a> <m c=0>&amp;</m>1455890;
+    <a s=10>--</a> <m c=0>&amp;</m>1780227; <m c=0>&amp;</m>2772600; <a s=10>--</a> <m c=0>&amp;</m>495951789; <a s=10>--</a> <m c=0>&amp;</m>373072124; <a s=10>--</a> <m c=0>&amp;</m>456183549; <m c=0>&amp;</m>710479343;
+    <m c=0>&amp;</m>4183372; <a s=10>--</a> <m c=0>&amp;</m>3222807; <a s=10>--</a> <m c=0>&amp;</m>3121440; <a s=10>--</a> <m c=0>&amp;</m>274060; <m c=0>&amp;</m>1071989969; <a s=10>--</a> <m c=0>&amp;</m>825844983;
+    <a s=10>--</a> <m c=0>&amp;</m>799869667; <a s=10>--</a> <m c=0>&amp;</m>70227934; <m c=0>&amp;</m>1182243; <m c=0>&amp;</m>636927; <a s=10>--</a> <m c=0>&amp;</m>3956745; <a s=10>--</a> <m c=0>&amp;</m>3284915;
+    <m c=0>&amp;</m>302950022; <m c=0>&amp;</m>163212680; <a s=10>--</a> <m c=0>&amp;</m>1013916752; <a s=10>--</a> <m c=0>&amp;</m>841760171; <m c=0>&amp;</m>87208; <a s=10>--</a> <m c=0>&amp;</m>3965306;
+    <a s=10>--</a> <m c=0>&amp;</m>2296397; <a s=10>--</a> <m c=0>&amp;</m>3716946; <m c=0>&amp;</m>22347069; <a s=10>--</a> <m c=0>&amp;</m>1016110510; <a s=10>--</a> <m c=0>&amp;</m>588452222; <a s=10>--</a> <m c=0>&amp;</m>952468207;
+    <m c=0>&amp;</m>2508980; <m c=0>&amp;</m>2028118; <m c=0>&amp;</m>1937570; <a s=10>--</a> <m c=0>&amp;</m>3815725; <m c=0>&amp;</m>642926661; <m c=0>&amp;</m>519705671;
+    <m c=0>&amp;</m>496502727; <a s=10>--</a> <m c=0>&amp;</m>977780347; <a s=10>--</a> <m c=0>&amp;</m>27812; <m c=0>&amp;</m>1009365; <a s=10>--</a> <m c=0>&amp;</m>1979497; <a s=10>--</a> <m c=0>&amp;</m>3956944;
+    <a s=10>--</a> <m c=0>&amp;</m>7126831; <m c=0>&amp;</m>258649997; <a s=10>--</a> <m c=0>&amp;</m>507246529; <a s=10>--</a> <m c=0>&amp;</m>1013967746; <m c=0>&amp;</m>822541; <a s=10>--</a> <m c=0>&amp;</m>2454145;
+    <m c=0>&amp;</m>1596822; <a s=10>--</a> <m c=0>&amp;</m>3759465; <m c=0>&amp;</m>210776307; <a s=10>--</a> <m c=0>&amp;</m>628875181; <m c=0>&amp;</m>409185979; <a s=10>--</a> <m c=0>&amp;</m>963363710;
+    <m c=0>&amp;</m>2811291; <a s=10>--</a> <m c=0>&amp;</m>2983781; <a s=10>--</a> <m c=0>&amp;</m>1109516; <m c=0>&amp;</m>4158088; <m c=0>&amp;</m>720393920; <a s=10>--</a> <m c=0>&amp;</m>764594519;
+    <a s=10>--</a> <m c=0>&amp;</m>284313712; <m c=0>&amp;</m>1065510939; <a s=10>--</a> <m c=0>&amp;</m>1685153; <m c=0>&amp;</m>2678278; <a s=10>--</a> <m c=0>&amp;</m>3551006; <a s=10>--</a> <m c=0>&amp;</m>250446;
+    <a s=10>--</a> <m c=0>&amp;</m>431820817; <m c=0>&amp;</m>686309310; <a s=10>--</a> <m c=0>&amp;</m>909946047; <a s=10>--</a> <m c=0>&amp;</m>64176841; <a s=10>--</a> <m c=0>&amp;</m>3410568; <a s=10>--</a> <m c=0>&amp;</m>3768948;
+    <m c=0>&amp;</m>635956; <a s=10>--</a> <m c=0>&amp;</m>2455377; <a s=10>--</a> <m c=0>&amp;</m>873958779; <a s=10>--</a> <m c=0>&amp;</m>965793731; <m c=0>&amp;</m>162963861; <a s=10>--</a> <m c=0>&amp;</m>629190881;
+    <m c=0>&amp;</m>1528066; <m c=0>&amp;</m>482649; <m c=0>&amp;</m>1148858; <a s=10>--</a> <m c=0>&amp;</m>2962264; <m c=0>&amp;</m>391567239; <m c=0>&amp;</m>123678909;
+    <m c=0>&amp;</m>294395108; <a s=10>--</a> <m c=0>&amp;</m>759080783; <a s=10>--</a> <m c=0>&amp;</m>4146264; <m c=0>&amp;</m>2192938; <m c=0>&amp;</m>2387513; <a s=10>--</a> <m c=0>&amp;</m>268456;
+    <a s=10>--</a> <m c=0>&amp;</m>1062481036; <m c=0>&amp;</m>561940831; <m c=0>&amp;</m>611800717; <a s=10>--</a> <m c=0>&amp;</m>68791907; <a s=10>--</a> <m c=0>&amp;</m>1772588; <a s=10>--</a> <m c=0>&amp;</m>1727088;
+    <a s=10>--</a> <m c=0>&amp;</m>3611750; <a s=10>--</a> <m c=0>&amp;</m>3180456; <a s=10>--</a> <m c=0>&amp;</m>454226054; <a s=10>--</a> <m c=0>&amp;</m>442566669; <a s=10>--</a> <m c=0>&amp;</m>925511710; <a s=10>--</a> <m c=0>&amp;</m>814992530;
+    <a s=10>--</a> <m c=0>&amp;</m>565603; <m c=0>&amp;</m>169688; <m c=0>&amp;</m>2462444; <a s=10>--</a> <m c=0>&amp;</m>3334383; <a s=10>--</a> <m c=0>&amp;</m>144935890; <m c=0>&amp;</m>43482586;
+    <m c=0>&amp;</m>631001801; <a s=10>--</a> <m c=0>&amp;</m>854436357; <m c=0>&amp;</m>3747250; <m c=0>&amp;</m>1239911; <m c=0>&amp;</m>3195676; <m c=0>&amp;</m>1254190;
+    <m c=0>&amp;</m>960233614; <m c=0>&amp;</m>317727459; <m c=0>&amp;</m>818892658; <m c=0>&amp;</m>321386456; <m c=0>&amp;</m>2296099; <a s=10>--</a> <m c=0>&amp;</m>3838479;
+    <m c=0>&amp;</m>2642980; <a s=10>--</a> <m c=0>&amp;</m>12417; <m c=0>&amp;</m>588375860; <a s=10>--</a> <m c=0>&amp;</m>983611064; <m c=0>&amp;</m>677264190; <a s=10>--</a> <m c=0>&amp;</m>3181859;
+    <a s=10>--</a> <m c=0>&amp;</m>4166425; <a s=10>--</a> <m c=0>&amp;</m>3488383; <m c=0>&amp;</m>1987814; <a s=10>--</a> <m c=0>&amp;</m>3197248; <a s=10>--</a> <m c=0>&amp;</m>1067647297; <a s=10>--</a> <m c=0>&amp;</m>893898890;
+    <m c=0>&amp;</m>509377762; <a s=10>--</a> <m c=0>&amp;</m>819295484; <m c=0>&amp;</m>2998219; <a s=10>--</a> <m c=0>&amp;</m>89301; <a s=10>--</a> <m c=0>&amp;</m>1354892; <a s=10>--</a> <m c=0>&amp;</m>1310261;
+    <m c=0>&amp;</m>768294260; <a s=10>--</a> <m c=0>&amp;</m>22883400; <a s=10>--</a> <m c=0>&amp;</m>347191365; <a s=10>--</a> <m c=0>&amp;</m>335754661; <m c=0>&amp;</m>141835; <m c=0>&amp;</m>2513018;
+    <m c=0>&amp;</m>613238; <a s=10>--</a> <m c=0>&amp;</m>2218467; <m c=0>&amp;</m>36345249; <m c=0>&amp;</m>643961400; <m c=0>&amp;</m>157142369; <a s=10>--</a> <m c=0>&amp;</m>568482643;
+    <m c=0>&amp;</m>1736313; <m c=0>&amp;</m>235407; <a s=10>--</a> <m c=0>&amp;</m>3250154; <m c=0>&amp;</m>3258457; <m c=0>&amp;</m>444930577; <m c=0>&amp;</m>60323094;
+    <a s=10>--</a> <m c=0>&amp;</m>832852657; <m c=0>&amp;</m>834980303; <a s=10>--</a> <m c=0>&amp;</m>458740; <m c=0>&amp;</m>4040196; <m c=0>&amp;</m>2039144; <a s=10>--</a> <m c=0>&amp;</m>818761;
+    <a s=10>--</a> <m c=0>&amp;</m>117552223; <m c=0>&amp;</m>1035301089; <m c=0>&amp;</m>522531086; <a s=10>--</a> <m c=0>&amp;</m>209807681; <a s=10>--</a> <m c=0>&amp;</m>1921994; <a s=10>--</a> <m c=0>&amp;</m>3472069;
+    <a s=10>--</a> <m c=0>&amp;</m>1879878; <a s=10>--</a> <m c=0>&amp;</m>2178965; <a s=10>--</a> <m c=0>&amp;</m>492511373; <a s=10>--</a> <m c=0>&amp;</m>889718424; <a s=10>--</a> <m c=0>&amp;</m>481719139; <a s=10>--</a> <m c=0>&amp;</m>558360247;
+    <a s=10>--</a> <m c=0>&amp;</m>2579253; <m c=0>&amp;</m>1787943; <a s=10>--</a> <m c=0>&amp;</m>2391089; <a s=10>--</a> <m c=0>&amp;</m>2254727; <a s=10>--</a> <m c=0>&amp;</m>660934133; <m c=0>&amp;</m>458160776;
+    <a s=10>--</a> <m c=0>&amp;</m>612717067; <a s=10>--</a> <m c=0>&amp;</m>577774276; <a s=10>--</a> <m c=0>&amp;</m>1623354; <a s=10>--</a> <m c=0>&amp;</m>2374402; <m c=0>&amp;</m>586241; <m c=0>&amp;</m>527981;
+    <a s=10>--</a> <m c=0>&amp;</m>415984810; <a s=10>--</a> <m c=0>&amp;</m>608441020; <m c=0>&amp;</m>150224382; <m c=0>&amp;</m>135295244; <m c=0>&amp;</m>2105286; <a s=10>--</a> <m c=0>&amp;</m>2033807;
+    <a s=10>--</a> <m c=0>&amp;</m>1179613; <a s=10>--</a> <m c=0>&amp;</m>2743411; <m c=0>&amp;</m>539479988; <a s=10>--</a> <m c=0>&amp;</m>521163479; <a s=10>--</a> <m c=0>&amp;</m>302276083; <a s=10>--</a> <m c=0>&amp;</m>702999655;
+    <m c=0>&amp;</m>3482206; <a s=10>--</a> <m c=0>&amp;</m>4182915; <a s=10>--</a> <m c=0>&amp;</m>1300016; <a s=10>--</a> <m c=0>&amp;</m>2362063; <m c=0>&amp;</m>892316032; <a s=10>--</a> <m c=0>&amp;</m>1071872863;
+    <a s=10>--</a> <m c=0>&amp;</m>333129378; <a s=10>--</a> <m c=0>&amp;</m>605279149; <a s=10>--</a> <m c=0>&amp;</m>1476985; <m c=0>&amp;</m>2491325; <m c=0>&amp;</m>507927; <a s=10>--</a> <m c=0>&amp;</m>724804;
+    <a s=10>--</a> <m c=0>&amp;</m>378477722; <m c=0>&amp;</m>638402564; <m c=0>&amp;</m>130156402; <a s=10>--</a> <m c=0>&amp;</m>185731180; <m c=0>&amp;</m>1994046; <a s=10>--</a> <m c=0>&amp;</m>1393159;
+    <a s=10>--</a> <m c=0>&amp;</m>1187885; <a s=10>--</a> <m c=0>&amp;</m>1834526; <m c=0>&amp;</m>510974714; <a s=10>--</a> <m c=0>&amp;</m>356997292; <a s=10>--</a> <m c=0>&amp;</m>304395785; <a s=10>--</a> <m c=0>&amp;</m>470097680;
+    <a s=10>--</a> <m c=0>&amp;</m>1317678; <m c=0>&amp;</m>2461387; <m c=0>&amp;</m>3035980; <m c=0>&amp;</m>621164; <a s=10>--</a> <m c=0>&amp;</m>337655269; <m c=0>&amp;</m>630730945;
+    <m c=0>&amp;</m>777970524; <m c=0>&amp;</m>159173408; <a s=10>--</a> <m c=0>&amp;</m>3033742; <m c=0>&amp;</m>2647994; <a s=10>--</a> <m c=0>&amp;</m>2612853; <m c=0>&amp;</m>749577;
+    <a s=10>--</a> <m c=0>&amp;</m>777397036; <m c=0>&amp;</m>678549029; <a s=10>--</a> <m c=0>&amp;</m>669544140; <m c=0>&amp;</m>192079267; <a s=10>--</a> <m c=0>&amp;</m>338420; <m c=0>&amp;</m>3009748;
+    <m c=0>&amp;</m>4148469; <a s=10>--</a> <m c=0>&amp;</m>4022750; <a s=10>--</a> <m c=0>&amp;</m>86720197; <m c=0>&amp;</m>771248568; <m c=0>&amp;</m>1063046068; <a s=10>--</a> <m c=0>&amp;</m>1030830548;
+    <m c=0>&amp;</m>3901472; <a s=10>--</a> <m c=0>&amp;</m>1226661; <m c=0>&amp;</m>2925816; <m c=0>&amp;</m>3374250; <m c=0>&amp;</m>999753034; <a s=10>--</a> <m c=0>&amp;</m>314332144;
+    <m c=0>&amp;</m>749740976; <m c=0>&amp;</m>864652284; <m c=0>&amp;</m>3980599; <a s=10>--</a> <m c=0>&amp;</m>1615530; <m c=0>&amp;</m>1665318; <m c=0>&amp;</m>1163598;
+    <m c=0>&amp;</m>1020029345; <a s=10>--</a> <m c=0>&amp;</m>413979908; <m c=0>&amp;</m>426738094; <m c=0>&amp;</m>298172236; <m c=0>&amp;</m>2569011; <m c=0>&amp;</m>1723229;
+    <m c=0>&amp;</m>2028038; <a s=10>--</a> <m c=0>&amp;</m>3369273; <m c=0>&amp;</m>658309618; <m c=0>&amp;</m>441577800; <m c=0>&amp;</m>519685171; <a s=10>--</a> <m c=0>&amp;</m>863376927;
+    <m c=0>&amp;</m>1356448; <a s=10>--</a> <m c=0>&amp;</m>2775755; <m c=0>&amp;</m>2683270; <a s=10>--</a> <m c=0>&amp;</m>2778788; <m c=0>&amp;</m>347590090; <a s=10>--</a> <m c=0>&amp;</m>711287812;
+    <m c=0>&amp;</m>687588511; <a s=10>--</a> <m c=0>&amp;</m>712065019; <m c=0>&amp;</m>3994671; <a s=10>--</a> <m c=0>&amp;</m>1370517; <m c=0>&amp;</m>3363542; <m c=0>&amp;</m>545376;
+    <m c=0>&amp;</m>1023635298; <a s=10>--</a> <m c=0>&amp;</m>351195274; <m c=0>&amp;</m>861908357; <m c=0>&amp;</m>139752717; <a s=10>--</a> <m c=0>&amp;</m>11879; <m c=0>&amp;</m>3020393;
+    <m c=0>&amp;</m>214880; <a s=10>--</a> <m c=0>&amp;</m>770441; <a s=10>--</a> <m c=0>&amp;</m>3043996; <m c=0>&amp;</m>773976352; <m c=0>&amp;</m>55063046; <a s=10>--</a> <m c=0>&amp;</m>197425671;
+    <a s=10>--</a> <m c=0>&amp;</m>3467665; <m c=0>&amp;</m>2312838; <a s=10>--</a> <m c=0>&amp;</m>653275; <a s=10>--</a> <m c=0>&amp;</m>459163; <a s=10>--</a> <m c=0>&amp;</m>888589898; <m c=0>&amp;</m>592665232;
+    <a s=10>--</a> <m c=0>&amp;</m>167401858; <a s=10>--</a> <m c=0>&amp;</m>117660617; <m c=0>&amp;</m>3105558; <m c=0>&amp;</m>508145; <m c=0>&amp;</m>860144; <m c=0>&amp;</m>140244;
+    <m c=0>&amp;</m>795799901; <m c=0>&amp;</m>130212265; <m c=0>&amp;</m>220412084; <m c=0>&amp;</m>35937555; <a s=10>--</a> <m c=0>&amp;</m>1103344; <a s=10>--</a> <m c=0>&amp;</m>553718;
+    <m c=0>&amp;</m>3430436; <a s=10>--</a> <m c=0>&amp;</m>1514152; <a s=10>--</a> <m c=0>&amp;</m>282732136; <a s=10>--</a> <m c=0>&amp;</m>141890356; <m c=0>&amp;</m>879049958; <a s=10>--</a> <m c=0>&amp;</m>388001774;
+    <m c=0>&amp;</m>348812; <a s=10>--</a> <m c=0>&amp;</m>327848; <m c=0>&amp;</m>1011223; <a s=10>--</a> <m c=0>&amp;</m>2354215; <m c=0>&amp;</m>89383150; <a s=10>--</a> <m c=0>&amp;</m>84011120;
+    <m c=0>&amp;</m>259126110; <a s=10>--</a> <m c=0>&amp;</m>603268097; <a s=10>--</a> <m c=0>&amp;</m>2185084; <m c=0>&amp;</m>2358373; <a s=10>--</a> <m c=0>&amp;</m>3014420; <m c=0>&amp;</m>2926054;
+    <a s=10>--</a> <m c=0>&amp;</m>559928242; <m c=0>&amp;</m>604333585; <a s=10>--</a> <m c=0>&amp;</m>772445769; <m c=0>&amp;</m>749801963; <m c=0>&amp;</m>3123762; <a s=10>--</a> <m c=0>&amp;</m>2193087;
+    <a s=10>--</a> <m c=0>&amp;</m>1716814; <a s=10>--</a> <m c=0>&amp;</m>392707; <m c=0>&amp;</m>800464680; <a s=10>--</a> <m c=0>&amp;</m>561979013; <a s=10>--</a> <m c=0>&amp;</m>439933955; <a s=10>--</a> <m c=0>&amp;</m>100631253;
+    <a s=10>--</a> <m c=0>&amp;</m>3818627; <a s=10>--</a> <m c=0>&amp;</m>1922253; <a s=10>--</a> <m c=0>&amp;</m>2236726; <m c=0>&amp;</m>1744507; <a s=10>--</a> <m c=0>&amp;</m>978523985; <a s=10>--</a> <m c=0>&amp;</m>492577742;
+    <a s=10>--</a> <m c=0>&amp;</m>573161516; <m c=0>&amp;</m>447030292; <a s=10>--</a> <m c=0>&amp;</m>303005; <a s=10>--</a> <m c=0>&amp;</m>3974485; <m c=0>&amp;</m>1900052; <m c=0>&amp;</m>1054478;
+    <a s=10>--</a> <m c=0>&amp;</m>77645096; <a s=10>--</a> <m c=0>&amp;</m>1018462631; <m c=0>&amp;</m>486888731; <m c=0>&amp;</m>270210213; <m c=0>&amp;</m>3531229; <a s=10>--</a> <m c=0>&amp;</m>3773731;
+    <a s=10>--</a> <m c=0>&amp;</m>781875; <a s=10>--</a> <m c=0>&amp;</m>731434; <m c=0>&amp;</m>904878186; <a s=10>--</a> <m c=0>&amp;</m>967019376; <a s=10>--</a> <m c=0>&amp;</m>200355636; <a s=10>--</a> <m c=0>&amp;</m>187430119]`</t>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness proof.                                                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=15>MLDSA_NTT_CORRECT</d> = <a s=16>prove</a>
+ (<t>`forall <v>a</v> <v>z_012345</v> <v>z_67</v> (<v>zetas_012345</v>:<a s=17>int32</a> <a s=9>list</a>) (<v>zetas_67</v>:<a s=17>int32</a> <a s=9>list</a>) <v>x</v> <v>pc</v>.
+      <a s=18>ALL</a> (<a s=19>nonoverlapping</a> (<v>a</v>,1024))
+          [(<a s=20>word</a> <v>pc</v>,0x920); (<v>z_012345</v>,576); (<v>z_67</v>,1536)]
+      <a s=21>==&gt;</a> <a s=22>ensures</a> <a s=23>arm</a>
+           (\<v>s</v>. <a s=24>aligned_bytes_loaded</a> <v>s</v> (<a s=20>word</a> <v>pc</v>) mldsa_ntt_mc <a s=25>/\</a>
+                <a s=26>read</a> PC <v>s</v> = <a s=20>word</a> (<v>pc</v> <m c=1>+</m> 0x14) <a s=25>/\</a>
+                <a s=29>C_ARGUMENTS</a> [<v>a</v>; <v>z_012345</v>; <v>z_67</v>] <v>s</v> <a s=25>/\</a>
+                <a s=30>wordlist_from_memory</a>(<v>z_012345</v>,144) <v>s</v> = <v>zetas_012345</v> <a s=25>/\</a>
+                <a s=30>wordlist_from_memory</a>(<v>z_67</v>,384) <v>s</v> = <v>zetas_67</v> <a s=25>/\</a>
+                forall <v>i</v>. <v>i</v> <m c=2>&lt;</m> 256
+                    <a s=21>==&gt;</a> <a s=26>read</a>(memory <a s=34>:&gt;</a> <a s=35>bytes32</a>(<a s=36>word_add</a> <v>a</v> (<a s=20>word</a>(4 <m c=3>*</m> <v>i</v>)))) <v>s</v> =
+                        <v>x</v> <v>i</v>)
+           (\<v>s</v>. <a s=26>read</a> PC <v>s</v> = <a s=20>word</a>(<v>pc</v> <m c=1>+</m> 0x908) <a s=25>/\</a>
+                (<v>zetas_012345</v> = <a s=39>MAP</a> <a s=40>iword</a> <a s=7>ntt_zetas_layer012345</a> <a s=25>/\</a>
+                 <v>zetas_67</v> = <a s=39>MAP</a> <a s=40>iword</a> <a s=14>ntt_zetas_layer67</a> <a s=25>/\</a>
+                 (forall <v>i</v>. <v>i</v> <m c=2>&lt;</m> 256 <a s=21>==&gt;</a> <m c=4>abs</m>(<a s=43>ival</a>(<v>x</v> <v>i</v>)) <m c=5>&lt;=</m> <m c=0>&amp;</m>8380416)
+                 <a s=21>==&gt;</a> forall <v>i</v>. <v>i</v> <m c=2>&lt;</m> 256
+                         <a s=21>==&gt;</a> let zi =
+                        <a s=26>read</a>(memory <a s=34>:&gt;</a> <a s=35>bytes32</a>(<a s=36>word_add</a> <v>a</v> (<a s=20>word</a>(4 <m c=3>*</m> <v>i</v>)))) <v>s</v> in
+                        (<a s=43>ival</a> zi <a s=46>==</a> <a s=47>arm_mldsa_forward_ntt</a> (<a s=43>ival</a> <a s=48>o</a> <v>x</v>) <v>i</v>) (<m c=6>mod</m> <m c=0>&amp;</m>8380417) <a s=25>/\</a>
+                        <m c=4>abs</m>(<a s=43>ival</a> zi) <m c=5>&lt;=</m> <m c=0>&amp;</m>75423752))
+           (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+            <a s=51>MAYCHANGE</a> [<a s=52>Q8</a>; <a s=53>Q9</a>; <a s=54>Q10</a>; <a s=55>Q11</a>; <a s=56>Q12</a>; <a s=57>Q13</a>; <a s=58>Q14</a>; <a s=59>Q15</a>] ,,
+            <a s=51>MAYCHANGE</a> [memory <a s=34>:&gt;</a> bytes(<v>a</v>,1024)])`</t>,
+  <a s=60>MAP_EVERY</a> <a s=61>X_GEN_TAC</a>
+   [<t>`a:<a s=62>int64</a>`</t>; <t>`z_012345:<a s=62>int64</a>`</t>; <t>`z_67:<a s=62>int64</a>`</t>; <t>`zetas_012345:<a s=17>int32</a> <a s=9>list</a>`</t>;
+    <t>`zetas_67:<a s=17>int32</a> <a s=9>list</a>`</t>; <t>`x:<a s=63>num</a>-&gt;<a s=17>int32</a>`</t>; <t>`pc:<a s=63>num</a>`</t>] <a s=64>THEN</a>
+  <a s=65>REWRITE_TAC</a>[<a s=66>MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI</a>; <a s=67>C_ARGUMENTS</a>;
+              <a s=68>NONOVERLAPPING_CLAUSES</a>; <a s=69>ALL</a>] <a s=64>THEN</a>
+  <a s=70>DISCH_THEN</a>(<a s=71>REPEAT_TCL</a> <a s=72>CONJUNCTS_THEN</a> <a s=73>ASSUME_TAC</a>) <a s=64>THEN</a>
+
+  <c>(*** Globalize the assumptions on zeta constants by case splitting ***)</c>
+
+  <a s=74>ASM_CASES_TAC</a>
+   <t>`zetas_012345:<a s=17>int32</a> <a s=9>list</a> = <a s=39>MAP</a> <a s=40>iword</a> <a s=7>ntt_zetas_layer012345</a> <a s=25>/\</a>
+    zetas_67:<a s=17>int32</a> <a s=9>list</a> = <a s=39>MAP</a> <a s=40>iword</a> <a s=14>ntt_zetas_layer67</a>`</t> <a s=64>THEN</a>
+  <a s=75>ASM_REWRITE_TAC</a>[<a s=76>CONJ_ASSOC</a>] <a s=64>THEN</a> <a s=65>REWRITE_TAC</a>[<a s=77>GSYM</a> <a s=76>CONJ_ASSOC</a>] <a s=78>THENL</a>
+   [<a s=79>FIRST_X_ASSUM</a>(<a s=72>CONJUNCTS_THEN</a> <a s=80>SUBST1_TAC</a>);
+    <a s=81>ARM_QUICKSIM_TAC</a> <a s=3>MLDSA_NTT_EXEC</a>
+     [<t>`<a s=26>read</a> <a s=82>X0</a> s = a`</t>; <t>`<a s=26>read</a> <a s=83>X1</a> s = z`</t>; <t>`<a s=26>read</a> <a s=84>X2</a> s = w`</t>;
+      <t>`<a s=26>read</a> <a s=85>X3</a> s = i`</t>; <t>`<a s=26>read</a> <a s=86>X4</a> s = i`</t>]
+     (1<a s=87>--</a>1959)] <a s=64>THEN</a>
+
+  <c>(*** Manually expand the cases in the hypotheses ***)</c>
+
+  <a s=88>CONV_TAC</a>(<a s=89>RATOR_CONV</a>(<a s=90>LAND_CONV</a>(<a s=91>ONCE_DEPTH_CONV</a>
+   (<a s=92>EXPAND_CASES_CONV</a> <a s=93>THENC</a> <a s=91>ONCE_DEPTH_CONV</a> <a s=94>NUM_MULT_CONV</a>)))) <a s=64>THEN</a>
+  <a s=88>CONV_TAC</a>(<a s=91>ONCE_DEPTH_CONV</a> <a s=95>WORDLIST_FROM_MEMORY_CONV</a>) <a s=64>THEN</a>
+  <a s=65>REWRITE_TAC</a>[<a s=5>ntt_zetas_layer012345</a>; <a s=13>ntt_zetas_layer67</a>] <a s=64>THEN</a>
+  <a s=65>REWRITE_TAC</a>[<a s=96>MAP</a>; <a s=97>CONS_11</a>] <a s=64>THEN</a> <a s=88>CONV_TAC</a>(<a s=91>ONCE_DEPTH_CONV</a> <a s=98>WORD_IWORD_CONV</a>) <a s=64>THEN</a>
+  <a s=65>REWRITE_TAC</a>[<a s=99>WORD_ADD_0</a>] <a s=64>THEN</a> <a s=100>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=64>THEN</a>
+
+  <c>(*** Manually restructure to match the 128-bit loads. It would be nicer
+   *** if the simulation machinery did this automatically.
+   ***)</c>
+
+  <m c=7>MEMORY_128_FROM_32_TAC</m> <g>"a"</g> 0 64 <a s=64>THEN</a>
+  <m c=7>MEMORY_128_FROM_32_TAC</m> <g>"z_012345"</g> 0 36 <a s=64>THEN</a>
+  <m c=7>MEMORY_128_FROM_32_TAC</m> <g>"z_67"</g> 0 96 <a s=64>THEN</a>
+  <a s=75>ASM_REWRITE_TAC</a>[<a s=99>WORD_ADD_0</a>] <a s=64>THEN</a> <a s=88>CONV_TAC</a> <a s=103>WORD_REDUCE_CONV</a> <a s=64>THEN</a>
+  <a s=104>DISCARD_MATCHING_ASSUMPTIONS</a> [<t>`<a s=26>read</a> (memory <a s=34>:&gt;</a> <a s=35>bytes32</a> a) s = x`</t>] <a s=64>THEN</a>
+  <a s=105>REPEAT</a> <a s=106>STRIP_TAC</a> <a s=64>THEN</a>
+
+  <c>(*** Simulate all the way to the end, in effect unrolling loops ***)</c>
+
+  <a s=60>MAP_EVERY</a> (<k>fun</k> n -&gt; <a s=107>ARM_STEPS_TAC</a> <a s=3>MLDSA_NTT_EXEC</a> [<a href="#L776">n</a>] <a s=64>THEN</a>
+                      <a s=108>SIMD_SIMPLIFY_ABBREV_TAC</a>[<a s=109>arm_mldsa_barmul</a>] [])
+            (1<a s=87>--</a>1959) <a s=64>THEN</a>
+
+  <a s=110>ENSURES_FINAL_STATE_TAC</a> <a s=64>THEN</a> <a s=75>ASM_REWRITE_TAC</a>[] <a s=64>THEN</a>
+
+  <c>(*** Reverse the restructuring by splitting the 128-bit words up ***)</c>
+
+  <a s=105>REPEAT</a>(<a s=79>FIRST_X_ASSUM</a>(<a s=111>STRIP_ASSUME_TAC</a> <a s=112>o</a>
+    <a s=113>CONV_RULE</a>(<a s=114>SIMD_SIMPLIFY_CONV</a>[]) <a s=112>o</a>
+    <a s=113>CONV_RULE</a>(<a s=115>READ_MEMORY_SPLIT_CONV</a> 2) <a s=112>o</a>
+    <a s=116>check</a> (<a s=117>can</a> (<a s=118>term_match</a> [] <t>`<a s=26>read</a> qqq s:<a s=119>int128</a> = xxx`</t>) <a s=112>o</a> <a s=120>concl</a>))) <a s=64>THEN</a>
+
+  <c>(*** Expand and substitute in the conclusion we want to prove ***)</c>
+
+  <a s=121>DISCH_TAC</a> <a s=64>THEN</a>
+  <a s=88>CONV_TAC</a>(<a s=91>ONCE_DEPTH_CONV</a> <a s=122>let_CONV</a>) <a s=64>THEN</a> <a s=65>REWRITE_TAC</a>[<a s=123>INT_ABS_BOUNDS</a>] <a s=64>THEN</a>
+  <a s=124>GEN_REWRITE_TAC</a> (<a s=125>BINDER_CONV</a> <a s=112>o</a> <a s=126>RAND_CONV</a>) [<a s=77>GSYM</a> <a s=127>I_THM</a>] <a s=64>THEN</a>
+  <a s=88>CONV_TAC</a>(<a s=92>EXPAND_CASES_CONV</a> <a s=93>THENC</a> <a s=91>ONCE_DEPTH_CONV</a> <a s=94>NUM_MULT_CONV</a>) <a s=64>THEN</a>
+  <a s=75>ASM_REWRITE_TAC</a>[<a s=127>I_THM</a>; <a s=99>WORD_ADD_0</a>] <a s=64>THEN</a> <a s=128>DISCARD_STATE_TAC</a> <g>"s1959"</g> <a s=64>THEN</a>
+
+  <a s=129>CONGBOUND_NTT_TAC</a>
+    <a s=130>CONGBOUND_LFN_BOUNDED</a> [<a s=109>arm_mldsa_barmul</a>] <a s=131>CONGBOUND_SPLIT_ARM</a> <a s=132>ALL_TAC</a>
+    <a s=133>ARM_MLDSA_FORWARD_NTT_CONV</a>);;
+
+<c>(*** Subroutine form, somewhat messy elaboration of the usual wrapper ***)</c>
+<k>let</k> <d s=134>MLDSA_NTT_SUBROUTINE_CORRECT</d> = <a s=16>prove</a>
+ (<t>`forall <v>a</v> <v>z_012345</v> <v>z_67</v> <v>zetas_012345</v> <v>zetas_67</v> <v>x</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+      <a s=135>aligned</a> 16 <v>stackpointer</v> <a s=25>/\</a>
+      <a s=136>ALLPAIRS</a> <a s=19>nonoverlapping</a>
+       [(<v>a</v>,1024); (<a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64),64)]
+       [(<a s=20>word</a> <v>pc</v>,0x920); (<v>z_012345</v>,576); (<v>z_67</v>,1536)] <a s=25>/\</a>
+      <a s=19>nonoverlapping</a> (<v>a</v>,1024) (<a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64),64)
+      <a s=21>==&gt;</a> <a s=22>ensures</a> <a s=23>arm</a>
+           (\<v>s</v>. <a s=24>aligned_bytes_loaded</a> <v>s</v> (<a s=20>word</a> <v>pc</v>) mldsa_ntt_mc <a s=25>/\</a>
+                <a s=26>read</a> PC <v>s</v> = <a s=20>word</a> <v>pc</v> <a s=25>/\</a>
+                <a s=26>read</a> <a s=138>SP</a> <v>s</v> = <v>stackpointer</v> <a s=25>/\</a>
+                <a s=26>read</a> <a s=139>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                <a s=29>C_ARGUMENTS</a> [<v>a</v>; <v>z_012345</v>; <v>z_67</v>] <v>s</v> <a s=25>/\</a>
+                <a s=30>wordlist_from_memory</a>(<v>z_012345</v>,144) <v>s</v>:<a s=17>int32</a> <a s=9>list</a> = <v>zetas_012345</v> <a s=25>/\</a>
+                <a s=30>wordlist_from_memory</a>(<v>z_67</v>,384) <v>s</v>:<a s=17>int32</a> <a s=9>list</a> = <v>zetas_67</v> <a s=25>/\</a>
+                forall <v>i</v>. <v>i</v> <m c=2>&lt;</m> 256
+                    <a s=21>==&gt;</a> <a s=26>read</a>(memory <a s=34>:&gt;</a> <a s=35>bytes32</a>(<a s=36>word_add</a> <v>a</v> (<a s=20>word</a>(4 <m c=3>*</m> <v>i</v>)))) <v>s</v> =
+                        <v>x</v> <v>i</v>)
+           (\<v>s</v>. <a s=26>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                (<v>zetas_012345</v> = <a s=39>MAP</a> <a s=40>iword</a> <a s=7>ntt_zetas_layer012345</a> <a s=25>/\</a>
+                 <v>zetas_67</v> = <a s=39>MAP</a> <a s=40>iword</a> <a s=14>ntt_zetas_layer67</a> <a s=25>/\</a>
+                 (forall <v>i</v>. <v>i</v> <m c=2>&lt;</m> 256 <a s=21>==&gt;</a> <m c=4>abs</m>(<a s=43>ival</a>(<v>x</v> <v>i</v>)) <m c=5>&lt;=</m> <m c=0>&amp;</m>8380416)
+                 <a s=21>==&gt;</a> forall <v>i</v>. <v>i</v> <m c=2>&lt;</m> 256
+                         <a s=21>==&gt;</a> let zi =
+                        <a s=26>read</a>(memory <a s=34>:&gt;</a> <a s=35>bytes32</a>(<a s=36>word_add</a> <v>a</v> (<a s=20>word</a>(4 <m c=3>*</m> <v>i</v>)))) <v>s</v> in
+                        (<a s=43>ival</a> zi <a s=46>==</a> <a s=47>arm_mldsa_forward_ntt</a> (<a s=43>ival</a> <a s=48>o</a> <v>x</v>) <v>i</v>) (<m c=6>mod</m> <m c=0>&amp;</m>8380417) <a s=25>/\</a>
+                        <m c=4>abs</m>(<a s=43>ival</a> zi) <m c=5>&lt;=</m> <m c=0>&amp;</m>75423752))
+           (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+            <a s=51>MAYCHANGE</a> [memory <a s=34>:&gt;</a> bytes(<v>a</v>,1024);
+                       memory <a s=34>:&gt;</a> bytes(<a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64),64)])`</t>,
+  <k>let</k> TWEAK_CONV =
+    <a s=91>ONCE_DEPTH_CONV</a> <a s=122>let_CONV</a> <a s=93>THENC</a>
+    <a s=91>ONCE_DEPTH_CONV</a> <a s=95>WORDLIST_FROM_MEMORY_CONV</a> <a s=93>THENC</a>
+    <a s=91>ONCE_DEPTH_CONV</a> <a s=92>EXPAND_CASES_CONV</a> <a s=93>THENC</a>
+    <a s=91>ONCE_DEPTH_CONV</a> <a s=94>NUM_MULT_CONV</a> <a s=93>THENC</a>
+    <a s=140>PURE_REWRITE_CONV</a> [<a s=99>WORD_ADD_0</a>] <k>in</k>
+  <a s=65>REWRITE_TAC</a>[fst <a s=3>MLDSA_NTT_EXEC</a>] <a s=64>THEN</a>
+  <a s=88>CONV_TAC</a> <a href="#L832">TWEAK_CONV</a> <a s=64>THEN</a>
+  <a s=141>ARM_ADD_RETURN_STACK_TAC</a> ~pre_post_nsteps:(5,5) <a s=3>MLDSA_NTT_EXEC</a>
+   (<a s=142>REWRITE_RULE</a>[fst <a s=3>MLDSA_NTT_EXEC</a>] (<a s=113>CONV_RULE</a> <a href="#L832">TWEAK_CONV</a> <a s=15>MLDSA_NTT_CORRECT</a>))
+    <t>`[<a s=143>D8</a>; <a s=144>D9</a>; <a s=145>D10</a>; <a s=146>D11</a>; <a s=147>D12</a>; <a s=148>D13</a>; <a s=149>D14</a>; <a s=150>D15</a>]`</t> 64);;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Constant-time and memory safety proof.                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+<a s=0>needs</a> <a href="consttime.ml.html"><g>"arm/proofs/consttime.ml"</g></a>;;
+<a s=0>needs</a> <a href="subroutine_signatures.ml.html"><g>"arm/proofs/subroutine_signatures.ml"</g></a>;;
+
+<k>let</k> <d s=151>full_spec</d>,<d s=152>public_vars</d> = <a s=153>mk_safety_spec</a>
+    ~keep_maychanges:<k>false</k>
+    (<a s=154>assoc</a> <g>"mldsa_ntt_arm"</g> <a s=155>subroutine_signatures</a>)
+    <a s=134>MLDSA_NTT_SUBROUTINE_CORRECT</a>
+    <a s=3>MLDSA_NTT_EXEC</a>;;
+
+<k>let</k> <d s=156>MLDSA_NTT_SUBROUTINE_SAFE</d> = <a s=157>time</a> <a s=16>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>a</v> <v>z_012345</v> <v>z_67</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+           <a s=135>aligned</a> 16 <v>stackpointer</v> <a s=25>/\</a>
+           <a s=136>ALLPAIRS</a> <a s=19>nonoverlapping</a>
+           [<v>a</v>,1024; <a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64),64]
+           [<a s=20>word</a> <v>pc</v>,2336; <v>z_012345</v>,576; <v>z_67</v>,1536] <a s=25>/\</a>
+           <a s=19>nonoverlapping</a> (<v>a</v>,1024) (<a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64),64)
+           <a s=21>==&gt;</a> <a s=22>ensures</a> <a s=23>arm</a>
+               (\<v>s</v>.
+                    <a s=24>aligned_bytes_loaded</a> <v>s</v> (<a s=20>word</a> <v>pc</v>) mldsa_ntt_mc <a s=25>/\</a>
+                    <a s=26>read</a> PC <v>s</v> = <a s=20>word</a> <v>pc</v> <a s=25>/\</a>
+                    <a s=26>read</a> <a s=138>SP</a> <v>s</v> = <v>stackpointer</v> <a s=25>/\</a>
+                    <a s=26>read</a> <a s=139>X30</a> <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                    <a s=29>C_ARGUMENTS</a> [<v>a</v>; <v>z_012345</v>; <v>z_67</v>] <v>s</v> <a s=25>/\</a>
+                    <a s=26>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=26>read</a> PC <v>s</v> = <v>returnaddress</v> <a s=25>/\</a>
+                    exists <v>e2</v>.
+                        <a s=26>read</a> events <v>s</v> = <a s=158>APPEND</a> <v>e2</v> <v>e</v> <a s=25>/\</a>
+                        <v>e2</v> =
+                        <v>f_events</v> <v>z_012345</v> <v>z_67</v> <v>a</v> <v>pc</v>
+                        (<a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64))
+                        <v>returnaddress</v> <a s=25>/\</a>
+                        <a s=159>memaccess_inbounds</a> <v>e2</v>
+                        [<v>a</v>,1024; <v>z_012345</v>,576; <v>z_67</v>,1536;
+                         <a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64),64]
+                        [<v>a</v>,1024; <a s=137>word_sub</a> <v>stackpointer</v> (<a s=20>word</a> 64),64])
+               (\<v>s</v> <v>s'</v>. true)`</t>,
+  <a s=160>ASSERT_CONCL_TAC</a> <a s=151>full_spec</a> <a s=64>THEN</a>
+  <a s=161>PROVE_SAFETY_SPEC_TAC</a> ~<a s=152>public_vars</a>:<a s=152>public_vars</a> <a s=3>MLDSA_NTT_EXEC</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[393,""],[370,"decode.ml.html"],[128,"arm.ml.html"],[68,"../../../hol-light/define.ml.html"],[85,"../../../hol-light/int.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[105,"../../../hol-light/realax.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[89,"../../../hol-light/lists.ml.html"],[559,"../../common/overlap.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[57,"../../../hol-light/arith.ml.html"],[387,"instruction.ml.html"],[569,"../../common/wordlist.ml.html"],[536,"../../common/components.ml.html"],[558,"../../common/mlkem_mldsa.ml.html"],[115,"../../../hol-light/trivia.ml.html"],[97,"../../../hol-light/nums.ml.html"],[109,"../../../hol-light/simp.ml.html"],[66,"../../../hol-light/class.ml.html"],[114,"../../../hol-light/theorems.ml.html"],[70,"../../../hol-light/equal.ml.html"],[88,"../../../hol-light/lib.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[534,"../../common/bignum.ml.html"],[557,"../../common/misc.ml.html"],[69,"../../../hol-light/drule.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[98,"../../../hol-light/pair.ml.html"],[357,"consttime.ml.html"],[487,"subroutine_signatures.ml.html"],[567,"../../common/safety.ml.html"],[537,"../../common/consttime.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,17,0],[2,2162,75],[1,606,1],[3,79,6],[1,612,2],[4,960,40],[1,613,9],[5,31,592],[6,976,92],[5,95,569],[5,87,568],[7,397,242],[1,639,3],[1,640,10],[1,710,4],[8,907,115],[9,421,1038],[10,66,159],[11,680,78],[9,535,956],[12,159,69],[13,1248,209],[3,138,84],[14,91,28],[12,98,68],[15,76,51],[5,105,570],[16,49,270],[17,593,749],[18,385,49],[5,78,565],[7,1767,256],[16,278,274],[15,121,54],[19,1827,341],[9,2165,981],[5,130,572],[16,146,271],[10,47,154],[9,960,958],[5,142,573],[7,1776,259],[9,955,957],[5,75,564],[16,274,273],[5,1165,578],[20,377,269],[21,19,17],[5,1201,581],[5,2124,586],[13,631,204],[17,264,666],[17,265,667],[17,266,668],[17,267,669],[17,268,670],[17,269,671],[17,270,672],[17,271,673],[8,192,19],[8,472,62],[9,422,1039],[22,62,38],[8,134,8],[23,666,55],[17,653,202],[17,592,196],[11,899,75],[10,65,11],[8,639,79],[8,218,25],[8,629,76],[8,249,32],[24,165,18],[23,675,59],[25,59,8],[26,373,43],[8,134,9],[8,698,91],[8,404,53],[3,567,48],[17,95,584],[17,96,585],[17,97,586],[17,98,587],[17,99,588],[27,188,33],[8,350,46],[26,133,21],[26,145,23],[26,214,31],[28,1511,45],[26,101,14],[28,219,23],[18,512,41],[10,46,6],[10,178,36],[9,6941,851],[9,4630,600],[13,1291,133],[29,1078,93],[20,1035,111],[9,8260,913],[30,1342,121],[8,183,16],[8,688,89],[3,539,41],[20,2236,163],[20,710,77],[13,2327,165],[8,671,85],[27,28,7],[26,344,40],[20,2121,151],[18,355,30],[27,95,20],[27,93,19],[31,165,10],[9,423,1040],[32,492,52],[8,432,57],[33,486,57],[5,329,50],[23,662,53],[26,185,27],[26,139,22],[21,36,4],[3,509,33],[20,2188,159],[20,2161,155],[20,2172,157],[8,177,14],[20,609,68],[1,802,5],[9,6151,1018],[10,133,170],[9,2262,982],[17,137,615],[17,125,614],[23,624,40],[3,1017,68],[23,644,46],[17,303,698],[17,304,699],[17,305,700],[17,306,701],[17,307,702],[17,308,703],[17,309,704],[17,310,705],[1,851,6],[1,851,7],[34,18,0],[27,298,56],[35,1,0],[1,857,8],[27,464,85],[10,35,151],[36,179,20],[37,640,13],[34,33,1]];window.HOLDOC_SETS=[[11,12],[27,28],[31,32,33],[37,38],[41,42],[44,45],[49,50],[101,102]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

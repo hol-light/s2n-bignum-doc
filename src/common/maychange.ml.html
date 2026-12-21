@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/maychange.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/maychange.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/maychange.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (5)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="get_memory_read_info">get_memory_read_info</a></li>
+<li class="k-value"><a href="#L49" title="get_base_ptr_and_ofs">get_base_ptr_and_ofs</a></li>
+<li class="k-value"><a href="#L74" title="get_base_ptr_and_constofs">get_base_ptr_and_constofs</a></li>
+<li class="k-value"><a href="#L107" title="simplify_maychanges">simplify_maychanges</a></li>
+<li class="k-value"><a href="#L242" title="SIMPLIFY_MAYCHANGES_TAC">SIMPLIFY_MAYCHANGES_TAC</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="relational.ml.html">common/relational.ml</a></li></ul></details>
+<details><summary>Loaded by (2)</summary><ul><li><a href="consttime.ml.html">common/consttime.ml</a></li><li><a href="equiv.ml.html">common/equiv.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="275"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(*        Common memory-component inspection and MAYCHANGE coalescing.       *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="relational.ml.html"><g>"common/relational.ml"</g></a>;;
+
+<c>(* Given `memory :&gt; bytes (..)` or `memory :&gt; bytesXX (..)`, return the
+   address, byte size, and accessor name. The address type is determined by
+   the backend's `memory` component. *)</c>
+<k>let</k> <d s=1>get_memory_read_info</d> =
+  <k>let</k> szs = [
+    <g>"bytes8"</g>,<t>`1`</t>;
+    <g>"bytes16"</g>,<t>`2`</t>;
+    <g>"bytes32"</g>,<t>`4`</t>;
+    <g>"bytes64"</g>,<t>`8`</t>;
+    <g>"bytes128"</g>,<t>`16`</t>;
+    <g>"bytes256"</g>,<t>`32`</t>;
+    <g>"bytes512"</g>,<t>`64`</t>
+  ] <k>in</k>
+  <k>fun</k> (t:term): (term * term * string) option -&gt;
+    <k>if</k> not (<a s=2>is_binary</a> <g>":&gt;"</g> <a href="#L25">t</a>) <k>then</k> None <k>else</k>
+    <k>let</k> l,r = <a s=3>dest_binary</a> <g>":&gt;"</g> <a href="#L25">t</a> <k>in</k>
+    <k>let</k> is_byte_memory_component =
+      <k>try</k>
+        <k>let</k> _,args = <a s=4>dest_type</a> (<a s=5>type_of</a> <a href="#L27">l</a>) <k>in</k>
+        <k>let</k> addr_ty,byte_ty = <a s=6>dest_fun_ty</a> (<a s=7>last</a> args) <k>in</k>
+        <a s=8>can</a> <m c=0>dest_word_ty</m> <a href="#L31">addr_ty</a> &amp;&amp; byte_ty = <t>`:<a s=11>byte</a>`</t>
+      <k>with</k> Failure _ -&gt; <k>false</k> <k>in</k>
+    <k>if</k> not <a href="#L28">is_byte_memory_component</a> <k>then</k> None <k>else</k>
+    <k>let</k> c,args = <a s=12>strip_comb</a> <a s=13>r</a> <k>in</k>
+    <k>try</k>
+      <k>let</k> accessor:string = fst (<a s=14>dest_const</a> <a href="#L35">c</a>) <k>in</k>
+      <k>let</k> bytewidth:term = <a s=15>assoc</a> <a href="#L37">accessor</a> <a href="#L16">szs</a> <k>in</k>
+      <k>if</k> List.length args &lt;&gt; 1 <k>then</k> failwith <g>"get_memory_read_info"</g> <k>else</k>
+      Some (List.hd args, <a href="#L38">bytewidth</a>, <a href="#L37">accessor</a>)
+    <k>with</k> Failure _ -&gt;
+      <k>try</k>
+        <k>let</k> accessor:string = fst (<a s=14>dest_const</a> <a href="#L35">c</a>) <k>in</k>
+        <k>if</k> <a href="#L43">accessor</a> &lt;&gt; <g>"bytes"</g> || List.length args &lt;&gt; 1 <k>then</k> None <k>else</k>
+        <k>let</k> a,sz = <a s=16>dest_pair</a> (List.hd args) <k>in</k>
+        Some (<a href="#L45">a</a>,sz,<g>"bytes"</g>)
+      <k>with</k> Failure _ -&gt; None;;
+
+<k>let</k> <d s=17>get_base_ptr_and_ofs</d> (t:term): term * term =
+  <k>try</k>
+    <k>let</k> baseptr,y = <a s=3>dest_binary</a> <g>"word_add"</g> <a href="#L49">t</a> <k>in</k>
+    <k>let</k> wordc,ofs = <a s=18>dest_comb</a> y <k>in</k>
+    <k>if</k> <a s=19>name_of</a> <a href="#L52">wordc</a> &lt;&gt; <g>"word"</g> <k>then</k> failwith <g>"not word"</g> <k>else</k>
+    <a href="#L51">baseptr</a>,ofs
+  <k>with</k> Failure _ -&gt; <a href="#L49">t</a>,<a s=20>mk_small_numeral</a> 0;;
+
+<k>assert</k> (<a s=17>get_base_ptr_and_ofs</a> <t>`x:<a s=21>int64</a>`</t> = (<t>`x:<a s=21>int64</a>`</t>,<t>`0`</t>));;
+<k>assert</k> (<a s=17>get_base_ptr_and_ofs</a> <t>`<a s=22>word_add</a> x (<a s=23>word</a> 32):<a s=21>int64</a>`</t> =
+        (<t>`x:<a s=21>int64</a>`</t>,<t>`32`</t>));;
+<k>assert</k> (<a s=17>get_base_ptr_and_ofs</a> <t>`<a s=22>word_add</a> x (<a s=23>word</a> (8<m c=1>*</m>4)):<a s=21>int64</a>`</t> =
+        (<t>`x:<a s=21>int64</a>`</t>,<t>`8<m c=1>*</m>4`</t>));;
+<k>assert</k>
+ (<a s=17>get_base_ptr_and_ofs</a>
+    <t>`<a s=22>word_add</a> (<a s=22>word_add</a> x (<a s=23>word</a> 16)) (<a s=23>word</a> 32):<a s=21>int64</a>`</t> =
+  (<t>`<a s=22>word_add</a> x (<a s=23>word</a> 16):<a s=21>int64</a>`</t>,<t>`32`</t>));;
+<k>assert</k> (<a s=17>get_base_ptr_and_ofs</a> <t>`<a s=22>word_add</a> x (<a s=23>word</a> k):<a s=21>int64</a>`</t> =
+        (<t>`x:<a s=21>int64</a>`</t>,<t>`k:<a s=26>num</a>`</t>));;
+<k>assert</k> (<a s=17>get_base_ptr_and_ofs</a> <t>`<a s=22>word_add</a> x (<a s=23>word</a> k):<a s=27>int32</a>`</t> =
+        (<t>`x:<a s=27>int32</a>`</t>,<t>`k:<a s=26>num</a>`</t>));;
+
+<c>(* Accept only a numerically reducible constant offset. If an address is not
+   of the form `base + word constant`, return the complete address as its own
+   base with offset zero, so it cannot be merged with another expression. *)</c>
+<k>let</k> <d s=28>get_base_ptr_and_constofs</d> (t:term): term * int =
+  <k>let</k> base,ofs = <a s=17>get_base_ptr_and_ofs</a> <a href="#L74">t</a> <k>in</k>
+  <k>if</k> <a s=29>is_numeral</a> ofs <k>then</k> <a href="#L75">base</a>,<a s=30>dest_small_numeral</a> ofs
+  <k>else</k>
+    <k>try</k>
+      <k>let</k> ofs = <a s=31>rhs</a> (<a s=32>concl</a> (<a s=33>NUM_RED_CONV</a> ofs)) <k>in</k>
+      <a href="#L75">base</a>,<a s=30>dest_small_numeral</a> <a href="#L79">ofs</a>
+    <k>with</k> Failure _ -&gt; <a href="#L74">t</a>,0;;
+
+<k>assert</k>
+ (<a s=28>get_base_ptr_and_constofs</a> <t>`<a s=22>word_add</a> x (<a s=23>word</a> (8<m c=1>*</m>4)):<a s=21>int64</a>`</t> =
+  (<t>`x:<a s=21>int64</a>`</t>,32));;
+
+<c>(* Flatten a sequence of MAYCHANGE lists, remove duplicate components, and
+   merge overlapping or adjacent constant-size memory ranges that use the
+   same memory component and syntactic base address. Symbolic-size ranges and
+   addresses without a reducible constant offset are retained unchanged.
+
+   For example, adjacent entries
+     `memory :&gt; bytes (a,4)`
+     `memory :&gt; bytes (word_add a (word 4),4)`
+   are replaced by one `memory :&gt; bytes64 a` entry.
+
+   The collection, deduplication, sorting, and interval-merging algorithm is
+   unchanged from the fixed-int64 implementation. The generic version carries
+   the memory component as part of the merge key, reconstructs merged ranges
+   at the pointer's word type, and recognizes bytes8 alongside the other named
+   byte views.
+
+   The 64- and 128-bit buckets preserve the grouping used for general-purpose
+   and vector registers. Other component value types are grouped by type.
+   Memory ranges retain the backend native address type; an eight-byte result
+   is printed as `bytes64`, and other merged sizes use `bytes`. *)</c>
+<k>let</k> <d s=34>simplify_maychanges</d>: term -&gt; term =
+  <k>let</k> maychange_const = <t>`<a s=35>MAYCHANGE</a>`</t> <k>and</k> seq_const = <t>`,,`</t> <k>in</k>
+  <k>let</k> word64ty = <t>`:(64)<a s=36>word</a>`</t> <k>and</k> word128ty = <t>`:(128)<a s=36>word</a>`</t> <k>in</k>
+  <k>let</k> zero = <t>`0`</t> <k>in</k>
+
+  <k>fun</k> (maychanges:term) -&gt;
+    <k>let</k> maychange_regs64 = ref [] <k>and</k>
+        maychange_regs128 = ref [] <k>and</k>
+        maychange_mems = ref [] <k>and</k>
+        maychange_others = ref [] <k>in</k>
+    <k>let</k> add_maychange (t:term): unit =
+      <k>match</k> <a s=1>get_memory_read_info</a> <a href="#L117">t</a> <k>with</k>
+      | Some (ptr,len,_) -&gt;
+          <k>let</k> memory_component = fst(<a s=3>dest_binary</a> <g>":&gt;"</g> <a href="#L117">t</a>) <k>in</k>
+          <a href="#L115">maychange_mems</a> :=
+            !<a href="#L115">maychange_mems</a> @ [(<a href="#L117">t</a>,(<a href="#L120">memory_component</a>,<a href="#L119">ptr</a>,<a href="#L119">len</a>))]
+      | None -&gt;
+        <k>let</k> _,args = <a s=4>dest_type</a> (<a s=5>type_of</a> <a href="#L117">t</a>) <k>in</k>
+        <k>let</k> destty = <a s=7>last</a> args <k>in</k>
+        <k>if</k> <a href="#L125">destty</a> = <a href="#L109">word64ty</a> <k>then</k> <k>begin</k>
+          <k>if</k> not (<a s=37>mem</a> <a href="#L117">t</a> !<a href="#L113">maychange_regs64</a>) <k>then</k>
+            <a href="#L113">maychange_regs64</a> := !<a href="#L113">maychange_regs64</a> @ [<a href="#L117">t</a>]
+        <k>end</k> <k>else</k> <k>if</k> <a href="#L125">destty</a> = <a href="#L109">word128ty</a> <k>then</k> <k>begin</k>
+          <k>if</k> not (<a s=37>mem</a> <a href="#L117">t</a> !<a href="#L114">maychange_regs128</a>) <k>then</k>
+            <a href="#L114">maychange_regs128</a> := !<a href="#L114">maychange_regs128</a> @ [<a href="#L117">t</a>]
+        <k>end</k> <k>else</k> <k>begin</k>
+          <k>if</k> not (<a s=37>mem</a> <a href="#L117">t</a> !<a href="#L116">maychange_others</a>) <k>then</k>
+            <a href="#L116">maychange_others</a> := !<a href="#L116">maychange_others</a> @ [<a href="#L117">t</a>]
+        <k>end</k> <k>in</k>
+
+    <k>let</k> <k>rec</k> collect (t:term): unit =
+      <k>if</k> <a s=2>is_binary</a> <g>",,"</g> <a href="#L137">t</a> <k>then</k>
+        <k>let</k> lhs,rhs = <a s=3>dest_binary</a> <g>",,"</g> <a href="#L137">t</a> <k>in</k>
+        <k>let</k> _,args = <a s=18>dest_comb</a> <a href="#L139">lhs</a> <k>in</k>
+        List.iter <a href="#L117">add_maychange</a> (<m c=2>dest_list</m> args);
+        <a href="#L137">collect</a> <a s=31>rhs</a>
+      <k>else</k>
+        <k>let</k> _,args = <a s=18>dest_comb</a> <a href="#L137">t</a> <k>in</k>
+        List.iter <a href="#L117">add_maychange</a> (<m c=2>dest_list</m> args) <k>in</k>
+
+    <a href="#L137">collect</a> <a href="#L112">maychanges</a>;
+
+    <k>let</k> maychange_mems_merged = ref [] <k>in</k>
+    <k>let</k> add_maychange_mem (memory_component,base_ptr,ofs,len): unit =
+      <k>let</k> base_ptr =
+        <k>if</k> <a href="#L150">ofs</a> = 0 <k>then</k> <a href="#L150">base_ptr</a>
+        <k>else</k>
+          <k>let</k> aty = <m c=0>dest_word_ty</m>(<a s=5>type_of</a> <a href="#L150">base_ptr</a>) <k>in</k>
+          <k>let</k> word_tm = <a s=40>inst</a> [<a href="#L154">aty</a>,<t>`:A`</t>] <t>`<a s=23>word</a>:<a s=26>num</a>-&gt;A <a s=36>word</a>`</t>
+          <k>and</k> word_add_tm =
+            <a s=40>inst</a> [<a href="#L154">aty</a>,<t>`:A`</t>] <t>`<a s=22>word_add</a>:A <a s=36>word</a>-&gt;A <a s=36>word</a>-&gt;A <a s=36>word</a>`</t> <k>in</k>
+          <a s=41>mk_comb</a>(<a s=41>mk_comb</a>(<a href="#L156">word_add_tm</a>,<a href="#L150">base_ptr</a>),
+                  <a s=41>mk_comb</a>(<a href="#L155">word_tm</a>,<a s=20>mk_small_numeral</a> <a href="#L150">ofs</a>)) <k>in</k>
+      <k>let</k> accessor =
+        <k>if</k> <a href="#L150">len</a> = 8 <k>then</k>
+          <a s=42>mk_icomb</a>
+            (<t>`<a s=43>bytes64</a>:A <a s=36>word</a>-&gt;((A <a s=36>word</a>-&gt;<a s=11>byte</a>),<a s=21>int64</a>)<a s=44>component</a>`</t>,<a href="#L151">base_ptr</a>)
+        <k>else</k> <a s=42>mk_icomb</a>(<t>`bytes`</t>,<a s=45>mk_pair</a>(<a href="#L151">base_ptr</a>,<a s=20>mk_small_numeral</a> <a href="#L150">len</a>)) <k>in</k>
+      <k>let</k> final_term =
+        <a s=46>list_mk_icomb</a> <g>":&gt;"</g> [<a href="#L150">memory_component</a>;<a href="#L160">accessor</a>] <k>in</k>
+      <a href="#L149">maychange_mems_merged</a> := !<a href="#L149">maychange_mems_merged</a> @ [<a href="#L165">final_term</a>] <k>in</k>
+
+    <k>while</k> <a s=47>length</a> !<a href="#L115">maychange_mems</a> &lt;&gt; 0 <k>do</k>
+      <k>let</k> next_term,(memory_component,ptr,len) =
+        List.hd !<a href="#L115">maychange_mems</a> <k>in</k>
+      <k>if</k> not (<a s=29>is_numeral</a> len) <k>then</k> <k>begin</k>
+        <k>if</k> not (<a s=37>mem</a> <a href="#L170">next_term</a> !<a href="#L149">maychange_mems_merged</a>) <k>then</k>
+          <a href="#L149">maychange_mems_merged</a> := <a href="#L170">next_term</a>::!<a href="#L149">maychange_mems_merged</a>;
+        <a href="#L115">maychange_mems</a> := List.tl !<a href="#L115">maychange_mems</a>
+      <k>end</k> <k>else</k>
+        <k>let</k> baseptr,_ = <a s=28>get_base_ptr_and_constofs</a> ptr <k>in</k>
+        <k>let</k> mems_of_interest,remaining = List.partition
+          (<k>fun</k> _,(memory_component',ptr,len) -&gt;
+            <a href="#L120">memory_component</a> = <a href="#L179">memory_component'</a> &amp;&amp;
+            <a href="#L177">baseptr</a> = fst (<a s=28>get_base_ptr_and_constofs</a> <a href="#L179">ptr</a>) &amp;&amp;
+            <a s=29>is_numeral</a> <a href="#L179">len</a>)
+          !<a href="#L115">maychange_mems</a> <k>in</k>
+        <a href="#L115">maychange_mems</a> := remaining;
+
+        <k>if</k> List.length <a href="#L178">mems_of_interest</a> = 1 <k>then</k>
+          <a href="#L149">maychange_mems_merged</a> :=
+            fst (List.hd <a href="#L178">mems_of_interest</a>)::!<a href="#L149">maychange_mems_merged</a>
+        <k>else</k>
+          <k>let</k> ranges = <a s=48>map</a>
+            (<k>fun</k> (_,(_,t,len)) -&gt;
+              snd (<a s=28>get_base_ptr_and_constofs</a> <a href="#L191">t</a>),<a s=30>dest_small_numeral</a> <a href="#L191">len</a>)
+            <a href="#L178">mems_of_interest</a> <k>in</k>
+          <k>let</k> ranges = <a s=49>mergesort</a> (&lt;) <a href="#L190">ranges</a> <k>in</k>
+          <k>let</k> <k>rec</k> merge_and_update ranges =
+            <k>match</k> <a href="#L195">ranges</a> <k>with</k>
+            | [(ofs,len)] -&gt;
+                <a href="#L150">add_maychange_mem</a>
+                  (<a href="#L120">memory_component</a>,<a href="#L177">baseptr</a>,<a href="#L197">ofs</a>,<a href="#L197">len</a>)
+            | (ofs1,len1)::(ofs2,len2)::t -&gt;
+              <k>if</k> <a href="#L200">ofs2</a> &lt;= <a href="#L200">ofs1</a> + <a href="#L200">len1</a> <k>then</k>
+                <k>let</k> len = max <a href="#L200">len1</a> (<a href="#L200">ofs2</a> + <a href="#L200">len2</a> - <a href="#L200">ofs1</a>) <k>in</k>
+                <a href="#L195">merge_and_update</a> ((<a href="#L200">ofs1</a>,<a href="#L202">len</a>)::<a href="#L200">t</a>)
+              <k>else</k> <k>begin</k>
+                <a href="#L150">add_maychange_mem</a>
+                  (<a href="#L120">memory_component</a>,<a href="#L177">baseptr</a>,<a href="#L200">ofs1</a>,<a href="#L200">len1</a>);
+                <a href="#L195">merge_and_update</a> ((<a href="#L200">ofs2</a>,<a href="#L200">len2</a>)::<a href="#L200">t</a>)
+              <k>end</k>
+            | [] -&gt; failwith <g>"simplify_maychanges"</g> <k>in</k>
+          <a href="#L195">merge_and_update</a> <a href="#L194">ranges</a>
+    <k>done</k>;
+
+    <k>let</k> result = ref <a href="#L110">zero</a> <k>in</k>
+    <k>let</k> <k>rec</k> join_result (comps:term list): unit =
+      <k>match</k> <a href="#L214">comps</a> <k>with</k>
+      | [] -&gt; ()
+      | first_comp::comps -&gt;
+        <k>let</k> fcty = <a s=5>type_of</a> <a href="#L217">first_comp</a> <k>in</k>
+        <k>let</k> comps0,comps1 =
+          List.partition (<k>fun</k> c -&gt; <a s=5>type_of</a> <a href="#L220">c</a> = <a href="#L218">fcty</a>) <a href="#L217">comps</a> <k>in</k>
+        <k>let</k> mterm =
+          <a s=42>mk_icomb</a> (<a href="#L108">maychange_const</a>,<a s=50>mk_flist</a> (<a href="#L217">first_comp</a>::<a href="#L219">comps0</a>)) <k>in</k>
+        <k>if</k> !<a href="#L213">result</a> = <a href="#L110">zero</a> <k>then</k> <a href="#L213">result</a> := <a href="#L221">mterm</a>
+        <k>else</k> <a href="#L213">result</a> := <a s=42>mk_icomb</a>(<a s=42>mk_icomb</a> (<a href="#L108">seq_const</a>,<a href="#L221">mterm</a>),!<a href="#L213">result</a>);
+        <a href="#L214">join_result</a> comps1 <k>in</k>
+    <a href="#L214">join_result</a> !<a href="#L113">maychange_regs64</a>;
+    <a href="#L214">join_result</a> !<a href="#L114">maychange_regs128</a>;
+    <a href="#L214">join_result</a> !<a href="#L116">maychange_others</a>;
+    List.iter (<k>fun</k> t -&gt; <a href="#L214">join_result</a> [<a href="#L229">t</a>]) !<a href="#L149">maychange_mems_merged</a>;
+    !<a href="#L213">result</a>;;
+
+<c>(* Simplify every MAYCHANGE relation in the assumptions. If coalescing changes
+   a relation, prove the replacement from the original with
+   MONOTONE_MAYCHANGE_TAC, assume it, and remove the original assumption.
+
+   This is normally called automatically: ARM's EQUIV_STEP_TAC invokes it every
+   50 lockstep instructions, and GEN_PROVE_SAFETY_SPEC_TAC invokes it after
+   each 50-step chunk. prove_equiv_seq_composition uses the underlying term
+   function directly. Proof authors may also call the tactic after many
+   symbolic steps have fragmented a memory frame. The x86 equivalence driver
+   does not currently invoke it automatically. *)</c>
+<k>let</k> <d s=51>SIMPLIFY_MAYCHANGES_TAC</d> =
+  <c>(* The components of a MAYCHANGE sequence, in a canonical order. *)</c>
+  <k>let</k> <k>rec</k> components t =
+    <k>if</k> <a s=2>is_binary</a> <g>",,"</g> <a href="#L244">t</a> <k>then</k>
+      <k>let</k> l,r = <a s=3>dest_binary</a> <g>",,"</g> <a href="#L244">t</a> <k>in</k>
+      <a href="#L244">components</a> <a href="#L246">l</a> @ <a href="#L244">components</a> <a s=13>r</a>
+    <k>else</k> <m c=2>dest_list</m> (<a s=52>rand</a> <a href="#L244">t</a>) <k>in</k>
+  <k>let</k> same_components t1 t2 =
+    <a s=53>sort</a> (<k>fun</k> a b -&gt; compare <a href="#L250">a</a> <a href="#L250">b</a> &lt;= 0) (<a href="#L244">components</a> <a href="#L249">t1</a>) =
+    <a s=53>sort</a> (<k>fun</k> a b -&gt; compare <a href="#L251">a</a> <a href="#L251">b</a> &lt;= 0) (<a href="#L244">components</a> <a href="#L249">t2</a>) <k>in</k>
+  <a s=54>W</a>(<k>fun</k> (asl,w) -&gt;
+    <k>let</k> mcs = <a s=55>filter_map</a>
+      (<k>fun</k> (_,asm) -&gt;
+        <k>if</k> <a s=56>maychange_term</a> (<a s=32>concl</a> <a href="#L254">asm</a>) <k>then</k> Some <a href="#L254">asm</a> <k>else</k> None) <a href="#L252">asl</a> <k>in</k>
+    <a s=57>MAP_EVERY</a> (<k>fun</k> asm -&gt;
+      <k>let</k> x,st2 = <a s=18>dest_comb</a> (<a s=32>concl</a> <a href="#L256">asm</a>) <k>in</k>
+      <k>let</k> mainterm,st1 = <a s=18>dest_comb</a> <a href="#L257">x</a> <k>in</k>
+      <k>let</k> newterm = <a s=34>simplify_maychanges</a> <a href="#L258">mainterm</a> <k>in</k>
+      <c>(* Same components, in another order: nothing coalesces, and proving *)</c>
+      <c>(* the reordering would be the cost of the whole call, again for     *)</c>
+      <c>(* each call as the order comes out reversed each time.              *)</c>
+      <k>if</k> <a href="#L258">mainterm</a> = <a href="#L259">newterm</a> || <a href="#L249">same_components</a> <a href="#L258">mainterm</a> <a href="#L259">newterm</a> <k>then</k> <a s=58>ALL_TAC</a>
+      <k>else</k>
+        <k>let</k> _ =
+          Printf.printf
+            <g>"SIMPLIFY_MAYCHANGES_TAC: Simplifying `%s` to `%s`\n"</g>
+            (<a s=59>string_of_term</a> (<a s=32>concl</a> <a href="#L256">asm</a>)) (<a s=59>string_of_term</a> <a href="#L259">newterm</a>) <k>in</k>
+        (<a s=60>SUBGOAL_THEN</a> (<a s=61>list_mk_comb</a> (<a href="#L259">newterm</a>,[st1;st2])) <a s=62>ASSUME_TAC</a> <a s=63>THENL</a>
+         [<a s=64>POP_ASSUM_LIST</a> (<a s=65>K</a> <a s=58>ALL_TAC</a>) <a s=66>THEN</a>
+          <a s=62>ASSUME_TAC</a> <a href="#L256">asm</a> <a s=66>THEN</a>
+          <a s=67>MONOTONE_MAYCHANGE_TAC</a>;
+          <a s=58>ALL_TAC</a>] <a s=66>THEN</a>
+         <a s=68>UNDISCH_THEN</a> (<a s=32>concl</a> <a href="#L256">asm</a>) (<a s=65>K</a> <a s=58>ALL_TAC</a>)))
+      <a href="#L253">mcs</a>);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[556,""],[58,"../../hol-light/basics.ml.html"],[72,"../../hol-light/fusion.ml.html"],[88,"../../hol-light/lib.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[28,"../../hol-light/Library/bitmatch.ml.html"],[112,"../../hol-light/tactics.ml.html"],[98,"../../hol-light/pair.ml.html"],[101,"../../hol-light/printer.ml.html"],[97,"../../hol-light/nums.ml.html"],[85,"../../hol-light/int.ml.html"],[57,"../../hol-light/arith.ml.html"],[70,"../../hol-light/equal.ml.html"],[62,"../../hol-light/calc_num.ml.html"],[564,"relational.ml.html"],[546,"for_hollight.ml.html"],[536,"components.ml.html"],[31,"../../hol-light/Library/components.ml.html"],[89,"../../hol-light/lists.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,116,14],[2,121,15],[3,154,7],[3,234,19],[2,75,5],[4,55,13],[4,93,19],[5,407,68],[6,284,29],[5,419,1036],[2,106,12],[7,936,120],[3,282,29],[4,298,56],[8,119,24],[1,49,1],[3,285,30],[9,160,32],[10,238,27],[5,422,1039],[5,2165,981],[5,535,956],[11,130,572],[12,146,271],[10,62,38],[5,421,1038],[1,74,2],[10,242,29],[10,240,28],[13,26,2],[3,492,52],[14,1473,39],[1,107,3],[15,631,204],[5,397,1034],[4,274,48],[2,356,57],[16,12,0],[3,377,39],[3,269,27],[2,220,23],[17,1831,342],[18,61,64],[8,121,25],[2,229,24],[4,210,37],[4,48,12],[4,514,90],[19,715,133],[1,242,4],[3,410,41],[4,345,62],[4,26,6],[16,32,6],[15,990,106],[7,192,19],[7,177,14],[9,749,71],[7,705,92],[2,102,10],[7,249,32],[7,134,9],[7,267,36],[4,22,4],[7,134,8],[15,2315,164],[7,693,90]];window.HOLDOC_SETS=[[9,10],[24,25],[38,39]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>

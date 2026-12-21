@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/proofs/word_bytereverse.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/proofs/word_bytereverse.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/proofs/word_bytereverse.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (10)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="word_bytereverse_mc">word_bytereverse_mc</a></li>
+<li class="k-value"><a href="#L23" title="word_bytereverse_tmc">word_bytereverse_tmc</a></li>
+<li class="k-value"><a href="#L25" title="WORD_BYTEREVERSE_EXEC">WORD_BYTEREVERSE_EXEC</a></li>
+<li class="k-theorem"><a href="#L31" title="WORD_BYTEREVERSE_CORRECT">WORD_BYTEREVERSE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L51" title="WORD_BYTEREVERSE_NOIBT_SUBROUTINE_CORRECT">WORD_BYTEREVERSE_NOIBT_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L67" title="WORD_BYTEREVERSE_SUBROUTINE_CORRECT">WORD_BYTEREVERSE_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L87" title="word_bytereverse_windows_mc">word_bytereverse_windows_mc</a></li>
+<li class="k-value"><a href="#L90" title="word_bytereverse_windows_tmc">word_bytereverse_windows_tmc</a></li>
+<li class="k-theorem"><a href="#L92" title="WORD_BYTEREVERSE_NOIBT_WINDOWS_SUBROUTINE_CORRECT">WORD_BYTEREVERSE_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L111" title="WORD_BYTEREVERSE_WINDOWS_SUBROUTINE_CORRECT">WORD_BYTEREVERSE_WINDOWS_SUBROUTINE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="base.ml.html">x86/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="128"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* Reversing the order of the bytes in a single 64-bit word.                 *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "x86/generic/word_bytereverse.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>word_bytereverse_mc</d> = <a s=2>define_assert_from_elf</a> <g>"word_bytereverse_mc"</g> <g>"x86/generic/word_bytereverse.o"</g>
+[
+  0xf3; 0x0f; 0x1e; 0xfa;  <c>(* ENDBR64 *)</c>
+  0x48; 0x89; 0xf8;        <c>(* MOV (% rax) (% rdi) *)</c>
+  0x48; 0x0f; 0xc8;        <c>(* BSWAP (% rax) *)</c>
+  0xc3                     <c>(* RET *)</c>
+];;
+
+<k>let</k> <d s=3>word_bytereverse_tmc</d> = <a s=4>define_trimmed</a> <g>"word_bytereverse_tmc"</g> <a s=1>word_bytereverse_mc</a>;;
+
+<k>let</k> <d s=5>WORD_BYTEREVERSE_EXEC</d> = <a s=6>X86_MK_CORE_EXEC_RULE</a> <a s=3>word_bytereverse_tmc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness proof.                                                        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=7>WORD_BYTEREVERSE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+          (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) (<a s=14>BUTLAST</a> word_bytereverse_tmc) <a s=15>/\</a>
+               <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+               <a s=17>C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+          (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a>(<v>pc</v> <m c=0>+</m> 0x6) <a s=15>/\</a>
+               <a s=9>!</a><v>i</v>. <v>i</v> <m c=1>&lt;</m> 8
+                   <a s=23>==&gt;</a> <a s=24>word_subword</a> (<a s=25>C_RETURN</a> <v>s</v>) (8 <m c=2>*</m> <v>i</v>,8) :<a s=28>byte</a> =
+                       <a s=24>word_subword</a> <v>a</v> (8 <m c=2>*</m> (7 <m c=3>-</m> <v>i</v>),8))
+          (<a s=32>MAYCHANGE</a> [RIP; <a s=33>RAX</a>])`</t>,
+  <a s=34>MAP_EVERY</a> <a s=35>X_GEN_TAC</a> [<t>`a:<a s=36>int64</a>`</t>; <t>`pc:<a s=37>num</a>`</t>] <a s=38>THEN</a>
+  <a s=39>REWRITE_TAC</a>[<a s=40>C_ARGUMENTS</a>; <a s=41>C_RETURN</a>; <a s=42>SOME_FLAGS</a>] <a s=38>THEN</a>
+  <a s=43>X86_SIM_TAC</a> <a s=5>WORD_BYTEREVERSE_EXEC</a> (1<a s=44>--</a>2) <a s=38>THEN</a>
+  <a s=45>CONV_TAC</a> <a s=46>EXPAND_CASES_CONV</a> <a s=38>THEN</a> <a s=47>REPEAT</a> <a s=48>CONJ_TAC</a> <a s=38>THEN</a>
+  <a s=49>GEN_REWRITE_TAC</a> <a s=50>I</a> [<a s=51>WORD_EQ_BITS_ALT</a>] <a s=38>THEN</a> <a s=39>REWRITE_TAC</a>[<a s=52>DIMINDEX_8</a>] <a s=38>THEN</a>
+  <a s=45>CONV_TAC</a> <a s=46>EXPAND_CASES_CONV</a> <a s=38>THEN</a> <a s=47>REPEAT</a> <a s=48>CONJ_TAC</a> <a s=38>THEN</a>
+  <a s=45>CONV_TAC</a>(<a s=53>DEPTH_CONV</a> <a s=54>WORD_NUM_RED_CONV</a>) <a s=38>THEN</a>
+  <a s=45>CONV_TAC</a>(<a s=55>TOP_DEPTH_CONV</a> <a s=56>BIT_WORD_CONV</a>) <a s=38>THEN</a> <a s=57>REFL_TAC</a>);;
+
+<k>let</k> <d s=58>WORD_BYTEREVERSE_NOIBT_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+          (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_bytereverse_tmc <a s=15>/\</a>
+               <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+               <a s=16>read</a> (memory <a s=60>:&gt;</a> <a s=61>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=17>C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+          (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <a s=62>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+               <a s=9>!</a><v>i</v>. <v>i</v> <m c=1>&lt;</m> 8
+                   <a s=23>==&gt;</a> <a s=24>word_subword</a> (<a s=25>C_RETURN</a> <v>s</v>) (8 <m c=2>*</m> <v>i</v>,8) :<a s=28>byte</a> =
+                       <a s=24>word_subword</a> <v>a</v> (8 <m c=2>*</m> (7 <m c=3>-</m> <v>i</v>),8))
+          (<a s=32>MAYCHANGE</a> [<a s=59>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=63>X86_PROMOTE_RETURN_NOSTACK_TAC</a> <a s=3>word_bytereverse_tmc</a> <a s=7>WORD_BYTEREVERSE_CORRECT</a>);;
+
+<k>let</k> <d s=64>WORD_BYTEREVERSE_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=10>ensures</a> <a s=11>x86</a>
+          (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_bytereverse_mc <a s=15>/\</a>
+               <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+               <a s=16>read</a> (memory <a s=60>:&gt;</a> <a s=61>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=17>C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+          (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+               <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <a s=62>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+               <a s=9>!</a><v>i</v>. <v>i</v> <m c=1>&lt;</m> 8
+                   <a s=23>==&gt;</a> <a s=24>word_subword</a> (<a s=25>C_RETURN</a> <v>s</v>) (8 <m c=2>*</m> <v>i</v>,8) :<a s=28>byte</a> =
+                       <a s=24>word_subword</a> <v>a</v> (8 <m c=2>*</m> (7 <m c=3>-</m> <v>i</v>),8))
+          (<a s=32>MAYCHANGE</a> [<a s=59>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI)`</t>,
+  <a s=65>MATCH_ACCEPT_TAC</a>(<a s=66>ADD_IBT_RULE</a> <a s=58>WORD_BYTEREVERSE_NOIBT_SUBROUTINE_CORRECT</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness of Windows ABI version.                                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=67>word_bytereverse_windows_mc</d> = <a s=68>define_from_elf</a>
+   <g>"word_bytereverse_windows_mc"</g> <g>"x86/generic/word_bytereverse.obj"</g>;;
+
+<k>let</k> <d s=69>word_bytereverse_windows_tmc</d> = <a s=4>define_trimmed</a> <g>"word_bytereverse_windows_tmc"</g> <a s=67>word_bytereverse_windows_mc</a>;;
+
+<k>let</k> <d s=70>WORD_BYTEREVERSE_NOIBT_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>nonoverlapping</a> (<a s=72>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16) (<a s=13>word</a> <v>pc</v>,<a s=73>LENGTH</a> word_bytereverse_windows_tmc)
+        <a s=23>==&gt;</a> <a s=10>ensures</a> <a s=11>x86</a>
+              (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_bytereverse_windows_tmc <a s=15>/\</a>
+                   <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+                   <a s=16>read</a> (memory <a s=60>:&gt;</a> <a s=61>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=74>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+              (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <a s=62>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+                   <a s=9>!</a><v>i</v>. <v>i</v> <m c=1>&lt;</m> 8
+                       <a s=23>==&gt;</a> <a s=24>word_subword</a> (<a s=75>WINDOWS_C_RETURN</a> <v>s</v>) (8 <m c=2>*</m> <v>i</v>,8) :<a s=28>byte</a> =
+                           <a s=24>word_subword</a> <v>a</v> (8 <m c=2>*</m> (7 <m c=3>-</m> <v>i</v>),8))
+              (<a s=32>MAYCHANGE</a> [<a s=59>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=32>MAYCHANGE</a> [memory <a s=60>:&gt;</a> bytes(<a s=72>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16)])`</t>,
+  <a s=76>WINDOWS_X86_WRAP_NOSTACK_TAC</a>
+    <a s=69>word_bytereverse_windows_tmc</a> <a s=3>word_bytereverse_tmc</a> <a s=7>WORD_BYTEREVERSE_CORRECT</a>);;
+
+<k>let</k> <d s=77>WORD_BYTEREVERSE_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=8>prove</a>
+ (<t>`<a s=9>!</a><v>a</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=71>nonoverlapping</a> (<a s=72>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16) (<a s=13>word</a> <v>pc</v>,<a s=73>LENGTH</a> word_bytereverse_windows_mc)
+        <a s=23>==&gt;</a> <a s=10>ensures</a> <a s=11>x86</a>
+              (\<v>s</v>. <a s=12>bytes_loaded</a> <v>s</v> (<a s=13>word</a> <v>pc</v>) word_bytereverse_windows_mc <a s=15>/\</a>
+                   <a s=16>read</a> RIP <v>s</v> = <a s=13>word</a> <v>pc</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=15>/\</a>
+                   <a s=16>read</a> (memory <a s=60>:&gt;</a> <a s=61>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=74>WINDOWS_C_ARGUMENTS</a> [<v>a</v>] <v>s</v>)
+              (\<v>s</v>. <a s=16>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=15>/\</a>
+                   <a s=16>read</a> <a s=59>RSP</a> <v>s</v> = <a s=62>word_add</a> <v>stackpointer</v> (<a s=13>word</a> 8) <a s=15>/\</a>
+                   <a s=9>!</a><v>i</v>. <v>i</v> <m c=1>&lt;</m> 8
+                       <a s=23>==&gt;</a> <a s=24>word_subword</a> (<a s=75>WINDOWS_C_RETURN</a> <v>s</v>) (8 <m c=2>*</m> <v>i</v>,8) :<a s=28>byte</a> =
+                           <a s=24>word_subword</a> <v>a</v> (8 <m c=2>*</m> (7 <m c=3>-</m> <v>i</v>),8))
+              (<a s=32>MAYCHANGE</a> [<a s=59>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=32>MAYCHANGE</a> [memory <a s=60>:&gt;</a> bytes(<a s=72>word_sub</a> <v>stackpointer</v> (<a s=13>word</a> 16),16)])`</t>,
+  <a s=65>MATCH_ACCEPT_TAC</a>(<a s=66>ADD_IBT_RULE</a> <a s=70>WORD_BYTEREVERSE_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a>));;
+
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[1183,""],[1066,"decode.ml.html"],[1192,"x86.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[89,"../../../hol-light/lists.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[105,"../../../hol-light/realax.ml.html"],[97,"../../../hol-light/nums.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[70,"../../../hol-light/equal.ml.html"],[557,"../../common/misc.ml.html"],[536,"../../common/components.ml.html"],[559,"../../common/overlap.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,4028,195],[1,23,1],[2,4053,198],[1,25,2],[3,6704,635],[1,31,3],[4,907,115],[5,244,70],[6,1248,209],[3,4456,1089],[7,21,27],[8,535,956],[9,54,156],[5,98,68],[10,76,51],[3,4476,1091],[11,105,570],[12,49,270],[11,78,565],[13,1767,256],[12,278,274],[5,159,69],[8,3900,1010],[3,4495,1092],[11,130,572],[12,146,271],[8,419,1036],[11,122,571],[13,1764,255],[12,842,281],[6,631,204],[3,128,667],[4,192,19],[4,472,62],[8,422,1039],[14,62,38],[4,134,8],[15,666,55],[3,4475,458],[3,4494,459],[3,4465,457],[3,6181,615],[16,188,33],[4,350,46],[17,1511,45],[4,183,16],[4,538,67],[15,662,53],[16,20,3],[8,434,71],[8,53,7],[18,215,32],[19,194,18],[18,217,34],[8,6523,843],[4,366,47],[1,51,4],[3,132,671],[10,121,54],[20,1831,342],[8,2165,981],[3,6750,637],[1,67,5],[4,574,72],[3,7201,649],[1,87,6],[2,4025,194],[1,90,7],[1,92,8],[21,680,78],[8,2262,982],[9,43,153],[3,4521,1096],[3,4543,1097],[3,6788,640],[1,111,9]];window.HOLDOC_SETS=[[18,19],[20,21,22],[26,27],[29,30,31]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

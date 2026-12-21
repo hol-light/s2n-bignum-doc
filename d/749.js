@@ -1,0 +1,1 @@
+HOLDOC.defs(749,[["value","SAIL_HL_ARM_VECTOR_PERMUTE_VALUE_TAC","","tools/sail/proofs/arm-vector-permute-support.ml:4"],["value","SAIL_HL_ARM_VECTOR_PERMUTE_TAC","","tools/sail/proofs/arm-vector-permute-support.ml:22"],["value","SAIL_HL_ARM_VECTOR_PERMUTE_CLAIM","","tools/sail/proofs/arm-vector-permute-support.ml:42"]]);

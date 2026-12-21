@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>x86/proofs/bignum_mul_p521.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">x86/proofs/bignum_mul_p521.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/x86/proofs/bignum_mul_p521.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (19)</summary><ul class="outline"><li class="k-value"><a href="#L15" title="bignum_mul_p521_mc">bignum_mul_p521_mc</a></li>
+<li class="k-value"><a href="#L599" title="bignum_mul_p521_tmc">bignum_mul_p521_tmc</a></li>
+<li class="k-value"><a href="#L601" title="BIGNUM_MUL_P521_EXEC">BIGNUM_MUL_P521_EXEC</a></li>
+<li class="k-constant"><a href="#L607" title="p_521">p_521</a></li>
+<li class="k-definition"><a href="#L607" title="p_521">p_521</a></li>
+<li class="k-theorem"><a href="#L609" title="BIGNUM_MUL_P521_CORRECT">BIGNUM_MUL_P521_CORRECT</a></li>
+<li class="k-theorem"><a href="#L804" title="BIGNUM_MUL_P521_NOIBT_SUBROUTINE_CORRECT">BIGNUM_MUL_P521_NOIBT_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L829" title="BIGNUM_MUL_P521_SUBROUTINE_CORRECT">BIGNUM_MUL_P521_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L856" title="bignum_mul_p521_windows_mc">bignum_mul_p521_windows_mc</a></li>
+<li class="k-value"><a href="#L859" title="bignum_mul_p521_windows_tmc">bignum_mul_p521_windows_tmc</a></li>
+<li class="k-theorem"><a href="#L861" title="BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_CORRECT">BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a></li>
+<li class="k-theorem"><a href="#L886" title="BIGNUM_MUL_P521_WINDOWS_SUBROUTINE_CORRECT">BIGNUM_MUL_P521_WINDOWS_SUBROUTINE_CORRECT</a></li>
+<li class="k-value"><a href="#L916" title="full_spec">full_spec</a></li>
+<li class="k-value"><a href="#L916" title="public_vars">public_vars</a></li>
+<li class="k-theorem"><a href="#L922" title="BIGNUM_MUL_P521_SAFE">BIGNUM_MUL_P521_SAFE</a></li>
+<li class="k-theorem"><a href="#L953" title="BIGNUM_MUL_P521_NOIBT_SUBROUTINE_SAFE">BIGNUM_MUL_P521_NOIBT_SUBROUTINE_SAFE</a></li>
+<li class="k-theorem"><a href="#L996" title="BIGNUM_MUL_P521_SUBROUTINE_SAFE">BIGNUM_MUL_P521_SUBROUTINE_SAFE</a></li>
+<li class="k-theorem"><a href="#L1040" title="BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_SAFE">BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_SAFE</a></li>
+<li class="k-theorem"><a href="#L1078" title="BIGNUM_MUL_P521_WINDOWS_SUBROUTINE_SAFE">BIGNUM_MUL_P521_WINDOWS_SUBROUTINE_SAFE</a></li></ul></details>
+<details open><summary>Loads (3)</summary><ul><li><a href="base.ml.html">x86/proofs/base.ml</a></li><li><a href="consttime.ml.html">x86/proofs/consttime.ml</a></li><li><a href="subroutine_signatures.ml.html">x86/proofs/subroutine_signatures.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="1111"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(* MULX-based multiplication modulo p_521.                                   *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <a href="base.ml.html"><g>"x86/proofs/base.ml"</g></a>;;
+
+<c>(**** print_literal_from_elf "x86/p521/bignum_mul_p521.o";;
+ ****)</c>
+
+<k>let</k> <d s=1>bignum_mul_p521_mc</d> =
+  <a s=2>define_assert_from_elf</a> <g>"bignum_mul_p521_mc"</g> <g>"x86/p521/bignum_mul_p521.o"</g>
+[
+  0xf3; 0x0f; 0x1e; 0xfa;  <c>(* ENDBR64 *)</c>
+  0x55;                    <c>(* PUSH (% rbp) *)</c>
+  0x53;                    <c>(* PUSH (% rbx) *)</c>
+  0x41; 0x54;              <c>(* PUSH (% r12) *)</c>
+  0x41; 0x55;              <c>(* PUSH (% r13) *)</c>
+  0x41; 0x56;              <c>(* PUSH (% r14) *)</c>
+  0x41; 0x57;              <c>(* PUSH (% r15) *)</c>
+  0x48; 0x83; 0xec; 0x40;  <c>(* SUB (% rsp) (Imm8 (word 64)) *)</c>
+  0x48; 0x89; 0xd1;        <c>(* MOV (% rcx) (% rdx) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0x48; 0x8b; 0x11;        <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,0))) *)</c>
+  0xc4; 0x62; 0xbb; 0xf6; 0x0e;
+                           <c>(* MULX4 (% r9,% r8) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x4c; 0x89; 0x04; 0x24;  <c>(* MOV (Memop Quadword (%% (rsp,0))) (% r8) *)</c>
+  0xc4; 0x62; 0xe3; 0xf6; 0x56; 0x08;
+                           <c>(* MULX4 (% r10,% rbx) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x49; 0x11; 0xd9;        <c>(* ADC (% r9) (% rbx) *)</c>
+  0xc4; 0x62; 0xe3; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% r11,% rbx) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x49; 0x11; 0xda;        <c>(* ADC (% r10) (% rbx) *)</c>
+  0xc4; 0x62; 0xe3; 0xf6; 0x66; 0x18;
+                           <c>(* MULX4 (% r12,% rbx) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x49; 0x11; 0xdb;        <c>(* ADC (% r11) (% rbx) *)</c>
+  0xc4; 0x62; 0xe3; 0xf6; 0x6e; 0x20;
+                           <c>(* MULX4 (% r13,% rbx) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x49; 0x11; 0xdc;        <c>(* ADC (% r12) (% rbx) *)</c>
+  0xc4; 0x62; 0xe3; 0xf6; 0x76; 0x28;
+                           <c>(* MULX4 (% r14,% rbx) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x49; 0x11; 0xdd;        <c>(* ADC (% r13) (% rbx) *)</c>
+  0xc4; 0x62; 0xe3; 0xf6; 0x7e; 0x30;
+                           <c>(* MULX4 (% r15,% rbx) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x49; 0x11; 0xde;        <c>(* ADC (% r14) (% rbx) *)</c>
+  0xc4; 0x62; 0xe3; 0xf6; 0x46; 0x38;
+                           <c>(* MULX4 (% r8,% rbx) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x49; 0x11; 0xdf;        <c>(* ADC (% r15) (% rbx) *)</c>
+  0x49; 0x11; 0xe8;        <c>(* ADC (% r8) (% rbp) *)</c>
+  0x48; 0x8b; 0x51; 0x08;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,8))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0x4c; 0x89; 0x4c; 0x24; 0x08;
+                           <c>(* MOV (Memop Quadword (%% (rsp,8))) (% r9) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xc3;
+                           <c>(* ADOX (% r8) (% rbx) *)</c>
+  0xc4; 0x62; 0xfb; 0xf6; 0x4e; 0x38;
+                           <c>(* MULX4 (% r9,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcd;
+                           <c>(* ADOX (% r9) (% rbp) *)</c>
+  0x49; 0x11; 0xe9;        <c>(* ADC (% r9) (% rbp) *)</c>
+  0x48; 0x8b; 0x51; 0x10;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,16))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0x4c; 0x89; 0x54; 0x24; 0x10;
+                           <c>(* MOV (Memop Quadword (%% (rsp,16))) (% r10) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xc3;
+                           <c>(* ADOX (% r8) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0x62; 0xfb; 0xf6; 0x56; 0x38;
+                           <c>(* MULX4 (% r10,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd5;
+                           <c>(* ADOX (% r10) (% rbp) *)</c>
+  0x49; 0x11; 0xea;        <c>(* ADC (% r10) (% rbp) *)</c>
+  0x48; 0x8b; 0x51; 0x18;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,24))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0x4c; 0x89; 0x5c; 0x24; 0x18;
+                           <c>(* MOV (Memop Quadword (%% (rsp,24))) (% r11) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xc3;
+                           <c>(* ADOX (% r8) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0xc4; 0x62; 0xfb; 0xf6; 0x5e; 0x38;
+                           <c>(* MULX4 (% r11,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdd;
+                           <c>(* ADOX (% r11) (% rbp) *)</c>
+  0x49; 0x11; 0xeb;        <c>(* ADC (% r11) (% rbp) *)</c>
+  0x48; 0x8b; 0x51; 0x20;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,32))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0x4c; 0x89; 0x64; 0x24; 0x20;
+                           <c>(* MOV (Memop Quadword (%% (rsp,32))) (% r12) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xc3;
+                           <c>(* ADOX (% r8) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0xc4; 0x62; 0xfb; 0xf6; 0x66; 0x38;
+                           <c>(* MULX4 (% r12,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe5;
+                           <c>(* ADOX (% r12) (% rbp) *)</c>
+  0x49; 0x11; 0xec;        <c>(* ADC (% r12) (% rbp) *)</c>
+  0x48; 0x8b; 0x51; 0x28;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,40))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0x4c; 0x89; 0x6c; 0x24; 0x28;
+                           <c>(* MOV (Memop Quadword (%% (rsp,40))) (% r13) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xc3;
+                           <c>(* ADOX (% r8) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0xc4; 0x62; 0xfb; 0xf6; 0x6e; 0x38;
+                           <c>(* MULX4 (% r13,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xed;
+                           <c>(* ADOX (% r13) (% rbp) *)</c>
+  0x49; 0x11; 0xed;        <c>(* ADC (% r13) (% rbp) *)</c>
+  0x48; 0x8b; 0x51; 0x30;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,48))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0x4c; 0x89; 0x74; 0x24; 0x30;
+                           <c>(* MOV (Memop Quadword (%% (rsp,48))) (% r14) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xc3;
+                           <c>(* ADOX (% r8) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0xc4; 0x62; 0xfb; 0xf6; 0x76; 0x38;
+                           <c>(* MULX4 (% r14,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf5;
+                           <c>(* ADOX (% r14) (% rbp) *)</c>
+  0x49; 0x11; 0xee;        <c>(* ADC (% r14) (% rbp) *)</c>
+  0x48; 0x8b; 0x51; 0x38;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,56))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xc3;
+                           <c>(* ADOX (% r8) (% rbx) *)</c>
+  0x4c; 0x89; 0x7c; 0x24; 0x38;
+                           <c>(* MOV (Memop Quadword (%% (rsp,56))) (% r15) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0xc4; 0x62; 0xfb; 0xf6; 0x7e; 0x38;
+                           <c>(* MULX4 (% r15,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfd;
+                           <c>(* ADOX (% r15) (% rbp) *)</c>
+  0x49; 0x11; 0xef;        <c>(* ADC (% r15) (% rbp) *)</c>
+  0x48; 0x8b; 0x56; 0x40;  <c>(* MOV (% rdx) (Memop Quadword (%% (rsi,64))) *)</c>
+  0x31; 0xed;              <c>(* XOR (% ebp) (% ebp) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x19;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x59; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x59; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x59; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x59; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x59; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x59; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x59; 0x38;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rcx,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x48; 0x0f; 0x38; 0xf6; 0xdd;
+                           <c>(* ADOX (% rbx) (% rbp) *)</c>
+  0x48; 0x11; 0xdd;        <c>(* ADC (% rbp) (% rbx) *)</c>
+  0x48; 0x8b; 0x51; 0x40;  <c>(* MOV (% rdx) (Memop Quadword (%% (rcx,64))) *)</c>
+  0x31; 0xc0;              <c>(* XOR (% eax) (% eax) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x1e;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,0))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc0;
+                           <c>(* ADCX (% r8) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xcb;
+                           <c>(* ADOX (% r9) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x08;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,8))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xc8;
+                           <c>(* ADCX (% r9) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xd3;
+                           <c>(* ADOX (% r10) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x10;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,16))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd0;
+                           <c>(* ADCX (% r10) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xdb;
+                           <c>(* ADOX (% r11) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x18;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,24))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xd8;
+                           <c>(* ADCX (% r11) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xe3;
+                           <c>(* ADOX (% r12) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x20;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,32))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe0;
+                           <c>(* ADCX (% r12) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% r13) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x28;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,40))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xe8;
+                           <c>(* ADCX (% r13) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xf3;
+                           <c>(* ADOX (% r14) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x30;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,48))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf0;
+                           <c>(* ADCX (% r14) (% rax) *)</c>
+  0xf3; 0x4c; 0x0f; 0x38; 0xf6; 0xfb;
+                           <c>(* ADOX (% r15) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x38;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,56))) *)</c>
+  0x66; 0x4c; 0x0f; 0x38; 0xf6; 0xf8;
+                           <c>(* ADCX (% r15) (% rax) *)</c>
+  0xf3; 0x48; 0x0f; 0x38; 0xf6; 0xeb;
+                           <c>(* ADOX (% rbp) (% rbx) *)</c>
+  0xc4; 0xe2; 0xfb; 0xf6; 0x5e; 0x40;
+                           <c>(* MULX4 (% rbx,% rax) (% rdx,Memop Quadword (%% (rsi,64))) *)</c>
+  0x48; 0x11; 0xc5;        <c>(* ADC (% rbp) (% rax) *)</c>
+  0x4c; 0x89; 0xc0;        <c>(* MOV (% rax) (% r8) *)</c>
+  0x48; 0x25; 0xff; 0x01; 0x00; 0x00;
+                           <c>(* AND (% rax) (Imm32 (word 511)) *)</c>
+  0x4d; 0x0f; 0xac; 0xc8; 0x09;
+                           <c>(* SHRD (% r8) (% r9) (Imm8 (word 9)) *)</c>
+  0x4d; 0x0f; 0xac; 0xd1; 0x09;
+                           <c>(* SHRD (% r9) (% r10) (Imm8 (word 9)) *)</c>
+  0x4d; 0x0f; 0xac; 0xda; 0x09;
+                           <c>(* SHRD (% r10) (% r11) (Imm8 (word 9)) *)</c>
+  0x4d; 0x0f; 0xac; 0xe3; 0x09;
+                           <c>(* SHRD (% r11) (% r12) (Imm8 (word 9)) *)</c>
+  0x4d; 0x0f; 0xac; 0xec; 0x09;
+                           <c>(* SHRD (% r12) (% r13) (Imm8 (word 9)) *)</c>
+  0x4d; 0x0f; 0xac; 0xf5; 0x09;
+                           <c>(* SHRD (% r13) (% r14) (Imm8 (word 9)) *)</c>
+  0x4d; 0x0f; 0xac; 0xfe; 0x09;
+                           <c>(* SHRD (% r14) (% r15) (Imm8 (word 9)) *)</c>
+  0x49; 0x0f; 0xac; 0xef; 0x09;
+                           <c>(* SHRD (% r15) (% rbp) (Imm8 (word 9)) *)</c>
+  0x48; 0xc1; 0xed; 0x09;  <c>(* SHR (% rbp) (Imm8 (word 9)) *)</c>
+  0x48; 0x01; 0xc5;        <c>(* ADD (% rbp) (% rax) *)</c>
+  0xf9;                    <c>(* STCF *)</c>
+  0x4c; 0x13; 0x04; 0x24;  <c>(* ADC (% r8) (Memop Quadword (%% (rsp,0))) *)</c>
+  0x4c; 0x13; 0x4c; 0x24; 0x08;
+                           <c>(* ADC (% r9) (Memop Quadword (%% (rsp,8))) *)</c>
+  0x4c; 0x13; 0x54; 0x24; 0x10;
+                           <c>(* ADC (% r10) (Memop Quadword (%% (rsp,16))) *)</c>
+  0x4c; 0x13; 0x5c; 0x24; 0x18;
+                           <c>(* ADC (% r11) (Memop Quadword (%% (rsp,24))) *)</c>
+  0x4c; 0x13; 0x64; 0x24; 0x20;
+                           <c>(* ADC (% r12) (Memop Quadword (%% (rsp,32))) *)</c>
+  0x4c; 0x13; 0x6c; 0x24; 0x28;
+                           <c>(* ADC (% r13) (Memop Quadword (%% (rsp,40))) *)</c>
+  0x4c; 0x13; 0x74; 0x24; 0x30;
+                           <c>(* ADC (% r14) (Memop Quadword (%% (rsp,48))) *)</c>
+  0x4c; 0x13; 0x7c; 0x24; 0x38;
+                           <c>(* ADC (% r15) (Memop Quadword (%% (rsp,56))) *)</c>
+  0x48; 0x81; 0xd5; 0x00; 0xfe; 0xff; 0xff;
+                           <c>(* ADC (% rbp) (Imm32 (word 4294966784)) *)</c>
+  0xf5;                    <c>(* CMC *)</c>
+  0x49; 0x83; 0xd8; 0x00;  <c>(* SBB (% r8) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x07;        <c>(* MOV (Memop Quadword (%% (rdi,0))) (% r8) *)</c>
+  0x49; 0x83; 0xd9; 0x00;  <c>(* SBB (% r9) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x4f; 0x08;  <c>(* MOV (Memop Quadword (%% (rdi,8))) (% r9) *)</c>
+  0x49; 0x83; 0xda; 0x00;  <c>(* SBB (% r10) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x57; 0x10;  <c>(* MOV (Memop Quadword (%% (rdi,16))) (% r10) *)</c>
+  0x49; 0x83; 0xdb; 0x00;  <c>(* SBB (% r11) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x5f; 0x18;  <c>(* MOV (Memop Quadword (%% (rdi,24))) (% r11) *)</c>
+  0x49; 0x83; 0xdc; 0x00;  <c>(* SBB (% r12) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x67; 0x20;  <c>(* MOV (Memop Quadword (%% (rdi,32))) (% r12) *)</c>
+  0x49; 0x83; 0xdd; 0x00;  <c>(* SBB (% r13) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x6f; 0x28;  <c>(* MOV (Memop Quadword (%% (rdi,40))) (% r13) *)</c>
+  0x49; 0x83; 0xde; 0x00;  <c>(* SBB (% r14) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x77; 0x30;  <c>(* MOV (Memop Quadword (%% (rdi,48))) (% r14) *)</c>
+  0x49; 0x83; 0xdf; 0x00;  <c>(* SBB (% r15) (Imm8 (word 0)) *)</c>
+  0x4c; 0x89; 0x7f; 0x38;  <c>(* MOV (Memop Quadword (%% (rdi,56))) (% r15) *)</c>
+  0x48; 0x83; 0xdd; 0x00;  <c>(* SBB (% rbp) (Imm8 (word 0)) *)</c>
+  0x48; 0x81; 0xe5; 0xff; 0x01; 0x00; 0x00;
+                           <c>(* AND (% rbp) (Imm32 (word 511)) *)</c>
+  0x48; 0x89; 0x6f; 0x40;  <c>(* MOV (Memop Quadword (%% (rdi,64))) (% rbp) *)</c>
+  0x48; 0x83; 0xc4; 0x40;  <c>(* ADD (% rsp) (Imm8 (word 64)) *)</c>
+  0x41; 0x5f;              <c>(* POP (% r15) *)</c>
+  0x41; 0x5e;              <c>(* POP (% r14) *)</c>
+  0x41; 0x5d;              <c>(* POP (% r13) *)</c>
+  0x41; 0x5c;              <c>(* POP (% r12) *)</c>
+  0x5b;                    <c>(* POP (% rbx) *)</c>
+  0x5d;                    <c>(* POP (% rbp) *)</c>
+  0xc3                     <c>(* RET *)</c>
+];;
+
+<k>let</k> <d s=3>bignum_mul_p521_tmc</d> = <a s=4>define_trimmed</a> <g>"bignum_mul_p521_tmc"</g> <a s=1>bignum_mul_p521_mc</a>;;
+
+<k>let</k> <d s=5>BIGNUM_MUL_P521_EXEC</d> = <a s=6>X86_MK_CORE_EXEC_RULE</a> <a s=3>bignum_mul_p521_tmc</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Proof.                                                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=7>p_521</d> = <m c=0>new_definition</m> <t>`<d s=10>p_521</d> = 6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057151`</t>;;
+
+<k>let</k> <d s=11>BIGNUM_MUL_P521_CORRECT</d> = <a s=12>prove</a>
+ (<t>`<a s=13>!</a><v>z</v> <v>x</v> <v>y</v> <v>a</v> <v>b</v> <v>pc</v> <v>stackpointer</v>.
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>stackpointer</v>,64))
+            [(<a s=16>word</a> <v>pc</v>,0x6a7); (<v>z</v>,8 <m c=1>*</m> 9); (<v>x</v>,8 <m c=1>*</m> 9); (<v>y</v>,8 <m c=1>*</m> 9)] <a s=19>/\</a>
+        <a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9) (<a s=16>word</a> <v>pc</v>,0x6a7)
+        <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+             (\<v>s</v>. <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) (<a s=24>BUTLAST</a> bignum_mul_p521_tmc) <a s=19>/\</a>
+                  <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a>(<v>pc</v> <m c=2>+</m> 0x0e) <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                  <a s=29>C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>x</v>,9) <v>s</v> = <v>a</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>y</v>,9) <v>s</v> = <v>b</v>)
+             (\<v>s</v>. <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> (<v>pc</v> <m c=2>+</m> 0x698) <a s=19>/\</a>
+                  (<v>a</v> <m c=3>&lt;</m> <a s=10>p_521</a> <a s=19>/\</a> <v>b</v> <m c=3>&lt;</m> <a s=10>p_521</a>
+                   <a s=20>==&gt;</a> <a s=30>bignum_from_memory</a> (<v>z</v>,9) <v>s</v> = (<v>a</v> <m c=1>*</m> <v>b</v>) MOD <a s=10>p_521</a>))
+             (<a s=34>MAYCHANGE</a> [RIP; <a s=35>RAX</a>; <a s=36>RBP</a>; <a s=37>RBX</a>; <a s=38>RCX</a>; <a s=39>RDX</a>;
+                         <a s=40>R8</a>; <a s=41>R9</a>; <a s=42>R10</a>; <a s=43>R11</a>; <a s=44>R12</a>; <a s=45>R13</a>; <a s=46>R14</a>; <a s=47>R15</a>] ,,
+              <a s=34>MAYCHANGE</a> [memory <a s=48>:&gt;</a> bytes(<v>z</v>,8 <m c=1>*</m> 9);
+                         memory <a s=48>:&gt;</a> bytes(<v>stackpointer</v>,64)] ,,
+              <a s=34>MAYCHANGE</a> <a s=49>SOME_FLAGS</a> ,, <a s=34>MAYCHANGE</a> [events])`</t>,
+  <a s=50>MAP_EVERY</a> <a s=51>X_GEN_TAC</a>
+   [<t>`z:<a s=52>int64</a>`</t>; <t>`x:<a s=52>int64</a>`</t>; <t>`y:<a s=52>int64</a>`</t>; <t>`a:<a s=53>num</a>`</t>; <t>`b:<a s=53>num</a>`</t>;
+     <t>`pc:<a s=53>num</a>`</t>; <t>`stackpointer:<a s=52>int64</a>`</t>] <a s=54>THEN</a>
+  <a s=55>REWRITE_TAC</a>[<a s=56>ALL</a>; <a s=57>C_ARGUMENTS</a>; <a s=58>SOME_FLAGS</a>; <a s=59>NONOVERLAPPING_CLAUSES</a>] <a s=54>THEN</a>
+  <a s=60>DISCH_THEN</a>(<a s=61>REPEAT_TCL</a> <a s=62>CONJUNCTS_THEN</a> <a s=63>ASSUME_TAC</a>) <a s=54>THEN</a>
+
+  <c>(*** Globalize the a &lt; p_521 /\ b &lt; p_521 assumption for simplicity ***)</c>
+
+  <a s=64>ASM_CASES_TAC</a> <t>`a <m c=3>&lt;</m> <a s=10>p_521</a> <a s=19>/\</a> b <m c=3>&lt;</m> <a s=10>p_521</a>`</t> <a s=65>THENL</a>
+   [<a s=66>ASM_REWRITE_TAC</a>[] <a s=54>THEN</a> <a s=67>FIRST_X_ASSUM</a>(<a s=62>CONJUNCTS_THEN</a> <a s=63>ASSUME_TAC</a>);
+    <a s=68>X86_SIM_TAC</a> <a s=5>BIGNUM_MUL_P521_EXEC</a> (1<a s=69>--</a>313)] <a s=54>THEN</a>
+
+  <c>(*** Digitize, deduce the bound on the top words ***)</c>
+
+  <a s=70>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=54>THEN</a>
+  <a s=71>BIGNUM_LDIGITIZE_TAC</a> <g>"x_"</g> <t>`<a s=30>bignum_from_memory</a> (x,9) s0`</t> <a s=54>THEN</a>
+  <a s=71>BIGNUM_LDIGITIZE_TAC</a> <g>"y_"</g> <t>`<a s=30>bignum_from_memory</a> (y,9) s0`</t> <a s=54>THEN</a>
+  <a s=72>SUBGOAL_THEN</a>
+   <t>`a DIV 2 <a s=73>EXP</a> 512 <m c=3>&lt;</m> 2 <a s=73>EXP</a> 9 <a s=19>/\</a> b DIV 2 <a s=73>EXP</a> 512 <m c=3>&lt;</m> 2 <a s=73>EXP</a> 9`</t>
+  <a s=74>MP_TAC</a> <a s=65>THENL</a>
+   [<a s=50>MAP_EVERY</a> <a s=75>UNDISCH_TAC</a> [<t>`a <m c=3>&lt;</m> <a s=10>p_521</a>`</t>; <t>`b <m c=3>&lt;</m> <a s=10>p_521</a>`</t>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=7>p_521</a>] <a s=54>THEN</a> <a s=76>ARITH_TAC</a>;
+    <a s=50>MAP_EVERY</a> <a s=77>EXPAND_TAC</a> [<g>"a"</g>; <g>"b"</g>] <a s=54>THEN</a>
+    <a s=78>CONV_TAC</a>(<a s=79>LAND_CONV</a>(<a s=80>ONCE_DEPTH_CONV</a> <a s=81>BIGNUM_OF_WORDLIST_DIV_CONV</a>)) <a s=54>THEN</a>
+    <a s=66>ASM_REWRITE_TAC</a>[] <a s=54>THEN</a> <a s=82>STRIP_TAC</a>] <a s=54>THEN</a>
+
+  <c>(*** Simulate the initial multiplication ***)</c>
+
+  <a s=83>X86_ACCSTEPS_TAC</a> <a s=5>BIGNUM_MUL_P521_EXEC</a> (1<a s=69>--</a>271) (1<a s=69>--</a>271) <a s=54>THEN</a>
+
+  <c>(*** Introduce more systematic names for the high part digits ***)</c>
+
+  <a s=84>REABBREV_TAC</a> <t>`h0 = <a s=25>read</a> <a s=40>R8</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h1 = <a s=25>read</a> <a s=41>R9</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h2 = <a s=25>read</a> <a s=42>R10</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h3 = <a s=25>read</a> <a s=43>R11</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h4 = <a s=25>read</a> <a s=44>R12</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h5 = <a s=25>read</a> <a s=45>R13</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h6 = <a s=25>read</a> <a s=46>R14</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h7 = <a s=25>read</a> <a s=47>R15</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+  <a s=84>REABBREV_TAC</a> <t>`h8 = <a s=25>read</a> <a s=36>RBP</a> s271`</t> <a s=54>THEN</a> <a s=85>POP_ASSUM</a> <a s=86>SUBST_ALL_TAC</a> <a s=54>THEN</a>
+
+  <c>(*** Show that the core multiplication operation is correct ***)</c>
+
+  <a s=72>SUBGOAL_THEN</a>
+   <t>`2 <a s=73>EXP</a> 512 <m c=1>*</m> <a s=87>bignum_of_wordlist</a>[h0;h1;h2;h3;h4;h5;h6;h7;h8] <m c=2>+</m>
+    <a s=30>bignum_from_memory</a>(stackpointer,8) s271 =
+    a <m c=1>*</m> b`</t>
+  <a s=63>ASSUME_TAC</a> <a s=65>THENL</a>
+   [<a s=78>CONV_TAC</a>(<a s=80>ONCE_DEPTH_CONV</a> <a s=88>BIGNUM_LEXPAND_CONV</a>) <a s=54>THEN</a>
+    <a s=66>ASM_REWRITE_TAC</a>[<a s=89>GSYM</a> <a s=90>REAL_OF_NUM_CLAUSES</a>; <a s=91>bignum_of_wordlist</a>] <a s=54>THEN</a>
+    <a s=92>MATCH_MP_TAC</a> <a s=93>EQUAL_FROM_CONGRUENT_REAL</a> <a s=54>THEN</a>
+    <a s=50>MAP_EVERY</a> <a s=94>EXISTS_TAC</a> [<t>`1088`</t>; <t>`<m c=4>&amp;</m>0:<a s=97>real</a>`</t>] <a s=54>THEN</a>
+    <a s=98>CONJ_TAC</a> <a s=65>THENL</a> [<a s=99>BOUNDER_TAC</a>[]; <a s=100>ALL_TAC</a>] <a s=54>THEN</a> <a s=98>CONJ_TAC</a> <a s=65>THENL</a>
+     [<a s=55>REWRITE_TAC</a>[<a s=90>REAL_OF_NUM_CLAUSES</a>; <a s=101>LE_0</a>] <a s=54>THEN</a>
+      <a s=55>REWRITE_TAC</a>[<a s=102>EXP_2</a>; <a s=103>ARITH_RULE</a> <t>`2 <a s=73>EXP</a> 1088 = 2 <a s=73>EXP</a> 544 <a s=73>EXP</a> 2`</t>] <a s=54>THEN</a>
+      <a s=92>MATCH_MP_TAC</a> <a s=104>LT_MULT2</a> <a s=54>THEN</a>
+      <a s=50>MAP_EVERY</a> <a s=75>UNDISCH_TAC</a> [<t>`a <m c=3>&lt;</m> <a s=10>p_521</a>`</t>; <t>`b <m c=3>&lt;</m> <a s=10>p_521</a>`</t>] <a s=54>THEN</a>
+      <a s=55>REWRITE_TAC</a>[<a s=7>p_521</a>] <a s=54>THEN</a> <a s=76>ARITH_TAC</a>;
+      <a s=55>REWRITE_TAC</a>[<a s=105>INTEGER_CLOSED</a>]] <a s=54>THEN</a>
+    <a s=50>MAP_EVERY</a> <a s=77>EXPAND_TAC</a> [<g>"a"</g>; <g>"b"</g>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=89>GSYM</a> <a s=90>REAL_OF_NUM_CLAUSES</a>; <a s=91>bignum_of_wordlist</a>] <a s=54>THEN</a>
+    <a s=106>ACCUMULATOR_ASSUM_LIST</a>(<a s=74>MP_TAC</a> <a s=107>o</a> <a s=108>end_itlist</a> <a s=109>CONJ</a> <a s=107>o</a> <a s=110>DESUM_RULE</a>) <a s=54>THEN</a>
+    <a s=60>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=55>REWRITE_TAC</a>[<a href="#L692">th</a>]) <a s=54>THEN</a>
+    <a s=78>CONV_TAC</a>(<a s=111>RAND_CONV</a> <m c=5>REAL_POLY_CONV</m>) <a s=54>THEN</a>
+    <a s=114>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=74>MP_TAC</a> <a s=107>o</a> <a s=108>end_itlist</a> <a s=109>CONJ</a> <a s=107>o</a>
+      <a s=115>filter</a> (<a s=116>is_ratconst</a> <a s=107>o</a> <a s=117>rand</a> <a s=107>o</a> <a s=118>concl</a>) <a s=107>o</a> <a s=119>DECARRY_RULE</a>) <a s=54>THEN</a>
+    <a s=60>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=55>REWRITE_TAC</a>[<a href="#L696">th</a>]) <a s=54>THEN</a> <a s=120>REAL_INTEGER_TAC</a>;
+    <a s=114>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=121>K</a> <a s=100>ALL_TAC</a>) <a s=54>THEN</a>
+    <a s=122>RULE_ASSUM_TAC</a>(<a s=123>REWRITE_RULE</a>[<a s=124>BIGNUM_FROM_MEMORY_BYTES</a>])] <a s=54>THEN</a>
+
+  <c>(*** Now simulate the rotation part ***)</c>
+
+  <a s=125>X86_STEPS_TAC</a> <a s=5>BIGNUM_MUL_P521_EXEC</a> (272<a s=69>--</a>283) <a s=54>THEN</a>
+
+  <c>(*** Break up into high and low parts ***)</c>
+
+  <a s=126>ABBREV_TAC</a> <t>`h = (a <m c=1>*</m> b) DIV 2 <a s=73>EXP</a> 521`</t> <a s=54>THEN</a>
+  <a s=126>ABBREV_TAC</a> <t>`l = (a <m c=1>*</m> b) MOD 2 <a s=73>EXP</a> 521`</t> <a s=54>THEN</a>
+  <a s=72>SUBGOAL_THEN</a> <t>`h <m c=3>&lt;</m> <a s=10>p_521</a> <a s=19>/\</a> l <m c=6>&lt;=</m> <a s=10>p_521</a>`</t> <a s=129>STRIP_ASSUME_TAC</a> <a s=65>THENL</a>
+   [<a s=50>MAP_EVERY</a> <a s=77>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>] <a s=54>THEN</a> <a s=55>REWRITE_TAC</a>[<a s=7>p_521</a>] <a s=54>THEN</a>
+    <a s=98>CONJ_TAC</a> <a s=65>THENL</a> [<a s=100>ALL_TAC</a>; <a s=76>ARITH_TAC</a>] <a s=54>THEN</a>
+    <a s=130>SIMP_TAC</a>[<a s=131>RDIV_LT_EQ</a>; <a s=132>EXP_EQ_0</a>; <a s=133>ARITH_EQ</a>] <a s=54>THEN</a>
+    <a s=134>TRANS_TAC</a> <a s=135>LET_TRANS</a> <t>`(<a s=10>p_521</a> <m c=7>-</m> 1) <a s=73>EXP</a> 2`</t> <a s=54>THEN</a>
+    <a s=98>CONJ_TAC</a> <a s=65>THENL</a> [<a s=100>ALL_TAC</a>; <a s=55>REWRITE_TAC</a>[<a s=7>p_521</a>] <a s=54>THEN</a> <a s=76>ARITH_TAC</a>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=102>EXP_2</a>] <a s=54>THEN</a> <a s=92>MATCH_MP_TAC</a> <a s=139>LE_MULT2</a> <a s=54>THEN</a> <a s=98>CONJ_TAC</a> <a s=54>THEN</a>
+    <a s=92>MATCH_MP_TAC</a>(<a s=103>ARITH_RULE</a> <t>`x <m c=3>&lt;</m> n <a s=20>==&gt;</a> x <m c=6>&lt;=</m> n <m c=7>-</m> 1`</t>) <a s=54>THEN</a> <a s=66>ASM_REWRITE_TAC</a>[];
+    <a s=100>ALL_TAC</a>] <a s=54>THEN</a>
+  <a s=72>SUBGOAL_THEN</a> <t>`(a <m c=1>*</m> b) MOD <a s=10>p_521</a> = (h <m c=2>+</m> l) MOD <a s=10>p_521</a>`</t> <a s=140>SUBST1_TAC</a> <a s=65>THENL</a>
+   [<a s=140>SUBST1_TAC</a>(<a s=141>SYM</a>(<a s=142>SPECL</a>
+     [<t>`a <m c=1>*</m> b:<a s=53>num</a>`</t>; <t>`2 <a s=73>EXP</a> 521`</t>] (<a s=143>CONJUNCT2</a> <a s=144>DIVISION_SIMP</a>))) <a s=54>THEN</a>
+    <a s=66>ASM_REWRITE_TAC</a>[<a s=89>GSYM</a> <a s=145>CONG</a>] <a s=54>THEN</a> <a s=92>MATCH_MP_TAC</a>(<a s=146>NUMBER_RULE</a>
+     <t>`(e <a s=147>==</a> 1) (<m c=8>mod</m> p) <a s=20>==&gt;</a> (e <m c=1>*</m> h <m c=2>+</m> l <a s=147>==</a> h <m c=2>+</m> l) (<m c=8>mod</m> p)`</t>) <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=145>CONG</a>; <a s=7>p_521</a>] <a s=54>THEN</a> <a s=76>ARITH_TAC</a>;
+    <a s=100>ALL_TAC</a>] <a s=54>THEN</a>
+  <a s=72>SUBGOAL_THEN</a>
+   <t>`(a <m c=1>*</m> b) DIV 2 <a s=73>EXP</a> 521 =
+    <a s=87>bignum_of_wordlist</a>
+     [<a s=150>word_subword</a> (<a s=151>word_join</a> (h1:<a s=52>int64</a>) h0:<a s=152>int128</a>) (9,64);
+      <a s=150>word_subword</a> (<a s=151>word_join</a> (h2:<a s=52>int64</a>) h1:<a s=152>int128</a>) (9,64);
+      <a s=150>word_subword</a> (<a s=151>word_join</a> (h3:<a s=52>int64</a>) h2:<a s=152>int128</a>) (9,64);
+      <a s=150>word_subword</a> (<a s=151>word_join</a> (h4:<a s=52>int64</a>) h3:<a s=152>int128</a>) (9,64);
+      <a s=150>word_subword</a> (<a s=151>word_join</a> (h5:<a s=52>int64</a>) h4:<a s=152>int128</a>) (9,64);
+      <a s=150>word_subword</a> (<a s=151>word_join</a> (h6:<a s=52>int64</a>) h5:<a s=152>int128</a>) (9,64);
+      <a s=150>word_subword</a> (<a s=151>word_join</a> (h7:<a s=52>int64</a>) h6:<a s=152>int128</a>) (9,64);
+      <a s=150>word_subword</a> (<a s=151>word_join</a> (h8:<a s=52>int64</a>) h7:<a s=152>int128</a>) (9,64);
+      <a s=153>word_ushr</a> h8 9] <a s=19>/\</a>
+    (a <m c=1>*</m> b) MOD 2 <a s=73>EXP</a> 521 =
+    2 <a s=73>EXP</a> 512 <m c=1>*</m> <a s=154>val</a>(<a s=155>word_and</a> h0 (<a s=16>word</a> 511):<a s=52>int64</a>) <m c=2>+</m>
+    <a s=87>bignum_of_wordlist</a>
+     [mullo_s4; sum_s24; sum_s52; sum_s80; sum_s108; sum_s136; sum_s164;
+      sum_s192]`</t>
+  (<a s=62>CONJUNCTS_THEN</a> <a s=86>SUBST_ALL_TAC</a>) <a s=65>THENL</a>
+   [<a s=92>MATCH_MP_TAC</a> <a s=156>DIVMOD_UNIQ</a> <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=157>VAL_WORD_AND_MASK_WORD</a>; <a s=103>ARITH_RULE</a> <t>`511 = 2 <a s=73>EXP</a> 9 <m c=7>-</m> 1`</t>] <a s=54>THEN</a>
+    <a s=98>CONJ_TAC</a> <a s=65>THENL</a>
+     [<a s=67>FIRST_X_ASSUM</a>(<k>fun</k> th -&gt; <a s=158>GEN_REWRITE_TAC</a> <a s=79>LAND_CONV</a> [<a s=141>SYM</a> <a href="#L745">th</a>]) <a s=54>THEN</a>
+      <a s=78>CONV_TAC</a>(<a s=80>ONCE_DEPTH_CONV</a> <a s=88>BIGNUM_LEXPAND_CONV</a>) <a s=54>THEN</a>
+      <a s=66>ASM_REWRITE_TAC</a>[<a s=159>ADD_ASSOC</a>; <a s=160>EQ_ADD_RCANCEL</a>] <a s=54>THEN</a>
+      <a s=55>REWRITE_TAC</a>[<a s=91>bignum_of_wordlist</a>; <a s=161>VAL_WORD_USHR</a>] <a s=54>THEN</a>
+      <a s=130>SIMP_TAC</a>[<a s=162>VAL_WORD_SUBWORD_JOIN_64</a>; <a s=163>DIMINDEX_64</a>; <a s=164>ARITH_LE</a>; <a s=165>ARITH_LT</a>] <a s=54>THEN</a>
+      <a s=76>ARITH_TAC</a>;
+      <a s=92>MATCH_MP_TAC</a>(<a s=103>ARITH_RULE</a>
+       <t>`x <m c=3>&lt;</m> 2 <a s=73>EXP</a> (64 <m c=1>*</m> 8) <a s=20>==&gt;</a> 2 <a s=73>EXP</a> 512 <m c=1>*</m> h MOD 2 <a s=73>EXP</a> 9 <m c=2>+</m> x <m c=3>&lt;</m> 2 <a s=73>EXP</a> 521`</t>) <a s=54>THEN</a>
+      <a s=92>MATCH_MP_TAC</a> <a s=166>BIGNUM_OF_WORDLIST_BOUND</a> <a s=54>THEN</a> <a s=55>REWRITE_TAC</a>[<a s=167>LENGTH</a>; <a s=168>ARITH</a>]];
+    <a s=100>ALL_TAC</a>] <a s=54>THEN</a>
+
+  <c>(*** The net comparison h + l &gt;= p_521 ***)</c>
+
+  <a s=83>X86_ACCSTEPS_TAC</a> <a s=5>BIGNUM_MUL_P521_EXEC</a> (284<a s=69>--</a>293) (284<a s=69>--</a>293) <a s=54>THEN</a>
+  <a s=72>SUBGOAL_THEN</a>
+   <t>`<m c=4>&amp;</m>(<a s=154>val</a>(<a s=169>word_add</a> (<a s=153>word_ushr</a> h8 9) (<a s=155>word_and</a> h0 (<a s=16>word</a> 511):<a s=52>int64</a>))):<a s=97>real</a> =
+    <m c=4>&amp;</m>(<a s=154>val</a>(<a s=153>word_ushr</a> h8 9:<a s=52>int64</a>)) <m c=2>+</m> <m c=4>&amp;</m>(<a s=154>val</a>(<a s=155>word_and</a> h0 (<a s=16>word</a> 511):<a s=52>int64</a>))`</t>
+  <a s=86>SUBST_ALL_TAC</a> <a s=65>THENL</a>
+   [<a s=55>REWRITE_TAC</a>[<a s=90>REAL_OF_NUM_CLAUSES</a>; <a s=170>VAL_WORD_ADD</a>; <a s=163>DIMINDEX_64</a>] <a s=54>THEN</a>
+    <a s=92>MATCH_MP_TAC</a> <a s=171>MOD_LT</a> <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=157>VAL_WORD_AND_MASK_WORD</a>; <a s=103>ARITH_RULE</a> <t>`511 = 2 <a s=73>EXP</a> 9 <m c=7>-</m> 1`</t>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=161>VAL_WORD_USHR</a>] <a s=54>THEN</a>
+    <a s=74>MP_TAC</a>(<a s=172>SPEC</a> <t>`h8:<a s=52>int64</a>`</t> <a s=173>VAL_BOUND_64</a>) <a s=54>THEN</a> <a s=76>ARITH_TAC</a>;
+    <a s=100>ALL_TAC</a>] <a s=54>THEN</a>
+  <a s=72>SUBGOAL_THEN</a> <t>`carry_s293 &lt;=&gt; <a s=10>p_521</a> <m c=6>&lt;=</m> h <m c=2>+</m> l`</t> <a s=86>SUBST_ALL_TAC</a> <a s=65>THENL</a>
+   [<a s=92>MATCH_MP_TAC</a> <a s=174>FLAG_FROM_CARRY_LE</a> <a s=54>THEN</a> <a s=94>EXISTS_TAC</a> <t>`576`</t> <a s=54>THEN</a>
+    <a s=50>MAP_EVERY</a> <a s=77>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=89>GSYM</a> <a s=90>REAL_OF_NUM_CLAUSES</a>; <a s=91>bignum_of_wordlist</a>; <a s=7>p_521</a>] <a s=54>THEN</a>
+    <a s=106>ACCUMULATOR_ASSUM_LIST</a>(<a s=74>MP_TAC</a> <a s=107>o</a> <a s=108>end_itlist</a> <a s=109>CONJ</a> <a s=107>o</a> <a s=119>DECARRY_RULE</a>) <a s=54>THEN</a>
+    <a s=60>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=55>REWRITE_TAC</a>[<a href="#L774">th</a>]) <a s=54>THEN</a> <a s=99>BOUNDER_TAC</a>[];
+    <a s=100>ALL_TAC</a>] <a s=54>THEN</a>
+
+  <c>(*** The final correction ***)</c>
+
+  <a s=83>X86_ACCSTEPS_TAC</a> <a s=5>BIGNUM_MUL_P521_EXEC</a> (294<a s=69>--</a>313) (294<a s=69>--</a>313) <a s=54>THEN</a>
+  <a s=175>ENSURES_FINAL_STATE_TAC</a> <a s=54>THEN</a> <a s=66>ASM_REWRITE_TAC</a>[] <a s=54>THEN</a>
+  <a s=78>CONV_TAC</a> <a s=176>SYM_CONV</a> <a s=54>THEN</a> <a s=78>CONV_TAC</a>(<a s=111>RAND_CONV</a> <a s=88>BIGNUM_LEXPAND_CONV</a>) <a s=54>THEN</a>
+  <a s=66>ASM_REWRITE_TAC</a>[] <a s=54>THEN</a> <a s=92>MATCH_MP_TAC</a> <a s=177>EQUAL_FROM_CONGRUENT_MOD_MOD</a> <a s=54>THEN</a>
+  <a s=50>MAP_EVERY</a> <a s=94>EXISTS_TAC</a>
+   [<t>`521`</t>;
+    <t>`if h <m c=2>+</m> l <m c=3>&lt;</m> <a s=10>p_521</a> then <m c=4>&amp;</m>h <m c=2>+</m> <m c=4>&amp;</m>l:<a s=97>real</a> else (<m c=4>&amp;</m>h <m c=2>+</m> <m c=4>&amp;</m>l) <m c=7>-</m> <m c=4>&amp;</m><a s=10>p_521</a>`</t>] <a s=54>THEN</a>
+  <a s=178>REPEAT</a> <a s=98>CONJ_TAC</a> <a s=65>THENL</a>
+   [<a s=99>BOUNDER_TAC</a>[];
+    <a s=55>REWRITE_TAC</a>[<a s=7>p_521</a>] <a s=54>THEN</a> <a s=76>ARITH_TAC</a>;
+    <a s=55>REWRITE_TAC</a>[<a s=7>p_521</a>] <a s=54>THEN</a> <a s=76>ARITH_TAC</a>;
+    <a s=114>ACCUMULATOR_POP_ASSUM_LIST</a>(<a s=74>MP_TAC</a> <a s=107>o</a> <a s=108>end_itlist</a> <a s=109>CONJ</a> <a s=107>o</a> <a s=110>DESUM_RULE</a>) <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=89>GSYM</a> <a s=179>NOT_LT</a>] <a s=54>THEN</a> <a s=126>ABBREV_TAC</a> <t>`bb &lt;=&gt; h <m c=2>+</m> l <m c=3>&lt;</m> <a s=10>p_521</a>`</t> <a s=54>THEN</a>
+    <a s=50>MAP_EVERY</a> <a s=77>EXPAND_TAC</a> [<g>"h"</g>; <g>"l"</g>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=89>GSYM</a> <a s=90>REAL_OF_NUM_CLAUSES</a>; <a s=91>bignum_of_wordlist</a>; <a s=7>p_521</a>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=157>VAL_WORD_AND_MASK_WORD</a>; <a s=103>ARITH_RULE</a> <t>`511 = 2 <a s=73>EXP</a> 9 <m c=7>-</m> 1`</t>] <a s=54>THEN</a>
+    <a s=55>REWRITE_TAC</a>[<a s=180>REAL_OF_NUM_MOD</a>] <a s=54>THEN</a>
+    <a s=181>COND_CASES_TAC</a> <a s=54>THEN</a> <a s=66>ASM_REWRITE_TAC</a>[<a s=182>BITVAL_CLAUSES</a>] <a s=54>THEN</a>
+    <a s=78>CONV_TAC</a> <a s=183>NUM_REDUCE_CONV</a> <a s=54>THEN</a>
+    <a s=60>DISCH_THEN</a>(<k>fun</k> th -&gt; <a s=55>REWRITE_TAC</a>[<a href="#L798">th</a>]) <a s=54>THEN</a> <a s=120>REAL_INTEGER_TAC</a>;
+    <a s=184>ASM_SIMP_TAC</a>[<a s=185>MOD_CASES</a>; <a s=103>ARITH_RULE</a>
+     <t>`h <m c=3>&lt;</m> p <a s=19>/\</a> l <m c=6>&lt;=</m> p <a s=20>==&gt;</a> h <m c=2>+</m> l <m c=3>&lt;</m> 2 <m c=1>*</m> p`</t>] <a s=54>THEN</a>
+    <a s=130>SIMP_TAC</a>[<a s=90>REAL_OF_NUM_CLAUSES</a>; <a s=186>REAL_OF_NUM_SUB</a>; <a s=187>COND_SWAP</a>; <a s=89>GSYM</a> <a s=188>NOT_LE</a>] <a s=54>THEN</a>
+    <a s=189>MESON_TAC</a>[]]);;
+
+<k>let</k> <d s=190>BIGNUM_MUL_P521_NOIBT_SUBROUTINE_CORRECT</d> = <a s=12>prove</a>
+ (<t>`<a s=13>!</a><v>z</v> <v>x</v> <v>y</v> <v>a</v> <v>b</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_tmc); (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),120)] <a s=19>/\</a>
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_tmc); (<v>x</v>,8 <m c=1>*</m> 9); (<v>y</v>,8 <m c=1>*</m> 9)]
+        <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+             (\<v>s</v>. <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_tmc <a s=19>/\</a>
+                  <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                  <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=29>C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>x</v>,9) <v>s</v> = <v>a</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>y</v>,9) <v>s</v> = <v>b</v>)
+             (\<v>s</v>. <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                  (<v>a</v> <m c=3>&lt;</m> <a s=10>p_521</a> <a s=19>/\</a> <v>b</v> <m c=3>&lt;</m> <a s=10>p_521</a>
+                   <a s=20>==&gt;</a> <a s=30>bignum_from_memory</a> (<v>z</v>,9) <v>s</v> = (<v>a</v> <m c=1>*</m> <v>b</v>) MOD <a s=10>p_521</a>))
+             (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=34>MAYCHANGE</a> [memory <a s=48>:&gt;</a> bytes(<v>z</v>,8 <m c=1>*</m> 9);
+                       memory <a s=48>:&gt;</a> bytes(<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112)])`</t>,
+  <a s=194>X86_PROMOTE_RETURN_STACK_TAC</a>
+   <a s=3>bignum_mul_p521_tmc</a> <a s=11>BIGNUM_MUL_P521_CORRECT</a>
+   <t>`[<a s=37>RBX</a>; <a s=36>RBP</a>; <a s=44>R12</a>; <a s=45>R13</a>; <a s=46>R14</a>; <a s=47>R15</a>]`</t> 112);;
+
+<k>let</k> <d s=195>BIGNUM_MUL_P521_SUBROUTINE_CORRECT</d> = <a s=12>prove</a>
+ (<t>`<a s=13>!</a><v>z</v> <v>x</v> <v>y</v> <v>a</v> <v>b</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_mc); (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),120)] <a s=19>/\</a>
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_mc); (<v>x</v>,8 <m c=1>*</m> 9); (<v>y</v>,8 <m c=1>*</m> 9)]
+        <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+             (\<v>s</v>. <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_mc <a s=19>/\</a>
+                  <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                  <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=29>C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>x</v>,9) <v>s</v> = <v>a</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>y</v>,9) <v>s</v> = <v>b</v>)
+             (\<v>s</v>. <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                  (<v>a</v> <m c=3>&lt;</m> <a s=10>p_521</a> <a s=19>/\</a> <v>b</v> <m c=3>&lt;</m> <a s=10>p_521</a>
+                   <a s=20>==&gt;</a> <a s=30>bignum_from_memory</a> (<v>z</v>,9) <v>s</v> = (<v>a</v> <m c=1>*</m> <v>b</v>) MOD <a s=10>p_521</a>))
+             (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,, MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=34>MAYCHANGE</a> [memory <a s=48>:&gt;</a> bytes(<v>z</v>,8 <m c=1>*</m> 9);
+                       memory <a s=48>:&gt;</a> bytes(<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112)])`</t>,
+  <a s=196>MATCH_ACCEPT_TAC</a>(<a s=197>ADD_IBT_RULE</a> <a s=190>BIGNUM_MUL_P521_NOIBT_SUBROUTINE_CORRECT</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Correctness of Windows ABI version.                                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=198>bignum_mul_p521_windows_mc</d> = <a s=199>define_from_elf</a>
+   <g>"bignum_mul_p521_windows_mc"</g> <g>"x86/p521/bignum_mul_p521.obj"</g>;;
+
+<k>let</k> <d s=200>bignum_mul_p521_windows_tmc</d> = <a s=4>define_trimmed</a> <g>"bignum_mul_p521_windows_tmc"</g> <a s=198>bignum_mul_p521_windows_mc</a>;;
+
+<k>let</k> <d s=201>BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=12>prove</a>
+ (<t>`<a s=13>!</a><v>z</v> <v>x</v> <v>y</v> <v>a</v> <v>b</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_tmc); (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),136)] <a s=19>/\</a>
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_tmc); (<v>x</v>,8 <m c=1>*</m> 9); (<v>y</v>,8 <m c=1>*</m> 9)]
+        <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+             (\<v>s</v>. <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_windows_tmc <a s=19>/\</a>
+                  <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                  <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=202>WINDOWS_C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>x</v>,9) <v>s</v> = <v>a</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>y</v>,9) <v>s</v> = <v>b</v>)
+             (\<v>s</v>. <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                  (<v>a</v> <m c=3>&lt;</m> <a s=10>p_521</a> <a s=19>/\</a> <v>b</v> <m c=3>&lt;</m> <a s=10>p_521</a>
+                   <a s=20>==&gt;</a> <a s=30>bignum_from_memory</a> (<v>z</v>,9) <v>s</v> = (<v>a</v> <m c=1>*</m> <v>b</v>) MOD <a s=10>p_521</a>))
+             (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=34>MAYCHANGE</a> [memory <a s=48>:&gt;</a> bytes(<v>z</v>,8 <m c=1>*</m> 9);
+                       memory <a s=48>:&gt;</a> bytes(<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128)])`</t>,
+  <a s=203>WINDOWS_X86_WRAP_STACK_TAC</a>
+   <a s=200>bignum_mul_p521_windows_tmc</a> <a s=3>bignum_mul_p521_tmc</a> <a s=11>BIGNUM_MUL_P521_CORRECT</a>
+   <t>`[<a s=37>RBX</a>; <a s=36>RBP</a>; <a s=44>R12</a>; <a s=45>R13</a>; <a s=46>R14</a>; <a s=47>R15</a>]`</t> 112);;
+
+<k>let</k> <d s=204>BIGNUM_MUL_P521_WINDOWS_SUBROUTINE_CORRECT</d> = <a s=12>prove</a>
+ (<t>`<a s=13>!</a><v>z</v> <v>x</v> <v>y</v> <v>a</v> <v>b</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_mc); (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),136)] <a s=19>/\</a>
+        <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128))
+            [(<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_mc); (<v>x</v>,8 <m c=1>*</m> 9); (<v>y</v>,8 <m c=1>*</m> 9)]
+        <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+             (\<v>s</v>. <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_windows_mc <a s=19>/\</a>
+                  <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                  <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=202>WINDOWS_C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>x</v>,9) <v>s</v> = <v>a</v> <a s=19>/\</a>
+                  <a s=30>bignum_from_memory</a> (<v>y</v>,9) <v>s</v> = <v>b</v>)
+             (\<v>s</v>. <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                  <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                  (<v>a</v> <m c=3>&lt;</m> <a s=10>p_521</a> <a s=19>/\</a> <v>b</v> <m c=3>&lt;</m> <a s=10>p_521</a>
+                   <a s=20>==&gt;</a> <a s=30>bignum_from_memory</a> (<v>z</v>,9) <v>s</v> = (<v>a</v> <m c=1>*</m> <v>b</v>) MOD <a s=10>p_521</a>))
+             (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,, WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              <a s=34>MAYCHANGE</a> [memory <a s=48>:&gt;</a> bytes(<v>z</v>,8 <m c=1>*</m> 9);
+                       memory <a s=48>:&gt;</a> bytes(<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128)])`</t>,
+  <a s=196>MATCH_ACCEPT_TAC</a>(<a s=197>ADD_IBT_RULE</a> <a s=201>BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_CORRECT</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Constant-time and memory safety proof.                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<a s=0>needs</a> <a href="consttime.ml.html"><g>"x86/proofs/consttime.ml"</g></a>;;
+<a s=0>needs</a> <a href="subroutine_signatures.ml.html"><g>"x86/proofs/subroutine_signatures.ml"</g></a>;;
+
+<k>let</k> <d s=205>full_spec</d>,<d s=206>public_vars</d> = <a s=207>mk_safety_spec</a>
+    ~keep_maychanges:<k>true</k>
+    (<a s=208>assoc</a> <g>"bignum_mul_p521"</g> <a s=209>subroutine_signatures</a>)
+    <a s=11>BIGNUM_MUL_P521_CORRECT</a>
+    <a s=5>BIGNUM_MUL_P521_EXEC</a>;;
+
+<k>let</k> <d s=210>BIGNUM_MUL_P521_SAFE</d> = <a s=211>time</a> <a s=12>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v> <v>stackpointer</v>.
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>stackpointer</v>,64))
+           [<a s=16>word</a> <v>pc</v>,1703; <v>z</v>,8 <m c=1>*</m> 9; <v>x</v>,8 <m c=1>*</m> 9; <v>y</v>,8 <m c=1>*</m> 9] <a s=19>/\</a>
+           <a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9) (<a s=16>word</a> <v>pc</v>,1703)
+           <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+               (\<v>s</v>.
+                    <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) (<a s=24>BUTLAST</a> bignum_mul_p521_tmc) <a s=19>/\</a>
+                    <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> (<v>pc</v> <m c=2>+</m> 14) <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                    <a s=29>C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                    <a s=25>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> (<v>pc</v> <m c=2>+</m> 1688) <a s=19>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=25>read</a> events <v>s</v> = <a s=212>APPEND</a> <v>e2</v> <v>e</v> <a s=19>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> <v>stackpointer</v> <a s=19>/\</a>
+                         <a s=213>memaccess_inbounds</a> <v>e2</v>
+                         [<v>x</v>,72; <v>y</v>,72; <v>z</v>,72; <v>stackpointer</v>,64]
+                         [<v>z</v>,72; <v>stackpointer</v>,64]))
+               (<a s=34>MAYCHANGE</a>
+                [RIP; <a s=35>RAX</a>; <a s=36>RBP</a>; <a s=37>RBX</a>; <a s=38>RCX</a>; <a s=39>RDX</a>; <a s=40>R8</a>; <a s=41>R9</a>; <a s=42>R10</a>; <a s=43>R11</a>; <a s=44>R12</a>; <a s=45>R13</a>;
+                 <a s=46>R14</a>; <a s=47>R15</a>] ,,
+                <a s=34>MAYCHANGE</a>
+                [memory <a s=48>:&gt;</a> bytes (<v>z</v>,8 <m c=1>*</m> 9); memory <a s=48>:&gt;</a> bytes (<v>stackpointer</v>,64)] ,,
+                <a s=34>MAYCHANGE</a> <a s=49>SOME_FLAGS</a> ,,
+                <a s=34>MAYCHANGE</a> [events])`</t>,
+  <a s=214>ASSERT_CONCL_TAC</a> <a s=205>full_spec</a> <a s=54>THEN</a>
+  <a s=215>PROVE_SAFETY_SPEC_TAC</a> ~<a s=206>public_vars</a>:<a s=206>public_vars</a> <a s=5>BIGNUM_MUL_P521_EXEC</a>);;
+
+<k>let</k> <d s=216>BIGNUM_MUL_P521_NOIBT_SUBROUTINE_SAFE</d> = <a s=211>time</a> <a s=12>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_tmc;
+            <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),120] <a s=19>/\</a>
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_tmc; <v>x</v>,8 <m c=1>*</m> 9; <v>y</v>,8 <m c=1>*</m> 9]
+           <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+               (\<v>s</v>.
+                    <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_tmc <a s=19>/\</a>
+                    <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                    <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=29>C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                    <a s=25>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=25>read</a> events <v>s</v> = <a s=212>APPEND</a> <v>e2</v> <v>e</v> <a s=19>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112))
+                                       <v>returnaddress</v> <a s=19>/\</a>
+                         <a s=213>memaccess_inbounds</a> <v>e2</v>
+                         [<v>x</v>,72; <v>y</v>,72; <v>z</v>,72;
+                          // Due to the limitation of DISCHARGE_SAFETY_PROPERTY_TAC,
+                          // stack areas are split. The first <a s=217>one</a> matches
+                          // what BIGNUM_MUL_P521_SAFE says.
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 48),56]
+                         [<v>z</v>,72;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 48),48]))
+               (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,,
+                MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+                <a s=34>MAYCHANGE</a>
+                [memory <a s=48>:&gt;</a> bytes (<v>z</v>,8 <m c=1>*</m> 9);
+                 memory <a s=48>:&gt;</a> bytes (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112)])`</t>,
+  <a s=194>X86_PROMOTE_RETURN_STACK_TAC</a>
+   <a s=3>bignum_mul_p521_tmc</a> <a s=210>BIGNUM_MUL_P521_SAFE</a>
+   <t>`[<a s=37>RBX</a>; <a s=36>RBP</a>; <a s=44>R12</a>; <a s=45>R13</a>; <a s=46>R14</a>; <a s=47>R15</a>]`</t> 112 <a s=54>THEN</a>
+  <a s=218>DISCHARGE_SAFETY_PROPERTY_TAC</a>);;
+
+<k>let</k> <d s=219>BIGNUM_MUL_P521_SUBROUTINE_SAFE</d> = <a s=211>time</a> <a s=12>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_mc;
+            <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),120] <a s=19>/\</a>
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_mc; <v>x</v>,8 <m c=1>*</m> 9; <v>y</v>,8 <m c=1>*</m> 9]
+           <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+               (\<v>s</v>.
+                    <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_mc <a s=19>/\</a>
+                    <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                    <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=29>C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                    <a s=25>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=25>read</a> events <v>s</v> = <a s=212>APPEND</a> <v>e2</v> <v>e</v> <a s=19>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112))
+                                       <v>returnaddress</v> <a s=19>/\</a>
+                         <a s=213>memaccess_inbounds</a> <v>e2</v>
+                         [<v>x</v>,72; <v>y</v>,72; <v>z</v>,72;
+                          // Due to the limitation of DISCHARGE_SAFETY_PROPERTY_TAC,
+                          // stack areas are split. The first <a s=217>one</a> matches
+                          // what BIGNUM_MUL_P521_SAFE says.
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 48),56]
+                         [<v>z</v>,72;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 48),48]))
+               (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,,
+                MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+                <a s=34>MAYCHANGE</a>
+                [memory <a s=48>:&gt;</a> bytes (<v>z</v>,8 <m c=1>*</m> 9);
+                 memory <a s=48>:&gt;</a> bytes (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 112),112)])`</t>,
+  <a s=196>MATCH_ACCEPT_TAC</a>(<a s=197>ADD_IBT_RULE</a> <a s=216>BIGNUM_MUL_P521_NOIBT_SUBROUTINE_SAFE</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Constant-time and memory safety proof of Windows ABI version.             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=220>BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_SAFE</d> = <a s=211>time</a> <a s=12>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_tmc;
+            <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),136] <a s=19>/\</a>
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_tmc; <v>x</v>,8 <m c=1>*</m> 9; <v>y</v>,8 <m c=1>*</m> 9]
+           <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+               (\<v>s</v>.
+                    <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_windows_tmc <a s=19>/\</a>
+                    <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                    <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=202>WINDOWS_C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                    <a s=25>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=25>read</a> events <v>s</v> = <a s=212>APPEND</a> <v>e2</v> <v>e</v> <a s=19>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128)) <v>returnaddress</v> <a s=19>/\</a>
+                         <a s=213>memaccess_inbounds</a> <v>e2</v>
+                         [<v>x</v>,72; <v>y</v>,72; <v>z</v>,72;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 64),72]
+                         [<v>z</v>,72; <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 64),64]))
+               (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,,
+                WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+                <a s=34>MAYCHANGE</a>
+                [memory <a s=48>:&gt;</a> bytes (<v>z</v>,8 <m c=1>*</m> 9);
+                 memory <a s=48>:&gt;</a> bytes (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128)])`</t>,
+  <a s=203>WINDOWS_X86_WRAP_STACK_TAC</a>
+   <a s=200>bignum_mul_p521_windows_tmc</a> <a s=3>bignum_mul_p521_tmc</a> <a s=210>BIGNUM_MUL_P521_SAFE</a>
+   <t>`[<a s=37>RBX</a>; <a s=36>RBP</a>; <a s=44>R12</a>; <a s=45>R13</a>; <a s=46>R14</a>; <a s=47>R15</a>]`</t> 112 <a s=54>THEN</a>
+  <a s=218>DISCHARGE_SAFETY_PROPERTY_TAC</a>);;
+
+<k>let</k> <d s=221>BIGNUM_MUL_P521_WINDOWS_SUBROUTINE_SAFE</d> = <a s=211>time</a> <a s=12>prove</a>
+ (<t>`exists <v>f_events</v>.
+       forall <v>e</v> <v>z</v> <v>x</v> <v>y</v> <v>pc</v> <v>stackpointer</v> <v>returnaddress</v>.
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<v>z</v>,8 <m c=1>*</m> 9))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_mc;
+            <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),136] <a s=19>/\</a>
+           <a s=14>ALL</a> (<a s=15>nonoverlapping</a> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128))
+           [<a s=16>word</a> <v>pc</v>,<a s=191>LENGTH</a> bignum_mul_p521_windows_mc; <v>x</v>,8 <m c=1>*</m> 9; <v>y</v>,8 <m c=1>*</m> 9]
+           <a s=20>==&gt;</a> <a s=21>ensures</a> <a s=22>x86</a>
+               (\<v>s</v>.
+                    <a s=23>bytes_loaded</a> <v>s</v> (<a s=16>word</a> <v>pc</v>) bignum_mul_p521_windows_mc <a s=19>/\</a>
+                    <a s=25>read</a> RIP <v>s</v> = <a s=16>word</a> <v>pc</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <v>stackpointer</v> <a s=19>/\</a>
+                    <a s=25>read</a> (memory <a s=48>:&gt;</a> <a s=193>bytes64</a> <v>stackpointer</v>) <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=202>WINDOWS_C_ARGUMENTS</a> [<v>z</v>; <v>x</v>; <v>y</v>] <v>s</v> <a s=19>/\</a>
+                    <a s=25>read</a> events <v>s</v> = <v>e</v>)
+               (\<v>s</v>.
+                    <a s=25>read</a> RIP <v>s</v> = <v>returnaddress</v> <a s=19>/\</a>
+                    <a s=25>read</a> <a s=28>RSP</a> <v>s</v> = <a s=169>word_add</a> <v>stackpointer</v> (<a s=16>word</a> 8) <a s=19>/\</a>
+                    (exists <v>e2</v>.
+                         <a s=25>read</a> events <v>s</v> = <a s=212>APPEND</a> <v>e2</v> <v>e</v> <a s=19>/\</a>
+                         <v>e2</v> = <v>f_events</v> <v>x</v> <v>y</v> <v>z</v> <v>pc</v> (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128)) <v>returnaddress</v> <a s=19>/\</a>
+                         <a s=213>memaccess_inbounds</a> <v>e2</v>
+                         [<v>x</v>,72; <v>y</v>,72; <v>z</v>,72;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 64),72]
+                         [<v>z</v>,72; <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),64;
+                          <a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 64),64]))
+               (<a s=34>MAYCHANGE</a> [<a s=28>RSP</a>] ,,
+                WINDOWS_MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+                <a s=34>MAYCHANGE</a>
+                [memory <a s=48>:&gt;</a> bytes (<v>z</v>,8 <m c=1>*</m> 9);
+                 memory <a s=48>:&gt;</a> bytes (<a s=192>word_sub</a> <v>stackpointer</v> (<a s=16>word</a> 128),128)])`</t>,
+  <a s=196>MATCH_ACCEPT_TAC</a>(<a s=197>ADD_IBT_RULE</a> <a s=220>BIGNUM_MUL_P521_NOIBT_WINDOWS_SUBROUTINE_SAFE</a>));;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[981,""],[1066,"decode.ml.html"],[1192,"x86.ml.html"],[69,"../../../hol-light/drule.ml.html"],[98,"../../../hol-light/pair.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[89,"../../../hol-light/lists.ml.html"],[559,"../../common/overlap.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[564,"../../common/relational.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[534,"../../common/bignum.ml.html"],[105,"../../../hol-light/realax.ml.html"],[97,"../../../hol-light/nums.ml.html"],[109,"../../../hol-light/simp.ml.html"],[66,"../../../hol-light/class.ml.html"],[88,"../../../hol-light/lib.ml.html"],[70,"../../../hol-light/equal.ml.html"],[557,"../../common/misc.ml.html"],[103,"../../../hol-light/real.ml.html"],[554,"../../common/interval.ml.html"],[34,"../../../hol-light/Library/floor.ml.html"],[63,"../../../hol-light/calc_rat.ml.html"],[61,"../../../hol-light/calc_int.ml.html"],[72,"../../../hol-light/fusion.ml.html"],[62,"../../../hol-light/calc_num.ml.html"],[93,"../../../hol-light/meson.ml.html"],[536,"../../common/components.ml.html"],[1057,"consttime.ml.html"],[1179,"subroutine_signatures.ml.html"],[567,"../../common/safety.ml.html"],[537,"../../common/consttime.ml.html"],[115,"../../../hol-light/trivia.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,15,0],[2,4028,195],[1,599,1],[2,4053,198],[1,601,2],[3,6704,635],[1,607,3],[4,575,19],[5,150,27],[1,607,18],[1,609,4],[6,907,115],[7,244,70],[8,66,159],[9,680,78],[10,535,956],[11,130,572],[12,146,271],[7,98,68],[7,159,69],[13,1248,209],[3,4456,1089],[14,21,27],[8,54,156],[15,76,51],[11,105,570],[12,49,270],[3,132,671],[3,4476,1091],[16,392,103],[11,78,565],[17,1767,256],[12,278,274],[13,631,204],[3,128,667],[3,133,672],[3,131,670],[3,129,668],[3,130,669],[3,136,675],[3,137,676],[3,138,677],[3,139,678],[3,140,679],[3,141,680],[3,142,681],[3,143,682],[15,121,54],[3,4466,1090],[6,192,19],[6,472,62],[10,422,1039],[18,62,38],[6,134,8],[19,666,55],[8,65,11],[3,4475,458],[3,4465,457],[9,899,75],[6,639,79],[6,218,25],[6,629,76],[6,249,32],[20,165,18],[6,134,9],[19,675,59],[6,698,91],[3,6181,615],[21,188,33],[13,1291,133],[16,896,87],[6,705,92],[12,219,272],[6,446,58],[6,458,60],[11,2190,493],[19,766,80],[6,350,46],[22,145,23],[22,214,31],[16,340,49],[6,688,89],[3,6156,611],[23,1355,123],[6,259,34],[6,407,54],[16,229,102],[16,859,85],[22,373,43],[24,54,8],[16,228,34],[6,582,73],[23,244,22],[6,474,64],[11,87,568],[17,397,242],[17,1694,266],[6,538,67],[25,569,5],[6,177,14],[12,322,55],[12,249,41],[11,2159,492],[12,616,101],[26,23,2],[25,756,10],[21,28,7],[21,128,25],[7,103,12],[25,709,8],[22,139,22],[27,445,34],[27,456,35],[25,764,11],[21,215,38],[28,38,3],[29,410,41],[29,492,52],[25,702,7],[26,907,105],[21,22,4],[6,276,39],[19,644,46],[16,642,72],[3,6142,607],[19,748,79],[11,75,564],[12,274,273],[6,671,85],[19,732,73],[12,1324,199],[12,222,35],[30,161,15],[6,603,74],[12,382,66],[11,122,571],[17,1764,255],[12,842,281],[12,575,95],[6,404,53],[22,66,7],[7,263,32],[7,136,14],[12,1100,168],[11,2440,504],[11,2575,526],[11,1165,578],[11,1201,581],[11,2124,586],[10,3900,1010],[10,3836,1009],[10,423,1040],[10,2745,992],[10,526,955],[10,1957,978],[12,1141,173],[10,5385,716],[19,662,53],[12,71,6],[12,89,10],[10,2748,427],[23,562,54],[10,56,10],[30,115,11],[30,143,12],[16,261,40],[8,42,5],[30,196,17],[10,2165,981],[10,2167,336],[12,1175,180],[7,249,31],[23,344,32],[23,957,94],[13,2327,165],[22,333,39],[23,274,24],[6,183,16],[12,440,75],[24,1330,252],[20,405,56],[10,218,30],[30,1478,40],[19,738,76],[12,1184,182],[24,41,6],[20,363,51],[12,433,74],[31,981,71],[1,804,5],[8,43,153],[10,2262,982],[32,1831,342],[3,6753,638],[1,829,6],[6,574,72],[3,7201,649],[1,856,7],[2,4025,194],[1,859,8],[1,861,9],[3,4521,1096],[3,6888,641],[1,886,10],[1,916,11],[1,916,12],[33,18,0],[21,298,56],[34,1,0],[1,922,13],[21,464,85],[8,35,151],[35,179,20],[36,640,13],[33,85,2],[1,953,14],[37,58,19],[36,1111,23],[1,996,15],[1,1040,16],[1,1078,17]];window.HOLDOC_SETS=[[8,9],[17,18],[26,27],[31,32,33],[95,96],[112,113],[127,128],[136,137,138],[148,149]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

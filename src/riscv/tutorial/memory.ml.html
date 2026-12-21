@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>riscv/tutorial/memory.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../static/style.css">
+</head>
+<body data-root="../../..">
+<header>
+<a class="home" href="../../../index.html">s2n-bignum</a>
+<span class="path">riscv/tutorial/memory.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/riscv/tutorial/memory.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (9)</summary><ul class="outline"><li class="k-value"><a href="#L14" title="memory_mc">memory_mc</a></li>
+<li class="k-value"><a href="#L20" title="MEMORY_EXEC">MEMORY_EXEC</a></li>
+<li class="k-theorem"><a href="#L22" title="MEMORY_CORRECT">MEMORY_CORRECT</a></li>
+<li class="k-value"><a href="#L56" title="bytecopy_mc">bytecopy_mc</a></li>
+<li class="k-value"><a href="#L60" title="BYTECOPY_EXEC">BYTECOPY_EXEC</a></li>
+<li class="k-theorem"><a href="#L62" title="BYTECOPY_CORRECT">BYTECOPY_CORRECT</a></li>
+<li class="k-value"><a href="#L88" title="fence_mc">fence_mc</a></li>
+<li class="k-value"><a href="#L91" title="FENCE_EXEC">FENCE_EXEC</a></li>
+<li class="k-theorem"><a href="#L93" title="FENCE_CORRECT">FENCE_CORRECT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="../proofs/base.ml.html">riscv/proofs/base.ml</a></li></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="105"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(******************************************************************************
+  Verify RV32I routines that swap two 32-bit memory words and copy a byte,
+  and show that FENCE changes only the PC.
+******************************************************************************)</c>
+
+<a s=0>needs</a> <a href="../proofs/base.ml.html"><g>"riscv/proofs/base.ml"</g></a>;;
+
+<c>(* lw t0,0(a0); lw t1,0(a1); sw t0,0(a1); sw t1,0(a0) *)</c>
+<k>let</k> <d s=1>memory_mc</d> = <a s=2>define_word_list</a> <g>"memory_mc"</g>
+ <t>`[<a s=3>word</a> 0x83; <a s=3>word</a> 0x22; <a s=3>word</a> 0x05; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x03; <a s=3>word</a> 0xa3; <a s=3>word</a> 0x05; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x23; <a s=3>word</a> 0xa0; <a s=3>word</a> 0x55; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x23; <a s=3>word</a> 0x20; <a s=3>word</a> 0x65; <a s=3>word</a> 0x00]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=6>MEMORY_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=1>memory_mc</a>;;
+
+<k>let</k> <d s=8>MEMORY_CORRECT</d> = <a s=9>prove</a>
+ (<t>`forall <v>pc</v> (<v>p0</v>:<a s=10>int32</a>) <v>p1</v> <v>x</v> <v>y</v> <v>e</v>.
+    <a s=11>aligned</a> 4 <v>p0</v> <a s=12>/\</a>
+    <a s=11>aligned</a> 4 <v>p1</v> <a s=12>/\</a>
+    <a s=13>nonoverlapping</a> ((<a s=3>word</a> <v>pc</v>):<a s=10>int32</a>,<a s=14>LENGTH</a> memory_mc) (<v>p0</v>,4) <a s=12>/\</a>
+    <a s=13>nonoverlapping</a> ((<a s=3>word</a> <v>pc</v>):<a s=10>int32</a>,<a s=14>LENGTH</a> memory_mc) (<v>p1</v>,4) <a s=12>/\</a>
+    <a s=13>nonoverlapping</a> (<v>p0</v>,4) (<v>p1</v>,4)
+    <a s=15>==&gt;</a> <a s=16>ensures</a> <a s=17>riscv</a>
+      (\<v>s</v>. <a s=18>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) memory_mc <a s=12>/\</a>
+           <a s=19>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=12>/\</a>
+           <a s=19>read</a> <a s=20>A0</a> <v>s</v> = <v>p0</v> <a s=12>/\</a>
+           <a s=19>read</a> <a s=21>A1</a> <v>s</v> = <v>p1</v> <a s=12>/\</a>
+           <a s=19>read</a> (memory <a s=22>:&gt;</a> <a s=23>bytes32</a> <v>p0</v>) <v>s</v> = <v>x</v> <a s=12>/\</a>
+           <a s=19>read</a> (memory <a s=22>:&gt;</a> <a s=23>bytes32</a> <v>p1</v>) <v>s</v> = <v>y</v> <a s=12>/\</a>
+           <a s=19>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=19>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 16) <a s=12>/\</a>
+           <a s=19>read</a> (memory <a s=22>:&gt;</a> <a s=23>bytes32</a> <v>p0</v>) <v>s</v> = <v>y</v> <a s=12>/\</a>
+           <a s=19>read</a> (memory <a s=22>:&gt;</a> <a s=23>bytes32</a> <v>p1</v>) <v>s</v> = <v>x</v> <a s=12>/\</a>
+           <a s=19>read</a> events <v>s</v> =
+           CONS (EventStore (<v>p0</v>,4))
+             (CONS (EventStore (<v>p1</v>,4))
+               (CONS (EventLoad (<v>p1</v>,4))
+                 (CONS (EventLoad (<v>p0</v>,4)) <v>e</v>))))
+      (<a s=26>MAYCHANGE</a> [PC] ,, <a s=26>MAYCHANGE</a> [<a s=27>T0</a>; <a s=28>T1</a>] ,,
+       <a s=26>MAYCHANGE</a> [memory <a s=22>:&gt;</a> <a s=23>bytes32</a> <v>p0</v>; memory <a s=22>:&gt;</a> <a s=23>bytes32</a> <v>p1</v>] ,,
+       <a s=26>MAYCHANGE</a> [events])`</t>,
+  <a s=29>REWRITE_TAC</a>[fst <a s=6>MEMORY_EXEC</a>] <a s=30>THEN</a>
+  <a s=31>REPEAT</a> <a s=32>STRIP_TAC</a> <a s=30>THEN</a>
+  <a s=33>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+  <a s=34>RISCV_STEPS_TAC</a> <a s=6>MEMORY_EXEC</a> (1<a s=35>--</a>4) <a s=30>THEN</a>
+  <a s=36>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a>
+  <a s=37>ASM_REWRITE_TAC</a>[]);;
+
+<c>(* lbu t0,0(a0); sb t0,0(a1). Byte accesses have no alignment condition. *)</c>
+<k>let</k> <d s=38>bytecopy_mc</d> = <a s=2>define_word_list</a> <g>"bytecopy_mc"</g>
+ <t>`[<a s=3>word</a> 0x83; <a s=3>word</a> 0x42; <a s=3>word</a> 0x05; <a s=3>word</a> 0x00;
+   <a s=3>word</a> 0x23; <a s=3>word</a> 0x80; <a s=3>word</a> 0x55; <a s=3>word</a> 0x00]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=39>BYTECOPY_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=38>bytecopy_mc</a>;;
+
+<k>let</k> <d s=40>BYTECOPY_CORRECT</d> = <a s=9>prove</a>
+ (<t>`forall <v>pc</v> (<v>p0</v>:<a s=10>int32</a>) <v>p1</v> <v>x</v> <v>e</v>.
+    <a s=13>nonoverlapping</a> ((<a s=3>word</a> <v>pc</v>):<a s=10>int32</a>,<a s=14>LENGTH</a> bytecopy_mc) (<v>p1</v>,1)
+    <a s=15>==&gt;</a> <a s=16>ensures</a> <a s=17>riscv</a>
+      (\<v>s</v>. <a s=18>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) bytecopy_mc <a s=12>/\</a>
+           <a s=19>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v> <a s=12>/\</a>
+           <a s=19>read</a> <a s=20>A0</a> <v>s</v> = <v>p0</v> <a s=12>/\</a>
+           <a s=19>read</a> <a s=21>A1</a> <v>s</v> = <v>p1</v> <a s=12>/\</a>
+           <a s=19>read</a> (memory <a s=22>:&gt;</a> <a s=41>bytes8</a> <v>p0</v>) <v>s</v> = <v>x</v> <a s=12>/\</a>
+           <a s=19>read</a> events <v>s</v> = <v>e</v>)
+      (\<v>s</v>. <a s=19>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 8) <a s=12>/\</a>
+           <a s=19>read</a> <a s=27>T0</a> <v>s</v> = <a s=42>word_zx</a> <v>x</v> <a s=12>/\</a>
+           <a s=19>read</a> (memory <a s=22>:&gt;</a> <a s=41>bytes8</a> <v>p1</v>) <v>s</v> = <v>x</v> <a s=12>/\</a>
+           <a s=19>read</a> events <v>s</v> =
+           CONS (EventStore (<v>p1</v>,1)) (CONS (EventLoad (<v>p0</v>,1)) <v>e</v>))
+      (<a s=26>MAYCHANGE</a> [PC] ,, <a s=26>MAYCHANGE</a> [<a s=27>T0</a>] ,,
+       <a s=26>MAYCHANGE</a> [memory <a s=22>:&gt;</a> <a s=41>bytes8</a> <v>p1</v>] ,, <a s=26>MAYCHANGE</a> [events])`</t>,
+  <a s=29>REWRITE_TAC</a>[fst <a s=39>BYTECOPY_EXEC</a>] <a s=30>THEN</a>
+  <a s=31>REPEAT</a> <a s=32>STRIP_TAC</a> <a s=30>THEN</a>
+  <a s=33>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+  <a s=34>RISCV_STEPS_TAC</a> <a s=39>BYTECOPY_EXEC</a> (1<a s=35>--</a>2) <a s=30>THEN</a>
+  <a s=36>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a>
+  <a s=37>ASM_REWRITE_TAC</a>[] <a s=30>THEN</a>
+  <a s=43>CONV_TAC</a> <a s=44>WORD_BLAST</a>);;
+
+<c>(* fence rw,rw *)</c>
+<k>let</k> <d s=45>fence_mc</d> = <a s=2>define_word_list</a> <g>"fence_mc"</g>
+ <t>`[<a s=3>word</a> 0x0f; <a s=3>word</a> 0x00; <a s=3>word</a> 0x30; <a s=3>word</a> 0x03]:<a s=4>byte</a> <a s=5>list</a>`</t>;;
+
+<k>let</k> <d s=46>FENCE_EXEC</d> = <a s=7>RISCV_MK_EXEC_RULE</a> <a s=45>fence_mc</a>;;
+
+<k>let</k> <d s=47>FENCE_CORRECT</d> = <a s=9>prove</a>
+ (<t>`forall <v>pc</v>.
+    <a s=16>ensures</a> <a s=17>riscv</a>
+      (\<v>s</v>. <a s=18>aligned_bytes_loaded</a> <v>s</v> (<a s=3>word</a> <v>pc</v>) fence_mc <a s=12>/\</a>
+           <a s=19>read</a> PC <v>s</v> = <a s=3>word</a> <v>pc</v>)
+      (\<v>s</v>. <a s=19>read</a> PC <v>s</v> = <a s=3>word</a> (<v>pc</v> <m c=0>+</m> 4))
+      (<a s=26>MAYCHANGE</a> [PC])`</t>,
+  <a s=29>REWRITE_TAC</a>[fst <a s=46>FENCE_EXEC</a>] <a s=30>THEN</a>
+  <a s=48>GEN_TAC</a> <a s=30>THEN</a>
+  <a s=33>ENSURES_INIT_TAC</a> <g>"s0"</g> <a s=30>THEN</a>
+  <a s=34>RISCV_STEPS_TAC</a> <a s=46>FENCE_EXEC</a> [1] <a s=30>THEN</a>
+  <a s=36>ENSURES_FINAL_STATE_TAC</a> <a s=30>THEN</a>
+  <a s=37>ASM_REWRITE_TAC</a>[]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../../hol-light/hol_loader.ml.html"],[578,""],[541,"../../common/elf.ml.html"],[56,"../../../hol-light/Library/words.ml.html"],[83,"../../../hol-light/ind_types.ml.html"],[573,"../proofs/decode.ml.html"],[112,"../../../hol-light/tactics.ml.html"],[60,"../../../hol-light/bool.ml.html"],[559,"../../common/overlap.ml.html"],[89,"../../../hol-light/lists.ml.html"],[564,"../../common/relational.ml.html"],[575,"../proofs/riscv.ml.html"],[535,"../../common/code_loading.ml.html"],[31,"../../../hol-light/Library/components.ml.html"],[574,"../proofs/instruction.ml.html"],[536,"../../common/components.ml.html"],[85,"../../../hol-light/int.ml.html"],[57,"../../../hol-light/arith.ml.html"],[109,"../../../hol-light/simp.ml.html"],[88,"../../../hol-light/lib.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,14,0],[2,774,32],[3,535,956],[3,419,1036],[4,976,92],[1,20,1],[5,496,9],[1,22,2],[6,907,115],[3,421,1038],[3,6151,1018],[7,98,68],[8,680,78],[9,43,153],[7,159,69],[10,1248,209],[11,25,55],[12,91,28],[13,76,51],[14,156,172],[14,157,173],[13,121,54],[15,1827,341],[16,105,570],[17,49,270],[10,631,204],[14,151,167],[14,152,168],[18,666,55],[6,134,8],[6,183,16],[6,688,89],[10,1291,133],[11,313,28],[19,188,33],[10,2327,165],[18,675,59],[1,56,3],[1,60,4],[1,62,5],[15,1819,339],[3,3551,1004],[6,350,46],[3,6777,844],[1,88,6],[1,91,7],[1,93,8],[6,518,65]];window.HOLDOC_SETS=[[24,25]];</script>
+<script src="../../../static/app.js"></script>
+</body>
+</html>

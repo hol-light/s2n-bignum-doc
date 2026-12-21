@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tools/sail/backend/numeric_decision.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../../../static/style.css">
+</head>
+<body data-root="../../../..">
+<header>
+<a class="home" href="../../../../index.html">s2n-bignum</a>
+<span class="path">tools/sail/backend/numeric_decision.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/tools/sail/backend/numeric_decision.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (21)</summary><ul class="outline"><li class="k-value"><a href="#L14" title="zero">zero</a></li>
+<li class="k-value"><a href="#L15" title="one">one</a></li>
+<li class="k-value"><a href="#L16" title="neg_one">neg_one</a></li>
+<li class="k-value"><a href="#L19" title="unknown">unknown</a></li>
+<li class="k-value"><a href="#L20" title="exact">exact</a></li>
+<li class="k-value"><a href="#L21" title="add">add</a></li>
+<li class="k-value"><a href="#L25" title="scale">scale</a></li>
+<li class="k-value"><a href="#L30" title="smaller">smaller</a></li>
+<li class="k-value"><a href="#L31" title="larger">larger</a></li>
+<li class="k-value"><a href="#L32" title="tighten">tighten</a></li>
+<li class="k-value"><a href="#L42" title="plus">plus</a></li>
+<li class="k-value"><a href="#L46" title="times">times</a></li>
+<li class="k-value"><a href="#L50" title="affine">affine</a></li>
+<li class="k-value"><a href="#L64" title="difference">difference</a></li>
+<li class="k-value"><a href="#L65" title="same_affine">same_affine</a></li>
+<li class="k-value"><a href="#L68" title="negate">negate</a></li>
+<li class="k-value"><a href="#L79" title="normalize">normalize</a></li>
+<li class="k-value"><a href="#L93" title="inequalities">inequalities</a></li>
+<li class="k-value"><a href="#L102" title="analyze">analyze</a></li>
+<li class="k-value"><a href="#L236" title="proves">proves</a></li>
+<li class="k-value"><a href="#L279" title="constant">constant</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="279"></pre><pre class="src"><c>(* Deterministic choices about Sail numeric constraints.
+
+   This is deliberately incomplete: fixed arithmetic, affine cancellation,
+   explicit assumptions and interval bounds decide which translation to try.
+   An unrecognized proposition is not established. No solver answer enters
+   this calculation. The caller may ask Sail's solver to validate an already
+   selected fact, but failure must abort export, not select another output. *)</c>
+<k>open</k> Libsail
+<k>open</k> Ast
+<k>open</k> Ast_util
+<k>open</k> Ast_compare
+
+<k>module</k> Z = Nat_big_num
+<k>let</k> <d s=0>zero</d> = Z.zero
+<k>let</k> <d s=1>one</d> = Z.of_int 1
+<k>let</k> <d s=2>neg_one</d> = Z.of_int (-1)
+
+<k>type</k> interval = Z.num option * Z.num option
+<k>let</k> <d s=3>unknown</d> = None, None
+<k>let</k> <d s=4>exact</d> n = Some <a href="#L20">n</a>, Some <a href="#L20">n</a>
+<k>let</k> <d s=5>add</d> (al, ah) (bl, bh) =
+  <k>let</k> both f a b = <k>match</k> <a href="#L22">a</a>, <a href="#L22">b</a> <k>with</k>
+    | Some a, Some b -&gt; <a href="#L23">Some</a> (<a href="#L22">f</a> <a href="#L23">a</a> <a href="#L23">b</a>) | _ -&gt; None <k>in</k>
+  <a href="#L22">both</a> Z.add <a href="#L21">al</a> <a href="#L21">bl</a>, <a href="#L22">both</a> Z.add <a href="#L21">ah</a> <a href="#L21">bh</a>
+<k>let</k> <d s=6>scale</d> n (low, high) =
+  <k>if</k> Z.equal <a href="#L25">n</a> <a s=0>zero</a> <k>then</k> <a s=4>exact</a> <a s=0>zero</a> <k>else</k>
+  <k>let</k> multiply = Option.map (Z.mul <a href="#L25">n</a>) <k>in</k>
+  <k>if</k> Z.greater_equal <a href="#L25">n</a> <a s=0>zero</a> <k>then</k> <a href="#L27">multiply</a> <a href="#L25">low</a>, <a href="#L27">multiply</a> <a href="#L25">high</a>
+  <k>else</k> <a href="#L27">multiply</a> <a href="#L25">high</a>, <a href="#L27">multiply</a> <a href="#L25">low</a>
+<k>let</k> <d s=7>smaller</d> a b = <k>if</k> Z.less_equal <a href="#L30">a</a> <a href="#L30">b</a> <k>then</k> <a href="#L30">a</a> <k>else</k> <a href="#L30">b</a>
+<k>let</k> <d s=8>larger</d> a b = <k>if</k> Z.greater_equal <a href="#L31">a</a> <a href="#L31">b</a> <k>then</k> <a href="#L31">a</a> <k>else</k> <a href="#L31">b</a>
+<k>let</k> <d s=9>tighten</d> (al, ah) (bl, bh) =
+  <k>let</k> bound f a b = <k>match</k> <a href="#L33">a</a>, <a href="#L33">b</a> <k>with</k>
+    | Some a, Some b -&gt; <a href="#L34">Some</a> (<a href="#L33">f</a> <a href="#L34">a</a> <a href="#L34">b</a>)
+    | Some n, None | None, Some n -&gt; <a href="#L35">Some</a> <a href="#L35">n</a>
+    | None, None -&gt; <a href="#L36">None</a> <k>in</k>
+  <a href="#L33">bound</a> <a s=8>larger</a> <a href="#L32">al</a> <a href="#L32">bl</a>, <a href="#L33">bound</a> <a s=7>smaller</a> <a href="#L32">ah</a> <a href="#L32">bh</a>
+
+<c>(* The atoms retain the complete source expression, not just its printed
+   variable name. Nexp.compare ignores source locations. *)</c>
+<k>type</k> <a s=10>affine</a> = Z.num * Z.num NexpMap.t
+<k>let</k> <d s=11>plus</d> (ac, at) (bc, bt) =
+  <a href="#L42">ac</a> <a s=12>|&gt;</a> Z.add bc,
+  NexpMap.union (<k>fun</k> _ <a s=13>a</a> <a s=14>b</a> -&gt;
+    <k>let</k> n = Z.add <a s=13>a</a> <a s=14>b</a> <k>in</k> <k>if</k> Z.equal n <a s=0>zero</a> <k>then</k> None <k>else</k> Some n) at bt
+<k>let</k> <d s=15>times</d> n (c, terms) =
+  Z.mul <a href="#L46">n</a> <a href="#L46">c</a>, NexpMap.filter_map (<k>fun</k> _ coefficient -&gt;
+    <k>let</k> coefficient = Z.mul <a href="#L46">n</a> <a href="#L47">coefficient</a> <k>in</k>
+    <k>if</k> Z.equal <a href="#L48">coefficient</a> <a s=0>zero</a> <k>then</k> None <k>else</k> Some <a href="#L48">coefficient</a>) <a href="#L46">terms</a>
+<k>let</k> <k>rec</k> <d s=10>affine</d> expression =
+  <k>let</k> expression = nexp_simp <a href="#L50">expression</a> <k>in</k>
+  <k>let</k> Nexp_aux (aux, _) = <a href="#L51">expression</a> <k>in</k>
+  <k>match</k> aux <k>with</k>
+  | Nexp_constant n -&gt; <a href="#L54">n</a>, NexpMap.empty
+  | Nexp_sum (a, b) -&gt; <a s=11>plus</a> (<a s=10>affine</a> <a href="#L55">a</a>) (<a s=10>affine</a> <a href="#L55">b</a>)
+  | Nexp_minus (a, b) -&gt; <a s=11>plus</a> (<a s=10>affine</a> <a href="#L56">a</a>) (<a s=15>times</a> <a s=2>neg_one</a> (<a s=10>affine</a> <a href="#L56">b</a>))
+  | Nexp_neg a -&gt; <a s=15>times</a> <a s=2>neg_one</a> (<a s=10>affine</a> <a href="#L57">a</a>)
+  | Nexp_times (a, b) -&gt;
+      <k>let</k> ac, at = <a s=10>affine</a> <a href="#L58">a</a> <k>and</k> bc, bt = <a s=10>affine</a> <a href="#L58">b</a> <k>in</k>
+      <k>if</k> NexpMap.is_empty at <k>then</k> <a s=15>times</a> <a href="#L59">ac</a> (<a href="#L59">bc</a>, bt)
+      <k>else</k> <k>if</k> NexpMap.is_empty bt <k>then</k> <a s=15>times</a> <a href="#L59">bc</a> (<a href="#L59">ac</a>, at)
+      <k>else</k> <a s=0>zero</a>, NexpMap.singleton <a href="#L51">expression</a> <m c=0>one</m>
+  | _ -&gt; <a s=0>zero</a>, NexpMap.singleton <a href="#L51">expression</a> <m c=0>one</m>
+<k>let</k> <d s=17>difference</d> a b = <a s=11>plus</a> (<a s=10>affine</a> <a href="#L64">a</a>) (<a s=15>times</a> <a s=2>neg_one</a> (<a s=10>affine</a> <a href="#L64">b</a>))
+<k>let</k> <d s=18>same_affine</d> (a, at) (b, bt) =
+  Z.equal <a href="#L65">a</a> <a href="#L65">b</a> &amp;&amp; NexpMap.equal Z.equal <a href="#L65">at</a> <a href="#L65">bt</a>
+
+<k>let</k> <k>rec</k> <d s=19>negate</d> (NC_aux (aux, _) <k>as</k> proposition) = <k>match</k> <a href="#L68">aux</a> <k>with</k>
+  | NC_true -&gt; nc_false | NC_false -&gt; nc_true
+  | NC_le (a,b) -&gt; nc_gt <a href="#L70">a</a> <a href="#L70">b</a> | NC_lt (a,b) -&gt; nc_gteq <a href="#L70">a</a> <a href="#L70">b</a>
+  | NC_ge (a,b) -&gt; nc_lt <a href="#L71">a</a> <a href="#L71">b</a> | NC_gt (a,b) -&gt; nc_lteq <a href="#L71">a</a> <a href="#L71">b</a>
+  | NC_equal (a,b) -&gt; mk_nc (NC_not_equal (<a href="#L72">a</a>,<a href="#L72">b</a>))
+  | NC_not_equal (a,b) -&gt; mk_nc (NC_equal (<a href="#L73">a</a>,<a href="#L73">b</a>))
+  | NC_and (a,b) -&gt; nc_or (<a s=19>negate</a> <a href="#L74">a</a>) (<a s=19>negate</a> <a href="#L74">b</a>)
+  | NC_or (a,b) -&gt; nc_and (<a s=19>negate</a> <a href="#L75">a</a>) (<a s=19>negate</a> <a href="#L75">b</a>)
+  | NC_app (id, [A_aux (A_bool p, _)]) <k>when</k> string_of_id id = <g>"not"</g> -&gt; <a href="#L76">p</a>
+  | _ -&gt; nc_not <a href="#L68">proposition</a>
+
+<k>let</k> <k>rec</k> <d s=20>normalize</d> proposition =
+  <k>let</k> proposition = constraint_simp <a href="#L79">proposition</a> <k>in</k>
+  <k>let</k> NC_aux (aux, _) = <a href="#L80">proposition</a> <k>in</k>
+  <k>match</k> aux <k>with</k>
+  | NC_and (a,b) -&gt; nc_and (<a s=20>normalize</a> <a href="#L83">a</a>) (<a s=20>normalize</a> <a href="#L83">b</a>)
+  | NC_or (a,b) -&gt; nc_or (<a s=20>normalize</a> <a href="#L84">a</a>) (<a s=20>normalize</a> <a href="#L84">b</a>)
+  | NC_app (id, [A_aux (A_bool p, _)]) <k>when</k> string_of_id id = <g>"not"</g> -&gt;
+      <k>let</k> negated = <a s=19>negate</a> <a href="#L85">p</a> <k>in</k>
+      <k>if</k> NC.compare <a href="#L86">negated</a> <a href="#L80">proposition</a> = 0 <k>then</k> <a href="#L80">proposition</a>
+      <k>else</k> <a s=20>normalize</a> <a href="#L86">negated</a>
+  | _ -&gt; <a href="#L80">proposition</a>
+
+<c>(* All inequalities are integer affine expressions &lt;= 0. Strict bounds
+   therefore add one. Equality contributes the two opposite inequalities. *)</c>
+<k>let</k> <d s=21>inequalities</d> (NC_aux (aux, _)) = <k>match</k> <a href="#L93">aux</a> <k>with</k>
+  | NC_le (a,b) -&gt; [<a s=17>difference</a> <a href="#L94">a</a> <a href="#L94">b</a>]
+  | NC_lt (a,b) -&gt; [<a s=11>plus</a> (<a s=17>difference</a> <a href="#L95">a</a> <a href="#L95">b</a>) (<m c=0>one</m>, NexpMap.empty)]
+  | NC_ge (a,b) -&gt; [<a s=17>difference</a> <a href="#L96">b</a> <a href="#L96">a</a>]
+  | NC_gt (a,b) -&gt; [<a s=11>plus</a> (<a s=17>difference</a> <a href="#L97">b</a> <a href="#L97">a</a>) (<m c=0>one</m>, NexpMap.empty)]
+  | NC_equal (A_aux (A_nexp a,_), A_aux (A_nexp b,_)) -&gt;
+      [<a s=17>difference</a> <a href="#L98">a</a> <a href="#L98">b</a>; <a s=17>difference</a> <a href="#L98">b</a> <a href="#L98">a</a>]
+  | _ -&gt; []
+
+<k>let</k> <d s=22>analyze</d> assumptions =
+  <k>let</k> assumptions = List.concat_map
+    (<k>fun</k> p -&gt; constraint_conj (<a s=20>normalize</a> <a href="#L104">p</a>)) <a href="#L102">assumptions</a> <k>in</k>
+  <k>let</k> bounds = ref NexpMap.empty <k>in</k>
+  <k>let</k> fixed = ref KBindings.empty <k>in</k>
+  <k>let</k> substitute_constraint proposition =
+    KBindings.fold constraint_subst !<a href="#L106">fixed</a> <a href="#L107">proposition</a> <k>in</k>
+  <k>let</k> substitute_expression expression =
+    KBindings.fold nexp_subst !<a href="#L106">fixed</a> <a href="#L109">expression</a> <k>in</k>
+  <k>let</k> constraints () =
+    List.concat_map (<k>fun</k> p -&gt; <a s=21>inequalities</a> (<a href="#L107">substitute_constraint</a> <a href="#L112">p</a>)) <a href="#L103">assumptions</a> <k>in</k>
+  <k>let</k> <k>rec</k> interval depth expression =
+    <k>if</k> <a href="#L113">depth</a> = 0 <k>then</k> <a s=3>unknown</a> <k>else</k>
+    <k>let</k> c, terms = <a s=10>affine</a> (<a href="#L109">substitute_expression</a> <a href="#L113">expression</a>) <k>in</k>
+    NexpMap.fold (<k>fun</k> expression coefficient result -&gt;
+      <a s=5>add</a> <a href="#L116">result</a> (<a s=6>scale</a> <a href="#L116">coefficient</a> (atom (<a href="#L113">depth</a> - 1) <a href="#L116">expression</a>))
+    ) terms (<a s=4>exact</a> <a href="#L115">c</a>)
+  <k>and</k> atom depth (Nexp_aux (aux, _) <k>as</k> expression) =
+    <k>let</k> established = Option.value
+      (NexpMap.find_opt <a href="#L119">expression</a> !<a href="#L105">bounds</a>) ~default:<a s=3>unknown</a> <k>in</k>
+    <k>let</k> calculated = <k>if</k> <a href="#L119">depth</a> = 0 <k>then</k> <a s=3>unknown</a> <k>else</k> <k>match</k> <a href="#L119">aux</a> <k>with</k>
+      | Nexp_times (a,b) -&gt;
+          <k>let</k> al, ah = <a href="#L113">interval</a> <a href="#L119">depth</a> <a href="#L123">a</a> <k>and</k> bl, bh = <a href="#L113">interval</a> <a href="#L119">depth</a> <a href="#L123">b</a> <k>in</k>
+          (<k>match</k> <a href="#L124">al</a>, ah, <a href="#L124">bl</a>, bh <k>with</k>
+           | Some al, Some ah, Some bl, Some bh -&gt;
+               <k>let</k> values = [Z.mul <a href="#L126">al</a> <a href="#L126">bl</a>; Z.mul <a href="#L126">al</a> <a href="#L126">bh</a>; Z.mul <a href="#L126">ah</a> <a href="#L126">bl</a>; Z.mul <a href="#L126">ah</a> <a href="#L126">bh</a>] <k>in</k>
+               <a href="#L126">Some</a> (List.fold_left <a s=7>smaller</a> (List.hd <a href="#L127">values</a>) <a href="#L127">values</a>),
+               <a href="#L126">Some</a> (List.fold_left <a s=8>larger</a> (List.hd <a href="#L127">values</a>) <a href="#L127">values</a>)
+           | Some al, _, Some bl, _ <k>when</k> Z.greater_equal <a href="#L124">al</a> <a s=0>zero</a> &amp;&amp;
+                 Z.greater_equal <a href="#L124">bl</a> <a s=0>zero</a> -&gt; <a href="#L130">Some</a> (Z.mul <a href="#L130">al</a> <a href="#L130">bl</a>), None
+           | _ -&gt; <a s=3>unknown</a>)
+      | Nexp_exp exponent -&gt;
+          (<k>match</k> <a href="#L113">interval</a> <a href="#L119">depth</a> <a href="#L133">exponent</a> <k>with</k>
+           | Some low, Some high <k>when</k> Z.greater_equal low <a s=0>zero</a> &amp;&amp;
+                 Z.less_equal high (Z.of_int 4096) -&gt;
+               <a href="#L135">Some</a> (Z.pow_int (Z.of_int 2) (Z.to_int <a href="#L135">low</a>)),
+               <a href="#L135">Some</a> (Z.pow_int (Z.of_int 2) (Z.to_int <a href="#L135">high</a>))
+           | Some low, _ <k>when</k> Z.greater_equal low <a s=0>zero</a> -&gt; <a href="#L139">Some</a> <m c=0>one</m>, None
+           | _ -&gt; <a s=3>unknown</a>)
+      | Nexp_app (id, [a;b]) <k>when</k> List.mem (string_of_id id) [<g>"div"</g>;<g>"mod"</g>] -&gt;
+          (<k>match</k> <a href="#L113">interval</a> <a href="#L119">depth</a> <a href="#L141">a</a>, <a href="#L113">interval</a> <a href="#L119">depth</a> <a href="#L141">b</a> <k>with</k>
+           | (Some low, Some high), (Some divisor, Some same)
+               <k>when</k> Z.equal divisor same &amp;&amp; Z.greater divisor <a s=0>zero</a> -&gt;
+               <k>if</k> string_of_id <a href="#L141">id</a> = <g>"div"</g> <k>then</k>
+                 <a href="#L143">Some</a> (Z.div <a href="#L143">low</a> <a href="#L143">divisor</a>), <a href="#L143">Some</a> (Z.div <a href="#L143">high</a> <a href="#L143">divisor</a>)
+               <k>else</k> <a href="#L143">Some</a> <a s=0>zero</a>, <a href="#L143">Some</a> (Z.sub <a href="#L143">divisor</a> <m c=0>one</m>)
+           | _ -&gt; <a s=3>unknown</a>)
+      | _ -&gt; <a s=3>unknown</a> <k>in</k>
+    <a s=9>tighten</a> <a href="#L120">established</a> <a href="#L122">calculated</a> <k>in</k>
+  <k>let</k> update expression bound =
+    <k>let</k> old = Option.value (NexpMap.find_opt <a href="#L151">expression</a> !<a href="#L105">bounds</a>) ~default:<a s=3>unknown</a> <k>in</k>
+    <k>let</k> next = <a s=9>tighten</a> <a href="#L152">old</a> <a href="#L151">bound</a> <k>in</k>
+    <k>if</k> <a href="#L152">old</a> = <a href="#L153">next</a> <k>then</k> <k>false</k>
+    <k>else</k> <k>begin</k>
+      <a href="#L105">bounds</a> := NexpMap.add <a href="#L151">expression</a> <a href="#L153">next</a> !<a href="#L105">bounds</a>;
+      (<k>match</k> <a href="#L151">expression</a>, <a href="#L153">next</a> <k>with</k>
+       | Nexp_aux (Nexp_var kid, _), (Some low, Some high)
+           <k>when</k> Z.equal low high -&gt;
+           <a href="#L106">fixed</a> := KBindings.add <a href="#L158">kid</a> (arg_nexp (nconstant <a href="#L158">low</a>)) !<a href="#L106">fixed</a>
+       | _ -&gt; ());
+      <k>true</k>
+    <k>end</k> <k>in</k>
+  List.iter (<k>fun</k> (NC_aux (aux, _)) -&gt; <k>match</k> <a href="#L164">aux</a> <k>with</k>
+    | NC_set (expression, first :: rest) -&gt;
+        ignore (<a href="#L151">update</a> (nexp_simp <a href="#L165">expression</a>)
+          (Some (List.fold_left <a s=7>smaller</a> <a href="#L165">first</a> <a href="#L165">rest</a>),
+           Some (List.fold_left <a s=8>larger</a> <a href="#L165">first</a> <a href="#L165">rest</a>)))
+    | _ -&gt; ()) <a href="#L103">assumptions</a>;
+  <c>(* Fixed iteration/depth limits are part of the deterministic policy.
+     They affect completeness, never which result a solver happens to find. *)</c>
+  <k>let</k> <k>rec</k> propagate fuel =
+    <k>if</k> <a href="#L172">fuel</a> &gt; 0 <k>then</k> <k>begin</k>
+      <k>let</k> changed = ref <k>false</k> <k>in</k>
+      List.iter (<k>fun</k> (constant, terms) -&gt;
+        NexpMap.iter (<k>fun</k> expression coefficient -&gt;
+          <k>let</k> remainder = NexpMap.remove <a href="#L176">expression</a> <a href="#L175">terms</a> <k>in</k>
+          <k>let</k> low, _ = NexpMap.fold (<k>fun</k> atom coefficient result -&gt;
+            <a s=5>add</a> <a href="#L178">result</a> (<a s=6>scale</a> <a href="#L178">coefficient</a> (<a href="#L113">interval</a> 8 <a href="#L178">atom</a>))
+          ) <a href="#L177">remainder</a> (<a s=4>exact</a> <a href="#L175">constant</a>) <k>in</k>
+          Option.iter (<k>fun</k> low -&gt;
+            <c>(* coefficient*x + remainder &lt;= 0, using a lower bound for
+               remainder. Z.div is Euclidean division; a positive divisor
+               therefore gives floor division, including negative inputs. *)</c>
+            <k>let</k> bound =
+              <k>if</k> Z.greater <a href="#L176">coefficient</a> <a s=0>zero</a> <k>then</k>
+                None, Some (Z.div (Z.negate <a href="#L181">low</a>) <a href="#L176">coefficient</a>)
+              <k>else</k> <k>if</k> Z.less <a href="#L176">coefficient</a> <a s=0>zero</a> <k>then</k>
+                Some (Z.negate (Z.div (Z.negate <a href="#L181">low</a>) (Z.negate <a href="#L176">coefficient</a>))), None
+              <k>else</k> <a s=3>unknown</a> <k>in</k>
+            <k>if</k> <a href="#L151">update</a> <a href="#L176">expression</a> <a href="#L185">bound</a> <k>then</k> <a href="#L174">changed</a> := <k>true</k>
+          ) <a href="#L178">low</a>
+        ) <a href="#L175">terms</a>
+      ) (<a href="#L111">constraints</a> ());
+      <k>if</k> !<a href="#L174">changed</a> <k>then</k> <a href="#L172">propagate</a> (<a href="#L172">fuel</a> - 1)
+    <k>end</k> <k>in</k>
+  <a href="#L172">propagate</a> 8;
+  <k>let</k> inconsistent =
+    NexpMap.exists (<k>fun</k> _ -&gt; <k>function</k>
+      | Some low, Some high -&gt; Z.greater <a href="#L200">low</a> <a href="#L200">high</a> | _ -&gt; <k>false</k>) !<a href="#L105">bounds</a> ||
+    List.exists (<k>fun</k> p -&gt; NC.compare <a href="#L201">p</a> nc_false = 0) <a href="#L103">assumptions</a> <k>in</k>
+  <k>let</k> at_most_zero (c, terms) =
+    <k>let</k> _, high = NexpMap.fold (<k>fun</k> expression coefficient result -&gt;
+      <a s=5>add</a> <a href="#L203">result</a> (<a s=6>scale</a> <a href="#L203">coefficient</a> (<a href="#L113">interval</a> 8 <a href="#L203">expression</a>))
+    ) <a href="#L202">terms</a> (<a s=4>exact</a> <a href="#L202">c</a>) <k>in</k>
+    Option.fold ~none:<k>false</k> ~<a s=23>some</a>:(<k>fun</k> n -&gt; Z.less_equal <a href="#L206">n</a> <a s=0>zero</a>) high <k>in</k>
+  <k>let</k> <k>rec</k> known fuel proposition =
+    <k>let</k> proposition = <a s=20>normalize</a> (<a href="#L107">substitute_constraint</a> <a href="#L207">proposition</a>) <k>in</k>
+    <k>let</k> NC_aux (aux, _) = <a href="#L208">proposition</a> <k>in</k>
+    <k>if</k> List.exists (<k>fun</k> assumption -&gt;
+          NC.compare (<a s=20>normalize</a> (<a href="#L107">substitute_constraint</a> <a href="#L210">assumption</a>)) <a href="#L208">proposition</a> = 0)
+        <a href="#L103">assumptions</a> <k>then</k> <k>true</k> <k>else</k>
+    <k>match</k> aux <k>with</k>
+    | NC_true -&gt; <k>true</k> | NC_false -&gt; <a href="#L198">inconsistent</a>
+    | NC_and (a,b) -&gt; <a href="#L207">known</a> <a href="#L207">fuel</a> <a href="#L215">a</a> &amp;&amp; <a href="#L207">known</a> <a href="#L207">fuel</a> <a href="#L215">b</a>
+    | NC_or (a,b) -&gt; <a href="#L207">known</a> <a href="#L207">fuel</a> <a href="#L216">a</a> || <a href="#L207">known</a> <a href="#L207">fuel</a> <a href="#L216">b</a>
+    | NC_app (id, [A_aux (A_bool p, _)])
+        <k>when</k> string_of_id id = <g>"not"</g> &amp;&amp; <a href="#L207">fuel</a> &gt; 0 -&gt;
+        <k>let</k> negated = <a s=19>negate</a> <a href="#L217">p</a> <k>in</k>
+        <k>if</k> NC.compare <a href="#L219">negated</a> <a href="#L208">proposition</a> = 0 <k>then</k> <k>false</k>
+        <k>else</k> <a href="#L207">known</a> (<a href="#L207">fuel</a> - 1) <a href="#L219">negated</a>
+    | NC_not_equal (A_aux (A_nexp a,_), A_aux (A_nexp b,_)) -&gt;
+        <a href="#L207">known</a> <a href="#L207">fuel</a> (nc_lt <a href="#L222">a</a> <a href="#L222">b</a>) || <a href="#L207">known</a> <a href="#L207">fuel</a> (nc_gt <a href="#L222">a</a> <a href="#L222">b</a>)
+    | _ -&gt;
+        <k>let</k> required = <a s=21>inequalities</a> <a href="#L208">proposition</a> <k>in</k>
+        <a href="#L225">required</a> &lt;&gt; [] &amp;&amp; List.for_all (<k>fun</k> goal -&gt;
+          <a href="#L202">at_most_zero</a> <a href="#L226">goal</a> ||
+          List.exists (<a s=18>same_affine</a> <a href="#L226">goal</a>) (<a href="#L111">constraints</a> ())) <a href="#L225">required</a> <k>in</k>
+  (<k>fun</k> goal -&gt; <a href="#L198">inconsistent</a> || <a href="#L207">known</a> 8 <a href="#L229">goal</a>),
+  (<k>fun</k> expression -&gt;
+    <k>if</k> <a href="#L198">inconsistent</a> <k>then</k> None <k>else</k>
+    <k>match</k> <a href="#L113">interval</a> 8 <a href="#L230">expression</a> <k>with</k>
+    | Some low, Some high <k>when</k> Z.equal low high -&gt; <a href="#L233">Some</a> <a href="#L233">low</a>
+    | _ -&gt; None)
+
+<k>let</k> <d s=24>proves</d> assumptions goal =
+  <c>(* A finite source domain can establish a fact that intervals lose:
+     e.g. os in {8,16,32,64} implies os mod 8 = 0. Enumerate only explicit
+     domains and alternatives, with a fixed total budget. Never ask the
+     solver for values. Follow equalities such as os = width so the domain
+     of width is relevant even when only os occurs in the goal. *)</c>
+  <k>let</k> <k>rec</k> decide budget assumptions goal =
+    <k>if</k> fst (<a s=22>analyze</a> <a href="#L242">assumptions</a>) <a href="#L242">goal</a> <k>then</k> <k>true</k> <k>else</k>
+    <k>let</k> domains = List.concat_map
+      (<k>fun</k> p -&gt; constraint_conj (<a s=20>normalize</a> <a href="#L245">p</a>)) <a href="#L242">assumptions</a> <k>in</k>
+    <k>let</k> <k>rec</k> connected variables =
+      <k>let</k> next = List.fold_left (<k>fun</k> variables proposition -&gt;
+        <k>let</k> mentioned = tyvars_of_constraint <a href="#L247">proposition</a> <k>in</k>
+        <k>if</k> KidSet.is_empty (KidSet.inter <a href="#L247">variables</a> <a href="#L248">mentioned</a>) <k>then</k> <a href="#L247">variables</a>
+        <k>else</k> KidSet.union <a href="#L247">variables</a> <a href="#L248">mentioned</a>) <a href="#L246">variables</a> <a href="#L244">domains</a> <k>in</k>
+      <k>if</k> KidSet.equal <a href="#L246">variables</a> <a href="#L247">next</a> <k>then</k> <a href="#L246">variables</a> <k>else</k> <a href="#L246">connected</a> <a href="#L247">next</a> <k>in</k>
+    <k>let</k> variables = <a href="#L246">connected</a> (tyvars_of_constraint <a href="#L242">goal</a>) <k>in</k>
+    <k>let</k> alternatives = List.find_map (<k>function</k>
+      | NC_aux (NC_or (left, right), _) <k>as</k> proposition
+          <k>when</k> <a href="#L242">budget</a> &gt;= 2 &amp;&amp; not (KidSet.is_empty
+            (KidSet.inter <a href="#L252">variables</a> (tyvars_of_constraint proposition))) -&gt;
+          Some (<a href="#L254">proposition</a>, <a href="#L254">left</a>, <a href="#L254">right</a>)
+      | _ -&gt; None) <a href="#L244">domains</a> <k>in</k>
+    <k>match</k> <a href="#L253">alternatives</a> <k>with</k>
+    | Some (proposition, left, right) -&gt;
+        <k>let</k> remaining = List.filter (<k>fun</k> p -&gt; NC.compare <a href="#L261">p</a> <a href="#L260">proposition</a> &lt;&gt; 0) <a href="#L244">domains</a> <k>in</k>
+        <a href="#L242">decide</a> (<a href="#L242">budget</a> / 2) (<a href="#L260">left</a> :: <a href="#L261">remaining</a>) <a href="#L242">goal</a> &amp;&amp;
+        <a href="#L242">decide</a> (<a href="#L242">budget</a> / 2) (<a href="#L260">right</a> :: <a href="#L261">remaining</a>) <a href="#L242">goal</a>
+    | None -&gt;
+        <k>let</k> domain = List.find_map (<k>function</k>
+          | NC_aux (NC_set (Nexp_aux (Nexp_var kid, _), values), _)
+              <k>when</k> KidSet.mem kid <a href="#L252">variables</a> &amp;&amp; values &lt;&gt; [] &amp;&amp;
+                   List.length values &lt;= <a href="#L242">budget</a> -&gt; Some (<a href="#L266">kid</a>, <a href="#L266">values</a>)
+          | _ -&gt; <a href="#L264">None</a>) <a href="#L244">domains</a> <k>in</k>
+      <k>match</k> <a href="#L265">domain</a> <k>with</k>
+      | None -&gt; <k>false</k>
+      | Some (kid, values) -&gt;
+          List.for_all (<k>fun</k> value -&gt;
+            <k>let</k> substitute = constraint_subst <a href="#L272">kid</a> (arg_nexp (nconstant <a href="#L273">value</a>)) <k>in</k>
+            <a href="#L242">decide</a> (<a href="#L242">budget</a> / List.length <a href="#L272">values</a>)
+              (List.map <a href="#L274">substitute</a> <a href="#L242">assumptions</a>) (<a href="#L274">substitute</a> <a href="#L242">goal</a>)) <a href="#L272">values</a> <k>in</k>
+  <a href="#L242">decide</a> 64 <a href="#L236">assumptions</a> <a href="#L236">goal</a>
+
+<k>let</k> <d s=25>constant</d> assumptions expression = snd (<a s=22>analyze</a> <a href="#L279">assumptions</a>) <a href="#L279">expression</a>
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[587,""],[88,"../../../../hol-light/lib.ml.html"],[99,"../../../../hol-light/parser.ml.html"],[112,"../../../../hol-light/tactics.ml.html"],[115,"../../../../hol-light/trivia.ml.html"]];window.HOLDOC_SYMBOLS=[[0,14,0],[0,15,1],[0,16,2],[0,19,3],[0,20,4],[0,21,5],[0,25,6],[0,30,7],[0,31,8],[0,32,9],[0,50,12],[0,42,10],[1,32,9],[2,76,12],[3,982,124],[0,46,11],[4,60,9],[0,64,13],[0,65,14],[0,68,15],[0,79,16],[0,93,17],[0,102,18],[2,71,11],[0,236,19],[0,279,20]];window.HOLDOC_SETS=[[1,16]];</script>
+<script src="../../../../static/app.js"></script>
+</body>
+</html>

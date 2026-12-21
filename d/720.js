@@ -1,0 +1,1 @@
+HOLDOC.defs(720,[["value","SAIL_HL_ARM_VECTOR_ABS_VALUE_TAC","","tools/sail/proofs/arm-vector-abs.ml:9"],["value","SAIL_HL_ARM_VECTOR_ABS_TAC","","tools/sail/proofs/arm-vector-abs.ml:26"],["value","SAIL_HL_ARM_VECTOR_ABS_CLAIM","","tools/sail/proofs/arm-vector-abs.ml:38"],["value","SAIL_HL_ARM_VECTOR_ABS_CLAIMS","","tools/sail/proofs/arm-vector-abs.ml:50"]]);

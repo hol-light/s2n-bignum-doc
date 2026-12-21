@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOL Light: sat.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../static/style.css">
+</head>
+<body data-root="..">
+<header>
+<a class="home" href="../index.html">s2n-bignum</a>
+<span class="path">HOL Light: sat.ml</span> <a class="upstream" href="https://github.com/jrh13/hol-light/blob/18bf208633d206f69a63d7691630ed5ade0626fb/sat.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (27)</summary><ul class="outline"><li class="k-value"><a href="#L30" title="sat_max_conflicts">sat_max_conflicts</a></li>
+<li class="k-value"><a href="#L41" title="SAT_RESOLVE">SAT_RESOLVE</a></li>
+<li class="k-value"><a href="#L54" title="SAT_LITFIX">SAT_LITFIX</a></li>
+<li class="k-value"><a href="#L75" title="sat_disjuncts">sat_disjuncts</a></li>
+<li class="k-value"><a href="#L89" title="SAT_FALSIFY">SAT_FALSIFY</a></li>
+<li class="k-value"><a href="#L114" title="SAT_CONJUNCTS">SAT_CONJUNCTS</a></li>
+<li class="k-value"><a href="#L184" title="sat_grow">sat_grow</a></li>
+<li class="k-value"><a href="#L189" title="sat_create">sat_create</a></li>
+<li class="k-value"><a href="#L198" title="sat_newvar">sat_newvar</a></li>
+<li class="k-value"><a href="#L220" title="sat_newclause">sat_newclause</a></li>
+<li class="k-value"><a href="#L232" title="sat_units">sat_units</a></li>
+<li class="k-value"><a href="#L238" title="sat_enqueue">sat_enqueue</a></li>
+<li class="k-value"><a href="#L247" title="sat_backtrack">sat_backtrack</a></li>
+<li class="k-value"><a href="#L265" title="sat_addclause">sat_addclause</a></li>
+<li class="k-value"><a href="#L285" title="sat_propagate">sat_propagate</a></li>
+<li class="k-value"><a href="#L320" title="sat_bump">sat_bump</a></li>
+<li class="k-value"><a href="#L341" title="sat_analyze">sat_analyze</a></li>
+<li class="k-value"><a href="#L395" title="sat_reduce">sat_reduce</a></li>
+<li class="k-value"><a href="#L415" title="sat_solve">sat_solve</a></li>
+<li class="k-value"><a href="#L455" title="sat_prove">sat_prove</a></li>
+<li class="k-value"><a href="#L495" title="sat_definitions">sat_definitions</a></li>
+<li class="k-value"><a href="#L520" title="sat_define">sat_define</a></li>
+<li class="k-value"><a href="#L556" title="sat_alpha">sat_alpha</a></li>
+<li class="k-value"><a href="#L583" title="SAT_TRUTH_CLAUSES">SAT_TRUTH_CLAUSES</a></li>
+<li class="k-value"><a href="#L594" title="SAT_RULE">SAT_RULE</a></li>
+<li class="k-value"><a href="#L628" title="SAT_TAC">SAT_TAC</a></li>
+<li class="k-value"><a href="#L630" title="ASM_SAT_TAC">ASM_SAT_TAC</a></li></ul></details>
+<details><summary>Loads (0)</summary><ul></ul></details>
+<details><summary>Loaded by (0)</summary><ul></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="630"></pre><pre class="src"><c>(* ========================================================================= *)</c>
+<c>(* A SAT solver as a derived rule.                                           *)</c>
+<c>(*                                                                           *)</c>
+<c>(*      SAT_RULE : term -&gt; thm                                               *)</c>
+<c>(*      SAT_TAC, ASM_SAT_TAC : tactic                                        *)</c>
+<c>(*                                                                           *)</c>
+<c>(* SAT_RULE proves a formula that is a propositional tautology when its      *)</c>
+<c>(* subformulas not built by the propositional connectives (and conditionals  *)</c>
+<c>(* between formulas) are taken as atoms, like TAUT but by the method of      *)</c>
+<c>(* modern SAT solvers, which copes with much larger problems. The formula is *)</c>
+<c>(* negated and put into clauses, a search is made for an assignment of truth *)</c>
+<c>(* values to the atoms that satisfies them, and when it has shown that there *)</c>
+<c>(* is none, the steps of resolution that show it are replayed as a HOL       *)</c>
+<c>(* proof. Everything is done here in OCaml by primitive inference, with no   *)</c>
+<c>(* external tools.                                                           *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The solver itself (sat_create, sat_newvar, sat_addclause, sat_solve and   *)</c>
+<c>(* sat_prove below) works on clauses of numbered literals, each clause with  *)</c>
+<c>(* a theorem or a derivation from other clauses, and calls a given function  *)</c>
+<c>(* on each full assignment that it finds. That is how the SMT rule of        *)</c>
+<c>(* "smt.ml" is built on it: there the function consults solvers for theories *)</c>
+<c>(* and adds clauses that rule the assignment out.                            *)</c>
+<c>(*                                                                           *)</c>
+<c>(* The representation of clauses as theorems is that of the Minisat          *)</c>
+<c>(* interface (Hasan Amjad).                                                  *)</c>
+<c>(* ========================================================================= *)</c>
+
+<a s=0>needs</a> <g>"impconv.ml"</g>;;
+
+<k>let</k> <d s=1>sat_max_conflicts</d> = ref 200000;;    <c>(* limit on conflicts in a search   *)</c>
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Clauses as theorems. A clause is represented by a theorem A |- F with one *)</c>
+<c>(* hypothesis for each literal, saying that the literal is false: for a      *)</c>
+<c>(* literal `p` the hypothesis is `p &lt;=&gt; F`, and for a literal `~p` it is `p` *)</c>
+<c>(* (the same "dual" form as the Minisat interface uses). Resolution of two   *)</c>
+<c>(* clauses on `v` is then just three primitive inferences. Here th_pos is    *)</c>
+<c>(* the clause containing `v` and th_neg the one containing `~v`.             *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=2>SAT_RESOLVE</d> =
+  <k>let</k> p = <t>`p:<a s=3>bool</a>`</t> <k>and</k> f = <t>`<a s=4>F</a>`</t> <k>in</k>
+  <k>let</k> pth = <a s=5>UNDISCH</a>(<m c=0>TAUT</m> <t>`<a s=4>F</a> <a s=8>==&gt;</a> p`</t>) <k>in</k>
+  <k>fun</k> v th_pos th_neg -&gt;
+    <a s=9>EQ_MP</a> (<a s=10>DEDUCT_ANTISYM_RULE</a> (<a s=11>INST</a> [<a s=12>mk_iff</a>(<a href="#L44">v</a>,<a href="#L42">f</a>),<a href="#L42">p</a>] <a href="#L43">pth</a>) <a href="#L44">th_pos</a>)
+          (<a s=10>DEDUCT_ANTISYM_RULE</a> (<a s=11>INST</a> [<a href="#L44">v</a>,<a href="#L42">p</a>] <a href="#L43">pth</a>) <a href="#L44">th_neg</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Put literal hypotheses into that form: `~p` becomes `p &lt;=&gt; F`, and        *)</c>
+<c>(* `~p &lt;=&gt; F` becomes `p`. To be used only on theorems all of whose          *)</c>
+<c>(* hypotheses are literals of a clause.                                      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=13>SAT_LITFIX</d> =
+  <k>let</k> p = <t>`p:<a s=3>bool</a>`</t> <k>in</k>
+  <k>let</k> pth_neg = <a s=5>UNDISCH</a>(<m c=0>TAUT</m> <t>`(p &lt;=&gt; <a s=4>F</a>) <a s=8>==&gt;</a> <a s=14>~</a>p`</t>)
+  <k>and</k> pth_pos = <a s=5>UNDISCH</a>(<m c=0>TAUT</m> <t>`p <a s=8>==&gt;</a> (<a s=14>~</a>p &lt;=&gt; <a s=4>F</a>)`</t>) <k>in</k>
+  <k>let</k> <k>rec</k> fix th hs =
+    <k>match</k> <a href="#L58">hs</a> <k>with</k>
+      [] -&gt; <a href="#L58">th</a>
+    | Comb(Const(<g>"~"</g>,_),r)::_ -&gt;
+        <k>let</k> th' = <a s=15>PROVE_HYP</a> (<a s=11>INST</a> [<a href="#L61">r</a>,<a href="#L55">p</a>] <a href="#L56">pth_neg</a>) <a href="#L58">th</a> <k>in</k> <a href="#L58">fix</a> <a href="#L62">th'</a> (<a s=16>hyp</a> <a href="#L62">th'</a>)
+    | Comb(Comb(Const(<g>"="</g>,_),Comb(Const(<g>"~"</g>,_),r)),Const(<g>"F"</g>,_))::_ -&gt;
+        <k>let</k> th' = <a s=15>PROVE_HYP</a> (<a s=11>INST</a> [<a href="#L63">r</a>,<a href="#L55">p</a>] <a href="#L57">pth_pos</a>) <a href="#L58">th</a> <k>in</k> <a href="#L58">fix</a> <a href="#L64">th'</a> (<a s=16>hyp</a> <a href="#L64">th'</a>)
+    | _::hs' -&gt; <a href="#L58">fix</a> <a href="#L58">th</a> <a href="#L65">hs'</a> <k>in</k>
+  <k>fun</k> th -&gt; <a href="#L58">fix</a> <a href="#L66">th</a> (<a s=16>hyp</a> <a href="#L66">th</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* View a formula as a clause: sat_disjuncts gives its literals, breaking up *)</c>
+<c>(* disjunctions, implications and negated conjunctions, and SAT_FALSIFY      *)</c>
+<c>(* proves it false under the assumption that all those literals are, with    *)</c>
+<c>(* the assumptions in the dual form above: A |- tm &lt;=&gt; F.                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=17>sat_disjuncts</d> =
+  <k>let</k> <k>rec</k> fl tm acc =
+    <k>match</k> <a href="#L76">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"\\/"</g>,_),l),r) -&gt; <a href="#L76">fl</a> <a href="#L78">l</a> (<a href="#L76">fl</a> <a href="#L78">r</a> <a href="#L76">acc</a>)
+    | Comb(Comb(Const(<g>"==&gt;"</g>,_),l),r) -&gt; vl <a href="#L79">l</a> (<a href="#L76">fl</a> <a href="#L79">r</a> <a href="#L76">acc</a>)
+    | Comb(Const(<g>"~"</g>,_),l) -&gt; vl <a href="#L80">l</a> <a href="#L76">acc</a>
+    | _ -&gt; <a href="#L76">tm</a>::<a href="#L76">acc</a>
+  <k>and</k> vl tm acc =
+    <k>match</k> <a href="#L82">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"/\\"</g>,_),l),r) -&gt; vl <a href="#L84">l</a> (vl <a href="#L84">r</a> <a href="#L82">acc</a>)
+    | Comb(Const(<g>"~"</g>,_),l) -&gt; <a href="#L76">fl</a> <a href="#L85">l</a> <a href="#L82">acc</a>
+    | _ -&gt; <a s=18>mk_neg</a> <a href="#L82">tm</a>::<a href="#L82">acc</a> <k>in</k>
+  <k>fun</k> tm -&gt; <a href="#L76">fl</a> <a href="#L87">tm</a> [];;
+
+<k>let</k> <d s=19>SAT_FALSIFY</d> =
+  <k>let</k> f = <t>`<a s=4>F</a>`</t> <k>in</k>
+  <k>let</k> pth_or = <m c=0>TAUT</m> <t>`<a s=4>F</a> <a s=20>\/</a> <a s=4>F</a> &lt;=&gt; <a s=4>F</a>`</t> <k>and</k> pth_imp = <m c=0>TAUT</m> <t>`<a s=21>T</a> <a s=8>==&gt;</a> <a s=4>F</a> &lt;=&gt; <a s=4>F</a>`</t>
+  <k>and</k> pth_and = <m c=0>TAUT</m> <t>`<a s=21>T</a> <a s=22>/\</a> <a s=21>T</a> &lt;=&gt; <a s=21>T</a>`</t>
+  <k>and</k> pth_nt = <m c=0>TAUT</m> <t>`<a s=14>~</a><a s=21>T</a> &lt;=&gt; <a s=4>F</a>`</t> <k>and</k> pth_nf = <m c=0>TAUT</m> <t>`<a s=14>~</a><a s=4>F</a> &lt;=&gt; <a s=21>T</a>`</t> <k>in</k>
+  <k>let</k> <k>rec</k> fl tm =
+    <k>match</k> <a href="#L94">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"\\/"</g>,_) <k>as</k> op,l),r) -&gt;
+        <a s=23>TRANS</a> (MK_COMB(<a s=24>AP_TERM</a> <a href="#L96">op</a> (<a href="#L94">fl</a> <a href="#L96">l</a>),<a href="#L94">fl</a> <a href="#L96">r</a>)) <a href="#L91">pth_or</a>
+    | Comb(Comb(Const(<g>"==&gt;"</g>,_) <k>as</k> op,l),r) -&gt;
+        <a s=23>TRANS</a> (MK_COMB(<a s=24>AP_TERM</a> <a href="#L98">op</a> (vl <a href="#L98">l</a>),<a href="#L94">fl</a> <a href="#L98">r</a>)) <a href="#L91">pth_imp</a>
+    | Comb(Const(<g>"~"</g>,_) <k>as</k> op,l) -&gt; <a s=23>TRANS</a> (<a s=24>AP_TERM</a> <a href="#L100">op</a> (vl <a href="#L100">l</a>)) <a href="#L93">pth_nt</a>
+    | _ -&gt; <a s=25>ASSUME</a>(<a s=12>mk_iff</a>(<a href="#L94">tm</a>,<a href="#L90">f</a>))
+  <k>and</k> vl tm =
+    <k>match</k> <a href="#L102">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"/\\"</g>,_) <k>as</k> op,l),r) -&gt;
+        <a s=23>TRANS</a> (MK_COMB(<a s=24>AP_TERM</a> <a href="#L104">op</a> (vl <a href="#L104">l</a>),vl <a href="#L104">r</a>)) <a href="#L92">pth_and</a>
+    | Comb(Const(<g>"~"</g>,_) <k>as</k> op,l) -&gt; <a s=23>TRANS</a> (<a s=24>AP_TERM</a> <a href="#L106">op</a> (<a href="#L94">fl</a> <a href="#L106">l</a>)) <a href="#L93">pth_nf</a>
+    | _ -&gt; <a s=26>EQT_INTRO</a>(<a s=25>ASSUME</a> <a href="#L102">tm</a>) <k>in</k>
+  <a href="#L94">fl</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Split a theorem into "conjuncts" in a general sense.                      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=27>SAT_CONJUNCTS</d> =
+  <k>let</k> p = <t>`p:<a s=3>bool</a>`</t> <k>and</k> q = <t>`q:<a s=3>bool</a>`</t> <k>in</k>
+  <k>let</k> rule tm =
+    <k>let</k> pth = <a s=5>UNDISCH</a>(<m c=0>TAUT</m> <a href="#L116">tm</a>) <k>in</k>
+    <k>fun</k> a b th -&gt; <a s=15>PROVE_HYP</a> <a href="#L118">th</a> (<a s=11>INST</a> [<a href="#L118">a</a>,<a href="#L115">p</a>; <a href="#L118">b</a>,<a href="#L115">q</a>] <a href="#L117">pth</a>) <k>in</k>
+  <k>let</k> and1 = <a href="#L116">rule</a> <t>`p <a s=22>/\</a> q <a s=8>==&gt;</a> p`</t> <k>and</k> and2 = <a href="#L116">rule</a> <t>`p <a s=22>/\</a> q <a s=8>==&gt;</a> q`</t>
+  <k>and</k> or1 = <a href="#L116">rule</a> <t>`<a s=14>~</a>(p <a s=20>\/</a> q) <a s=8>==&gt;</a> <a s=14>~</a>p`</t> <k>and</k> or2 = <a href="#L116">rule</a> <t>`<a s=14>~</a>(p <a s=20>\/</a> q) <a s=8>==&gt;</a> <a s=14>~</a>q`</t>
+  <k>and</k> imp1 = <a href="#L116">rule</a> <t>`<a s=14>~</a>(p <a s=8>==&gt;</a> q) <a s=8>==&gt;</a> p`</t> <k>and</k> imp2 = <a href="#L116">rule</a> <t>`<a s=14>~</a>(p <a s=8>==&gt;</a> q) <a s=8>==&gt;</a> <a s=14>~</a>q`</t>
+  <k>and</k> nn = <a href="#L116">rule</a> <t>`<a s=14>~</a> <a s=14>~</a>p <a s=8>==&gt;</a> p`</t> <k>in</k>
+  <k>let</k> <k>rec</k> split th acc =
+    <k>match</k> <a s=28>concl</a> <a href="#L123">th</a> <k>with</k>
+      Comb(Comb(Const(<g>"/\\"</g>,_),a),b) -&gt;
+        <a href="#L123">split</a> (<a href="#L119">and1</a> <a href="#L125">a</a> <a href="#L125">b</a> <a href="#L123">th</a>) (<a href="#L123">split</a> (<a href="#L119">and2</a> <a href="#L125">a</a> <a href="#L125">b</a> <a href="#L123">th</a>) <a href="#L123">acc</a>)
+    | Comb(Const(<g>"~"</g>,_),Comb(Comb(Const(<g>"\\/"</g>,_),a),b)) -&gt;
+        <a href="#L123">split</a> (<a href="#L120">or1</a> <a href="#L127">a</a> <a href="#L127">b</a> <a href="#L123">th</a>) (<a href="#L123">split</a> (<a href="#L120">or2</a> <a href="#L127">a</a> <a href="#L127">b</a> <a href="#L123">th</a>) <a href="#L123">acc</a>)
+    | Comb(Const(<g>"~"</g>,_),Comb(Comb(Const(<g>"==&gt;"</g>,_),a),b)) -&gt;
+        <a href="#L123">split</a> (<a href="#L121">imp1</a> <a href="#L129">a</a> <a href="#L129">b</a> <a href="#L123">th</a>) (<a href="#L123">split</a> (<a href="#L121">imp2</a> <a href="#L129">a</a> <a href="#L129">b</a> <a href="#L123">th</a>) <a href="#L123">acc</a>)
+    | Comb(Const(<g>"~"</g>,_),Comb(Const(<g>"~"</g>,_),a)) -&gt; <a href="#L123">split</a> (<a href="#L122">nn</a> <a href="#L131">a</a> <a href="#L131">a</a> <a href="#L123">th</a>) <a href="#L123">acc</a>
+    | _ -&gt; <a href="#L123">th</a>::<a href="#L123">acc</a> <k>in</k>
+  <k>fun</k> th -&gt; <a href="#L123">split</a> <a href="#L133">th</a> [];;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The SAT solver: conflict-driven clause learning with two watched          *)</c>
+<c>(* literals, first-UIP learning, a move-to-front decision queue, phase       *)</c>
+<c>(* saving, restarts, and forgetting of the less useful learned clauses.      *)</c>
+<c>(* Variables are numbered from 0; the literals of variable v are 2 * v       *)</c>
+<c>(* (positive) and 2 * v + 1 (negative).                                      *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Each clause has a proof: either a theorem (made only if needed) or a      *)</c>
+<c>(* resolution chain: a starting clause, then a list of (literal,clause)      *)</c>
+<c>(* where the clause contains the literal and is resolved on it with the      *)</c>
+<c>(* result so far. Every variable set at decision level 0 has a one-literal   *)</c>
+<c>(* clause as its reason, so that such variables can be resolved away.        *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>type</k> sat_proof =
+    Sat_thm <k>of</k> thm Lazy.t
+  | Sat_chain <k>of</k> int * (int * int) list;;
+
+<k>type</k> sat_solver =
+ {<k>mutable</k> nvars : int;
+  <k>mutable</k> vterm : term array;           <c>(* variable: its HOL term           *)</c>
+  <k>mutable</k> value : int array;            <c>(* literal: 1 true, -1 false, 0     *)</c>
+  <k>mutable</k> level : int array;            <c>(* variable: decision level         *)</c>
+  <k>mutable</k> reason : int array;           <c>(* variable: implying clause or -1  *)</c>
+  <k>mutable</k> phase : int array;            <c>(* variable: literal last true      *)</c>
+  <k>mutable</k> tpos : int array;             <c>(* variable: position on the trail  *)</c>
+  <k>mutable</k> seen : bool array;            <c>(* variable: mark for analysis      *)</c>
+  <k>mutable</k> trail : int array;            <c>(* literals in order of assignment  *)</c>
+  <k>mutable</k> ntrail : int;
+  <k>mutable</k> qhead : int;                  <c>(* next literal to propagate        *)</c>
+  <k>mutable</k> tlim : int array;             <c>(* trail size at each decision      *)</c>
+  <k>mutable</k> dlevel : int;
+  <k>mutable</k> clauses : int array array;
+  <k>mutable</k> proofs : sat_proof array;
+  <k>mutable</k> nclauses : int;
+  <k>mutable</k> watches : int list array;     <c>(* literal: clauses watching it     *)</c>
+  <k>mutable</k> learnts : (int * int) list;   <c>(* learned clauses, with a measure  *)</c>
+  <k>mutable</k> nlearnts : int;               <c>(*   of how useful each should be   *)</c>
+  <k>mutable</k> vprev : int array;            <c>(* decision queue, newest first     *)</c>
+  <k>mutable</k> vnext : int array;
+  <k>mutable</k> vstamp : int array;
+  <k>mutable</k> vhead : int;
+  <k>mutable</k> vsearch : int;                <c>(* all newer variables are assigned *)</c>
+  <k>mutable</k> nstamp : int;
+  <k>mutable</k> empty : int;                  <c>(* the empty clause, or -1          *)</c>
+  <k>mutable</k> nconflicts : int;
+  <k>mutable</k> ndecisions : int;
+  <k>mutable</k> restart : int};;              <c>(* conflicts until next restart     *)</c>
+
+<k>let</k> <d s=29>sat_grow</d> a n d =
+  <k>if</k> <a href="#L184">n</a> &lt; Array.length <a href="#L184">a</a> <k>then</k> <a href="#L184">a</a> <k>else</k>
+  <k>let</k> b = Array.make (2 * <a href="#L184">n</a> + 16) <a href="#L184">d</a> <k>in</k>
+  Array.blit <a href="#L184">a</a> 0 <a href="#L186">b</a> 0 (Array.length <a href="#L184">a</a>); <a href="#L186">b</a>;;
+
+<k>let</k> <d s=30>sat_create</d>() =
+ {nvars = 0; vterm = [||]; value = [||]; level = [||]; reason = [||];
+  phase = [||]; tpos = [||]; seen = [||]; trail = [||]; ntrail = 0;
+  qhead = 0; tlim = [||]; dlevel = 0; clauses = [||]; proofs = [||];
+  nclauses = 0; learnts = []; nlearnts = 0;
+  watches = [||]; vprev = [||]; vnext = [||]; vstamp = [||]; vhead = -1;
+  vsearch = -1; nstamp = 0; empty = -1; nconflicts = 0; ndecisions = 0;
+  restart = 100};;
+
+<k>let</k> <d s=31>sat_newvar</d> s tm =
+  <k>let</k> v = s.nvars <k>in</k>
+  s.nvars &lt;- <a href="#L199">v</a> + 1;
+  s.vterm &lt;- <a s=29>sat_grow</a> s.vterm <a href="#L199">v</a> <a href="#L198">tm</a>;
+  s.value &lt;- <a s=29>sat_grow</a> s.value (2 * <a href="#L199">v</a> + 1) 0;
+  s.watches &lt;- <a s=29>sat_grow</a> s.watches (2 * <a href="#L199">v</a> + 1) [];
+  s.level &lt;- <a s=29>sat_grow</a> s.level <a href="#L199">v</a> 0;
+  s.reason &lt;- <a s=29>sat_grow</a> s.reason <a href="#L199">v</a> (-1);
+  s.phase &lt;- <a s=29>sat_grow</a> s.phase <a href="#L199">v</a> 0;
+  s.tpos &lt;- <a s=29>sat_grow</a> s.tpos <a href="#L199">v</a> 0;
+  s.seen &lt;- <a s=29>sat_grow</a> s.seen <a href="#L199">v</a> <k>false</k>;
+  s.trail &lt;- <a s=29>sat_grow</a> s.trail <a href="#L199">v</a> 0;
+  s.tlim &lt;- <a s=29>sat_grow</a> s.tlim (<a href="#L199">v</a> + 1) 0;
+  s.vprev &lt;- <a s=29>sat_grow</a> s.vprev <a href="#L199">v</a> (-1);
+  s.vnext &lt;- <a s=29>sat_grow</a> s.vnext <a href="#L199">v</a> (-1);
+  s.vstamp &lt;- <a s=29>sat_grow</a> s.vstamp <a href="#L199">v</a> 0;
+  s.vterm.(<a href="#L199">v</a>) &lt;- <a href="#L198">tm</a>; s.phase.(<a href="#L199">v</a>) &lt;- 2 * <a href="#L199">v</a> + 1;
+  s.vprev.(<a href="#L199">v</a>) &lt;- -1; s.vnext.(<a href="#L199">v</a>) &lt;- s.vhead;
+  <k>if</k> s.vhead &gt;= 0 <k>then</k> s.vprev.(s.vhead) &lt;- <a href="#L199">v</a>;
+  s.vhead &lt;- <a href="#L199">v</a>; s.nstamp &lt;- s.nstamp + 1; s.vstamp.(<a href="#L199">v</a>) &lt;- s.nstamp;
+  s.vsearch &lt;- <a href="#L199">v</a>; <a href="#L199">v</a>;;
+
+<k>let</k> <d s=32>sat_newclause</d> s c prf =
+  <k>let</k> i = s.nclauses <k>in</k>
+  s.nclauses &lt;- <a href="#L221">i</a> + 1;
+  s.clauses &lt;- <a s=29>sat_grow</a> s.clauses <a href="#L221">i</a> [||];
+  s.proofs &lt;- <a s=29>sat_grow</a> s.proofs <a href="#L221">i</a> <a href="#L220">prf</a>;
+  s.clauses.(<a href="#L221">i</a>) &lt;- <a href="#L220">c</a>; s.proofs.(<a href="#L221">i</a>) &lt;- <a href="#L220">prf</a>; <a href="#L221">i</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Resolve a clause, all of whose literals except possibly "keep" are false  *)</c>
+<c>(* at level 0, with the unit clauses for those literals.                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=33>sat_units</d> s i keep =
+  <k>let</k> c = s.clauses.(<a href="#L232">i</a>) <k>in</k>
+  Sat_chain(<a href="#L232">i</a>,<a s=34>itlist</a> (<k>fun</k> q acc -&gt;
+    <k>if</k> <a href="#L234">q</a> = <a href="#L232">keep</a> <k>then</k> <a href="#L234">acc</a> <k>else</k> (<a href="#L234">q</a> <k>lxor</k> 1,s.reason.(<a href="#L234">q</a> <k>lsr</k> 1))::<a href="#L234">acc</a>)
+   (Array.to_list <a href="#L233">c</a>) []);;
+
+<k>let</k> <d s=35>sat_enqueue</d> s l r =
+  <k>let</k> v = <a href="#L238">l</a> <k>lsr</k> 1 <k>in</k>
+  <k>let</k> r' = <k>if</k> s.dlevel = 0 &amp;&amp; Array.length s.clauses.(<a href="#L238">r</a>) &gt; 1
+           <k>then</k> <a s=32>sat_newclause</a> <a href="#L238">s</a> [|l|] (<a s=33>sat_units</a> <a href="#L238">s</a> <a href="#L238">r</a> <a href="#L238">l</a>) <k>else</k> <a href="#L238">r</a> <k>in</k>
+  s.value.(<a href="#L238">l</a>) &lt;- 1; s.value.(<a href="#L238">l</a> <k>lxor</k> 1) &lt;- -1;
+  s.level.(<a href="#L239">v</a>) &lt;- s.dlevel; s.reason.(<a href="#L239">v</a>) &lt;- <a href="#L240">r'</a>; s.phase.(<a href="#L239">v</a>) &lt;- <a href="#L238">l</a>;
+  s.tpos.(<a href="#L239">v</a>) &lt;- s.ntrail;
+  s.trail.(s.ntrail) &lt;- <a href="#L238">l</a>; s.ntrail &lt;- s.ntrail + 1;;
+
+<k>let</k> <d s=36>sat_backtrack</d> s lev =
+  <k>if</k> s.dlevel &gt; <a href="#L247">lev</a> <k>then</k>
+   (<k>let</k> n = s.tlim.(<a href="#L247">lev</a>) <k>in</k>
+    <k>for</k> i = s.ntrail - 1 <k>downto</k> <a href="#L249">n</a> <k>do</k>
+      <k>let</k> l = s.trail.(<a href="#L250">i</a>) <k>in</k>
+      <k>let</k> v = <a href="#L251">l</a> <k>lsr</k> 1 <k>in</k>
+      s.value.(<a href="#L251">l</a>) &lt;- 0; s.value.(<a href="#L251">l</a> <k>lxor</k> 1) &lt;- 0;
+      <k>if</k> s.vsearch &lt; 0 || s.vstamp.(<a href="#L252">v</a>) &gt; s.vstamp.(s.vsearch)
+      <k>then</k> s.vsearch &lt;- <a href="#L252">v</a>
+    <k>done</k>;
+    s.ntrail &lt;- <a href="#L249">n</a>; s.qhead &lt;- <a href="#L249">n</a>; s.dlevel &lt;- <a href="#L247">lev</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Add a clause, given as a list of literals perhaps with repetitions: but   *)</c>
+<c>(* nothing is done if it contains both a literal and its negation. This is   *)</c>
+<c>(* to be used only at decision level 0.                                      *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=37>sat_addclause</d> s lits prf =
+  <k>let</k> lits = <a s=38>setify</a> <a href="#L265">lits</a> <k>in</k>
+  <k>if</k> <a s=39>exists</a> (<k>fun</k> l -&gt; <a href="#L267">l</a> <k>land</k> 1 = 0 &amp;&amp; <a s=40>mem</a> (<a href="#L267">l</a> + 1) <a href="#L266">lits</a>) <a href="#L266">lits</a> <k>then</k> () <k>else</k>
+  <k>let</k> c = Array.of_list
+   (<a s=41>sort</a> (<k>fun</k> l l' -&gt; s.value.(<a href="#L269">l</a>) &gt;= s.value.(<a href="#L269">l'</a>)) <a href="#L266">lits</a>) <k>in</k>
+  <k>let</k> i = <a s=32>sat_newclause</a> <a href="#L265">s</a> <a href="#L268">c</a> <a href="#L265">prf</a> <k>in</k>
+  <k>let</k> n = Array.length <a href="#L268">c</a> <k>in</k>
+  <k>if</k> <a href="#L271">n</a> = 0 <k>then</k> s.empty &lt;- <a href="#L270">i</a>
+  <k>else</k> <k>if</k> s.value.(c.(0)) = -1 <k>then</k>
+    s.empty &lt;- <a s=32>sat_newclause</a> <a href="#L265">s</a> [||] (<a s=33>sat_units</a> <a href="#L265">s</a> <a href="#L270">i</a> (-1))
+  <k>else</k> <k>if</k> s.value.(c.(0)) = 1 <k>then</k> ()
+  <k>else</k> <k>if</k> <a href="#L271">n</a> = 1 || s.value.(c.(1)) = -1 <k>then</k> <a s=35>sat_enqueue</a> <a href="#L265">s</a> c.(0) <a href="#L270">i</a>
+  <k>else</k>
+   (s.watches.(c.(0)) &lt;- <a href="#L270">i</a>::s.watches.(c.(0));
+    s.watches.(c.(1)) &lt;- <a href="#L270">i</a>::s.watches.(c.(1)));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Unit propagation; returns a clause that has become false, or -1.          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=42>sat_propagate</d> s =
+  <k>let</k> confl = ref (-1) <k>in</k>
+  <k>while</k> !<a href="#L286">confl</a> &lt; 0 &amp;&amp; s.qhead &lt; s.ntrail <k>do</k>
+    <k>let</k> fl = s.trail.(s.qhead) <k>lxor</k> 1 <k>in</k>
+    s.qhead &lt;- s.qhead + 1;
+    <k>let</k> <k>rec</k> scan ws =
+      <k>match</k> <a href="#L290">ws</a> <k>with</k>
+        [] -&gt; ()
+      | i::rest -&gt;
+          <k>let</k> c = s.clauses.(<a href="#L293">i</a>) <k>in</k>
+          <k>if</k> c.(0) = <a href="#L288">fl</a> <k>then</k> (c.(0) &lt;- c.(1); c.(1) &lt;- <a href="#L288">fl</a>);
+          <k>if</k> s.value.(c.(0)) = 1 <k>then</k>
+           (s.watches.(<a href="#L288">fl</a>) &lt;- <a href="#L293">i</a>::s.watches.(<a href="#L288">fl</a>); <a href="#L290">scan</a> <a href="#L293">rest</a>)
+          <k>else</k>
+            <k>let</k> n = Array.length <a href="#L294">c</a> <k>in</k>
+            <k>let</k> k = ref 2 <k>in</k>
+            <k>while</k> !<a href="#L300">k</a> &lt; <a href="#L299">n</a> &amp;&amp; s.value.(c.(!<a href="#L300">k</a>)) = -1 <k>do</k> incr <a href="#L300">k</a> <k>done</k>;
+            <k>if</k> !<a href="#L300">k</a> &lt; <a href="#L299">n</a> <k>then</k>
+             (c.(1) &lt;- c.(!<a href="#L300">k</a>); c.(!<a href="#L300">k</a>) &lt;- <a href="#L288">fl</a>;
+              s.watches.(c.(1)) &lt;- <a href="#L293">i</a>::s.watches.(c.(1)); <a href="#L290">scan</a> <a href="#L293">rest</a>)
+            <k>else</k> <k>if</k> s.value.(c.(0)) = -1 <k>then</k>
+             (<a href="#L286">confl</a> := <a href="#L293">i</a>;
+              s.watches.(<a href="#L288">fl</a>) &lt;- List.rev_append <a href="#L290">ws</a> s.watches.(<a href="#L288">fl</a>))
+            <k>else</k>
+             (s.watches.(<a href="#L288">fl</a>) &lt;- <a href="#L293">i</a>::s.watches.(<a href="#L288">fl</a>);
+              <a s=35>sat_enqueue</a> <a href="#L285">s</a> c.(0) <a href="#L293">i</a>; <a href="#L290">scan</a> <a href="#L293">rest</a>) <k>in</k>
+    <k>let</k> ws = s.watches.(<a href="#L288">fl</a>) <k>in</k>
+    s.watches.(<a href="#L288">fl</a>) &lt;- []; <a href="#L290">scan</a> <a href="#L311">ws</a>
+  <k>done</k>;
+  !<a href="#L286">confl</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Move a variable to the front of the decision queue.                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=43>sat_bump</d> s v =
+  <k>if</k> s.vhead &lt;&gt; <a href="#L320">v</a> <k>then</k>
+   (<k>let</k> p = s.vprev.(<a href="#L320">v</a>) <k>and</k> n = s.vnext.(<a href="#L320">v</a>) <k>in</k>
+    s.vnext.(<a href="#L322">p</a>) &lt;- <a href="#L322">n</a>;
+    <k>if</k> <a href="#L322">n</a> &gt;= 0 <k>then</k> s.vprev.(<a href="#L322">n</a>) &lt;- <a href="#L322">p</a>;
+    s.vprev.(<a href="#L320">v</a>) &lt;- -1; s.vnext.(<a href="#L320">v</a>) &lt;- s.vhead;
+    s.vprev.(s.vhead) &lt;- <a href="#L320">v</a>; s.vhead &lt;- <a href="#L320">v</a>);
+  s.nstamp &lt;- s.nstamp + 1; s.vstamp.(<a href="#L320">v</a>) &lt;- s.nstamp;
+  <k>if</k> s.value.(2 * <a href="#L320">v</a>) = 0 <k>then</k> s.vsearch &lt;- <a href="#L320">v</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Learn a clause from a conflict by resolving back to the first unique      *)</c>
+<c>(* implication point, then backjump and assert it. A literal of the clause   *)</c>
+<c>(* is then dropped if all the other literals of its reason are in the clause *)</c>
+<c>(* (or false at level 0): that is one more resolution step. Taking the       *)</c>
+<c>(* literals latest first means such a step never brings back a literal that  *)</c>
+<c>(* was dropped earlier. A clause of more than two literals is recorded with  *)</c>
+<c>(* the number of decision levels its literals come from: the fewer, the more *)</c>
+<c>(* useful it tends to be later.                                              *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=44>sat_analyze</d> s confl =
+  <k>let</k> learnt = ref [] <k>and</k> chain = ref [] <k>and</k> units = ref []
+  <k>and</k> marked = ref [] <k>and</k> count = ref 0 <k>in</k>
+  <k>let</k> visit i p =
+    Array.iter (<k>fun</k> q -&gt;
+      <k>let</k> v = <a href="#L345">q</a> <k>lsr</k> 1 <k>in</k>
+      <k>if</k> <a href="#L345">q</a> &lt;&gt; <a href="#L344">p</a> &amp;&amp; not s.seen.(<a href="#L346">v</a>) <k>then</k>
+       (s.seen.(<a href="#L346">v</a>) &lt;- <k>true</k>; <a href="#L343">marked</a> := <a href="#L346">v</a> :: !<a href="#L343">marked</a>;
+        <k>if</k> s.level.(<a href="#L346">v</a>) = 0 <k>then</k>
+          <a href="#L342">units</a> := (<a href="#L345">q</a> <k>lxor</k> 1,s.reason.(<a href="#L346">v</a>)) :: !<a href="#L342">units</a>
+        <k>else</k> <k>if</k> s.level.(<a href="#L346">v</a>) = s.dlevel <k>then</k> incr <a href="#L343">count</a>
+        <k>else</k> <a href="#L342">learnt</a> := <a href="#L345">q</a> :: !<a href="#L342">learnt</a>)) s.clauses.(<a href="#L344">i</a>) <k>in</k>
+  <a href="#L344">visit</a> <a href="#L341">confl</a> (-1);
+  <k>let</k> i = ref (s.ntrail - 1) <k>and</k> uip = ref (-1) <k>in</k>
+  <k>while</k> !<a href="#L354">uip</a> &lt; 0 <k>do</k>
+    <k>while</k> not s.seen.(s.trail.(!<a href="#L354">i</a>) <k>lsr</k> 1) <k>do</k> decr <a href="#L354">i</a> <k>done</k>;
+    <k>let</k> p = s.trail.(!<a href="#L354">i</a>) <k>in</k>
+    decr <a href="#L354">i</a>; decr <a href="#L343">count</a>;
+    <k>if</k> !<a href="#L343">count</a> = 0 <k>then</k> <a href="#L354">uip</a> := <a href="#L357">p</a> <k>else</k>
+    <k>let</k> r = s.reason.(<a href="#L357">p</a> <k>lsr</k> 1) <k>in</k>
+    <a href="#L342">chain</a> := (<a href="#L357">p</a>,<a href="#L360">r</a>) :: !<a href="#L342">chain</a>; <a href="#L344">visit</a> <a href="#L360">r</a> <a href="#L357">p</a>
+  <k>done</k>;
+  <k>let</k> redundant q =
+    <k>let</k> r = s.reason.(<a href="#L363">q</a> <k>lsr</k> 1) <k>in</k>
+    <a href="#L364">r</a> &gt;= 0 &amp;&amp;
+    Array.for_all (<k>fun</k> u -&gt; s.seen.(<a href="#L366">u</a> <k>lsr</k> 1) || s.level.(<a href="#L366">u</a> <k>lsr</k> 1) = 0)
+                  s.clauses.(<a href="#L364">r</a>) &amp;&amp;
+    (<a href="#L342">chain</a> := (<a href="#L363">q</a> <k>lxor</k> 1,<a href="#L364">r</a>) :: !<a href="#L342">chain</a>; <a href="#L344">visit</a> <a href="#L364">r</a> (<a href="#L363">q</a> <k>lxor</k> 1); <k>true</k>) <k>in</k>
+  <k>let</k> rest = <a s=45>rev_itlist</a> (<k>fun</k> q acc -&gt; <k>if</k> <a href="#L363">redundant</a> <a href="#L369">q</a> <k>then</k> <a href="#L369">acc</a> <k>else</k> <a href="#L369">q</a>::<a href="#L369">acc</a>)
+    (<a s=41>sort</a> (<k>fun</k> l l' -&gt; s.tpos.(<a href="#L370">l</a> <k>lsr</k> 1) &gt;= s.tpos.(<a href="#L370">l'</a> <k>lsr</k> 1)) !<a href="#L342">learnt</a>) [] <k>in</k>
+  <k>let</k> rest = <a s=46>rev</a> <a href="#L369">rest</a> <k>in</k>
+  List.iter (<a s=43>sat_bump</a> <a href="#L341">s</a>)
+   (<a s=41>sort</a> (<k>fun</k> v v' -&gt; s.vstamp.(<a href="#L373">v</a>) &lt;= s.vstamp.(<a href="#L373">v'</a>))
+         (<a s=47>filter</a> (<k>fun</k> v -&gt; s.level.(<a href="#L374">v</a>) &gt; 0) !<a href="#L343">marked</a>));
+  List.iter (<k>fun</k> v -&gt; s.seen.(<a href="#L375">v</a>) &lt;- <k>false</k>) !<a href="#L343">marked</a>;
+  <k>let</k> c = Array.of_list((!<a href="#L354">uip</a> <k>lxor</k> 1)::<a href="#L371">rest</a>) <k>in</k>
+  <k>let</k> k = <a s=32>sat_newclause</a> <a href="#L341">s</a> <a href="#L376">c</a> (Sat_chain(<a href="#L341">confl</a>,List.rev_append !<a href="#L342">chain</a> !<a href="#L342">units</a>)) <k>in</k>
+  <k>if</k> Array.length <a href="#L376">c</a> &gt; 2 <k>then</k>
+   (<k>let</k> levels = <a s=38>setify</a>(<a s=48>map</a> (<k>fun</k> q -&gt; s.level.(<a href="#L379">q</a> <k>lsr</k> 1)) (Array.to_list <a href="#L376">c</a>)) <k>in</k>
+    s.learnts &lt;- (<a s=49>length</a> <a href="#L379">levels</a>,<a href="#L377">k</a>)::s.learnts;
+    s.nlearnts &lt;- s.nlearnts + 1);
+  <a s=36>sat_backtrack</a> <a href="#L341">s</a> (<k>if</k> <a href="#L371">rest</a> = [] <k>then</k> 0 <k>else</k> s.level.(<a s=50>hd</a> <a href="#L371">rest</a> <k>lsr</k> 1));
+  <k>if</k> <a href="#L371">rest</a> &lt;&gt; [] <k>then</k>
+   (s.watches.(c.(0)) &lt;- <a href="#L377">k</a>::s.watches.(c.(0));
+    s.watches.(c.(1)) &lt;- <a href="#L377">k</a>::s.watches.(c.(1)));
+  <a s=35>sat_enqueue</a> <a href="#L341">s</a> c.(0) <a href="#L377">k</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Forget the less useful half of the recorded learned clauses. This is to   *)</c>
+<c>(* be used at decision level 0, when none of them is the reason for an       *)</c>
+<c>(* assignment. They stay in the table of clauses, since the proofs of later  *)</c>
+<c>(* clauses may depend on them, but are no longer watched.                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=51>sat_reduce</d> s =
+  <k>let</k> l = <a s=41>sort</a> (<k>fun</k> (m,_) (m',_) -&gt; <a href="#L396">m</a> &lt;= <a href="#L396">m'</a>) s.learnts <k>in</k>
+  <k>let</k> keep,drop = <a s=52>chop_list</a> (<a s=49>length</a> <a href="#L396">l</a> / 2) <a href="#L396">l</a> <k>in</k>
+  <k>let</k> dropped = Hashtbl.create 1000 <k>in</k>
+  List.iter (<k>fun</k> (_,k) -&gt; Hashtbl.add <a href="#L398">dropped</a> <a href="#L399">k</a> ()) drop;
+  <k>for</k> l = 0 <k>to</k> 2 * s.nvars - 1 <k>do</k>
+    s.watches.(<a href="#L400">l</a>) &lt;-
+      <a s=47>filter</a> (<k>fun</k> k -&gt; not (Hashtbl.mem <a href="#L398">dropped</a> <a href="#L402">k</a>)) s.watches.(<a href="#L400">l</a>)
+  <k>done</k>;
+  s.learnts &lt;- <a href="#L397">keep</a>; s.nlearnts &lt;- <a s=49>length</a> <a href="#L397">keep</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The main loop. When all variables are assigned, "final" is called; it     *)</c>
+<c>(* may backtrack to level 0 and add clauses, returning true, or accept the   *)</c>
+<c>(* assignment by returning false. Returns the index of the empty clause, or  *)</c>
+<c>(* fails if an assignment is accepted. Learned clauses are forgotten when    *)</c>
+<c>(* there are too many compared with the clauses given, the allowance being   *)</c>
+<c>(* raised a little each time.                                                *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=53>sat_solve</d> s final =
+  <k>let</k> limit = ref (1000 + s.nclauses / 3) <k>in</k>
+  <k>let</k> <k>rec</k> solve() =
+    <k>if</k> s.empty &gt;= 0 <k>then</k> s.empty <k>else</k>
+    <k>let</k> confl = <a s=42>sat_propagate</a> <a href="#L415">s</a> <k>in</k>
+    <k>if</k> <a href="#L419">confl</a> &gt;= 0 <k>then</k>
+      <k>if</k> s.dlevel = 0 <k>then</k> <a s=32>sat_newclause</a> <a href="#L415">s</a> [||] (<a s=33>sat_units</a> <a href="#L415">s</a> <a href="#L419">confl</a> (-1)) <k>else</k>
+       (<a s=44>sat_analyze</a> <a href="#L415">s</a> <a href="#L419">confl</a>;
+        s.nconflicts &lt;- s.nconflicts + 1;
+        <k>if</k> s.nconflicts &gt; !<a s=1>sat_max_conflicts</a>
+        <k>then</k> failwith <g>"too many conflicts"</g> <k>else</k>
+        <k>if</k> s.nconflicts &gt;= s.restart <k>then</k>
+         (s.restart &lt;- s.nconflicts + 100 + s.nconflicts / 2;
+          <a s=36>sat_backtrack</a> <a href="#L415">s</a> 0);
+        <k>if</k> s.nlearnts &gt; !<a href="#L416">limit</a> <k>then</k>
+         (<a s=36>sat_backtrack</a> <a href="#L415">s</a> 0; <a s=51>sat_reduce</a> <a href="#L415">s</a>; <a href="#L416">limit</a> := !<a href="#L416">limit</a> + 500);
+        <a href="#L417">solve</a>())
+    <k>else</k>
+     (<k>while</k> s.vsearch &gt;= 0 &amp;&amp; s.value.(2 * s.vsearch) &lt;&gt; 0 <k>do</k>
+        s.vsearch &lt;- s.vnext.(s.vsearch)
+      <k>done</k>;
+      <k>if</k> s.vsearch &gt;= 0 <k>then</k>
+       (s.tlim.(s.dlevel) &lt;- s.ntrail; s.dlevel &lt;- s.dlevel + 1;
+        s.ndecisions &lt;- s.ndecisions + 1;
+        s.reason.(s.vsearch) &lt;- -1;
+        <k>let</k> l = s.phase.(s.vsearch) <k>in</k>
+        <k>let</k> v = <a href="#L440">l</a> <k>lsr</k> 1 <k>in</k>
+        s.value.(<a href="#L440">l</a>) &lt;- 1; s.value.(<a href="#L440">l</a> <k>lxor</k> 1) &lt;- -1;
+        s.level.(<a href="#L441">v</a>) &lt;- s.dlevel; s.tpos.(<a href="#L441">v</a>) &lt;- s.ntrail;
+        s.trail.(s.ntrail) &lt;- <a href="#L440">l</a>; s.ntrail &lt;- s.ntrail + 1;
+        <a href="#L417">solve</a>())
+      <k>else</k> <k>if</k> <a href="#L415">final</a>() <k>then</k> <a href="#L417">solve</a>()
+      <k>else</k> failwith <g>"satisfiable"</g>) <k>in</k>
+  <a href="#L417">solve</a>();;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Construct the theorem for a clause, replaying just the resolution steps   *)</c>
+<c>(* that it depends on.                                                       *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=54>sat_prove</d> s k =
+  <k>let</k> need = Array.make (<a href="#L455">k</a> + 1) <k>false</k> <k>in</k>
+  <k>let</k> <k>rec</k> mark l =
+    <k>match</k> <a href="#L457">l</a> <k>with</k>
+      [] -&gt; ()
+    | i::rest -&gt;
+        <k>if</k> need.(<a href="#L460">i</a>) <k>then</k> <a href="#L457">mark</a> <a href="#L460">rest</a> <k>else</k>
+         (need.(<a href="#L460">i</a>) &lt;- <k>true</k>;
+          <k>match</k> s.proofs.(<a href="#L460">i</a>) <k>with</k>
+            Sat_chain(j,steps) -&gt; <a href="#L457">mark</a> (<a href="#L464">j</a>::<a s=48>map</a> snd <a href="#L464">steps</a> @ <a href="#L460">rest</a>)
+          | _ -&gt; <a href="#L457">mark</a> <a href="#L460">rest</a>) <k>in</k>
+  <a href="#L457">mark</a> [<a href="#L455">k</a>];
+  <k>let</k> ths = Array.make (<a href="#L455">k</a> + 1) <a s=55>TRUTH</a> <k>in</k>
+  <k>for</k> i = 0 <k>to</k> <a href="#L455">k</a> <k>do</k>
+    <k>if</k> need.(<a href="#L468">i</a>) <k>then</k>
+      ths.(<a href="#L468">i</a>) &lt;-
+       (<k>match</k> s.proofs.(<a href="#L468">i</a>) <k>with</k>
+          Sat_thm l -&gt; Lazy.force <a href="#L472">l</a>
+        | Sat_chain(j,steps) -&gt;
+            <a s=45>rev_itlist</a> (<k>fun</k> (p,d) th -&gt;
+              <k>let</k> v = s.vterm.(<a href="#L474">p</a> <k>lsr</k> 1) <k>in</k>
+              <k>if</k> <a href="#L474">p</a> <k>land</k> 1 = 0 <k>then</k> <a s=2>SAT_RESOLVE</a> <a href="#L475">v</a> ths.(<a href="#L474">d</a>) <a href="#L474">th</a>
+              <k>else</k> <a s=2>SAT_RESOLVE</a> <a href="#L475">v</a> <a href="#L474">th</a> ths.(<a href="#L474">d</a>)) <a href="#L473">steps</a> ths.(<a href="#L473">j</a>))
+  <k>done</k>;
+  ths.(<a href="#L455">k</a>);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Variables for formulas. A formula built by a propositional connective     *)</c>
+<c>(* gets a variable defined by clauses in the usual (Tseitin) way; each such  *)</c>
+<c>(* clause is an instance of a tautology proved in advance. But there is no   *)</c>
+<c>(* need for new symbols in the logic: the variable simply stands for the     *)</c>
+<c>(* formula itself. Anything else is an atom.                                 *)</c>
+<c>(*                                                                           *)</c>
+<c>(* Given the variable v made for a formula tm and a function for the         *)</c>
+<c>(* literals of other formulas, sat_define adds the clauses that define v and *)</c>
+<c>(* returns the kind of formula (0 for an atom, 1-5 for one built by /\, \/,  *)</c>
+<c>(* ==&gt;, &lt;=&gt; or a conditional, and 6 for T or F) with the literals of its     *)</c>
+<c>(* parts.                                                                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=56>sat_definitions</d> =
+  <k>let</k> f = <t>`<a s=4>F</a>`</t> <k>in</k>
+  <k>let</k> dual l = <k>if</k> <a s=57>is_neg</a> <a href="#L497">l</a> <k>then</k> <a s=58>rand</a> <a href="#L497">l</a> <k>else</k> <a s=12>mk_iff</a>(<a href="#L497">l</a>,<a href="#L496">f</a>) <k>in</k>
+  <k>let</k> clause c = <a href="#L498">c</a>,<a s=59>UNDISCH_ALL</a>(<m c=0>TAUT</m>(<a s=34>itlist</a> (<a s=60>curry</a> <a s=61>mk_imp</a> <a s=62>o</a> <a href="#L497">dual</a>) <a href="#L498">c</a> <a href="#L496">f</a>)) <k>in</k>
+  <k>let</k> definition k tm cls =
+    fst(<a s=63>dest_const</a>(fst(<a s=64>strip_comb</a> <a href="#L499">tm</a>))),(<a href="#L499">k</a>,<a href="#L499">tm</a>,<a s=48>map</a> <a href="#L498">clause</a> <a href="#L499">cls</a>) <k>in</k>
+  [<a href="#L499">definition</a> 1 <t>`p <a s=22>/\</a> q`</t>
+    [[<t>`<a s=14>~</a>(p <a s=22>/\</a> q)`</t>; <t>`p:<a s=3>bool</a>`</t>]; [<t>`<a s=14>~</a>(p <a s=22>/\</a> q)`</t>; <t>`q:<a s=3>bool</a>`</t>];
+     [<t>`p <a s=22>/\</a> q`</t>; <t>`<a s=14>~</a>p`</t>; <t>`<a s=14>~</a>q`</t>]];
+   <a href="#L499">definition</a> 2 <t>`p <a s=20>\/</a> q`</t>
+    [[<t>`p <a s=20>\/</a> q`</t>; <t>`<a s=14>~</a>p`</t>]; [<t>`p <a s=20>\/</a> q`</t>; <t>`<a s=14>~</a>q`</t>]; [<t>`<a s=14>~</a>(p <a s=20>\/</a> q)`</t>; <t>`p:<a s=3>bool</a>`</t>; <t>`q:<a s=3>bool</a>`</t>]];
+   <a href="#L499">definition</a> 3 <t>`p <a s=8>==&gt;</a> q`</t>
+    [[<t>`p <a s=8>==&gt;</a> q`</t>; <t>`p:<a s=3>bool</a>`</t>]; [<t>`p <a s=8>==&gt;</a> q`</t>; <t>`<a s=14>~</a>q`</t>];
+     [<t>`<a s=14>~</a>(p <a s=8>==&gt;</a> q)`</t>; <t>`<a s=14>~</a>p`</t>; <t>`q:<a s=3>bool</a>`</t>]];
+   <a href="#L499">definition</a> 4 <t>`(p:<a s=3>bool</a>) = q`</t>
+    [[<t>`<a s=14>~</a>(p &lt;=&gt; q)`</t>; <t>`<a s=14>~</a>p`</t>; <t>`q:<a s=3>bool</a>`</t>]; [<t>`<a s=14>~</a>(p &lt;=&gt; q)`</t>; <t>`p:<a s=3>bool</a>`</t>; <t>`<a s=14>~</a>q`</t>];
+     [<t>`p &lt;=&gt; q`</t>; <t>`p:<a s=3>bool</a>`</t>; <t>`q:<a s=3>bool</a>`</t>]; [<t>`p &lt;=&gt; q`</t>; <t>`<a s=14>~</a>p`</t>; <t>`<a s=14>~</a>q`</t>]];
+   <a href="#L499">definition</a> 5 <t>`if r then p:<a s=3>bool</a> else q`</t>
+    [[<t>`<a s=14>~</a>(if r then p:<a s=3>bool</a> else q)`</t>; <t>`<a s=14>~</a>r`</t>; <t>`p:<a s=3>bool</a>`</t>];
+     [<t>`<a s=14>~</a>(if r then p:<a s=3>bool</a> else q)`</t>; <t>`r:<a s=3>bool</a>`</t>; <t>`q:<a s=3>bool</a>`</t>];
+     [<t>`if r then p:<a s=3>bool</a> else q`</t>; <t>`<a s=14>~</a>r`</t>; <t>`<a s=14>~</a>p`</t>];
+     [<t>`if r then p:<a s=3>bool</a> else q`</t>; <t>`r:<a s=3>bool</a>`</t>; <t>`<a s=14>~</a>q`</t>];
+     [<t>`<a s=14>~</a>(if r then p:<a s=3>bool</a> else q)`</t>; <t>`p:<a s=3>bool</a>`</t>; <t>`q:<a s=3>bool</a>`</t>];
+     [<t>`if r then p:<a s=3>bool</a> else q`</t>; <t>`<a s=14>~</a>p`</t>; <t>`<a s=14>~</a>q`</t>]]];;
+
+<k>let</k> <d s=65>sat_define</d> =
+  <k>let</k> p = <t>`p:<a s=3>bool</a>`</t> <k>and</k> q = <t>`q:<a s=3>bool</a>`</t> <k>and</k> r = <t>`r:<a s=3>bool</a>`</t>
+  <k>and</k> tth = Sat_thm(<k>lazy</k>(<a s=5>UNDISCH</a>(<m c=0>TAUT</m> <t>`(<a s=21>T</a> &lt;=&gt; <a s=4>F</a>) <a s=8>==&gt;</a> <a s=4>F</a>`</t>)))
+  <k>and</k> fth = Sat_thm(<k>lazy</k>(<a s=25>ASSUME</a> <t>`<a s=4>F</a>`</t>)) <k>in</k>
+  <k>fun</k> s (lit:term-&gt;int) v tm -&gt;
+    <k>let</k> define name args =
+      <k>let</k> k,ptm,cls = <a s=66>assoc</a> <a href="#L525">name</a> <a s=56>sat_definitions</a> <k>in</k>
+      <k>let</k> ilist = <a s=67>zip</a> <a href="#L525">args</a> (fst(<a s=52>chop_list</a> (<a s=49>length</a> <a href="#L525">args</a>) [<a href="#L521">p</a>; <a href="#L521">q</a>; <a href="#L521">r</a>])) <k>in</k>
+      <k>let</k> ls = <a s=48>map</a> (<k>fun</k> (t,x) -&gt; <a href="#L528">x</a>,<a href="#L524">lit</a> <a href="#L528">t</a>) <a href="#L527">ilist</a> <k>in</k>
+      <k>let</k> lit' tm = <k>if</k> <a href="#L529">tm</a> = ptm <k>then</k> 2 * <a href="#L524">v</a> <k>else</k> <a s=66>assoc</a> <a href="#L529">tm</a> <a href="#L528">ls</a> <k>in</k>
+      <k>let</k> lit tm = <k>if</k> <a s=57>is_neg</a> <a href="#L530">tm</a> <k>then</k> <a href="#L529">lit'</a> (<a s=58>rand</a> <a href="#L530">tm</a>) <k>lxor</k> 1 <k>else</k> <a href="#L529">lit'</a> <a href="#L530">tm</a> <k>in</k>
+      List.iter (<k>fun</k> (c,th) -&gt;
+        <a s=37>sat_addclause</a> <a href="#L524">s</a> (<a s=48>map</a> <a href="#L530">lit</a> <a href="#L531">c</a>)
+         (Sat_thm(<k>lazy</k>(<a s=13>SAT_LITFIX</a>(<a s=11>INST</a> <a href="#L527">ilist</a> <a href="#L531">th</a>))))) cls;
+      <a href="#L526">k</a>,<a s=48>map</a> snd <a href="#L528">ls</a> <k>in</k>
+    <k>match</k> <a href="#L524">tm</a> <k>with</k>
+      Comb(Comb(Const(<g>"/\\"</g>,_),a),b) -&gt; <a href="#L525">define</a> <g>"/\\"</g> [<a href="#L536">a</a>;<a href="#L536">b</a>]
+    | Comb(Comb(Const(<g>"\\/"</g>,_),a),b) -&gt; <a href="#L525">define</a> <g>"\\/"</g> [<a href="#L537">a</a>;<a href="#L537">b</a>]
+    | Comb(Comb(Const(<g>"==&gt;"</g>,_),a),b) -&gt; <a href="#L525">define</a> <g>"==&gt;"</g> [<a href="#L538">a</a>;<a href="#L538">b</a>]
+    | Comb(Comb(Const(<g>"="</g>,Tyapp(<g>"fun"</g>,[Tyapp(<g>"bool"</g>,[]);_])),a),b) -&gt;
+        <a href="#L525">define</a> <g>"="</g> [<a href="#L539">a</a>;<a href="#L539">b</a>]
+    | Comb(Comb(Comb(Const(<g>"COND"</g>,
+         Tyapp(<g>"fun"</g>,[_;Tyapp(<g>"fun"</g>,[Tyapp(<g>"bool"</g>,[]);_])])),c),a),b) -&gt;
+        <a href="#L525">define</a> <g>"COND"</g> [<a href="#L542">a</a>;<a href="#L542">b</a>;<a href="#L542">c</a>]
+    | Const(<g>"T"</g>,_) -&gt; <a s=37>sat_addclause</a> <a href="#L524">s</a> [2 * <a href="#L524">v</a>] <a href="#L522">tth</a>; 6,[]
+    | Const(<g>"F"</g>,_) -&gt; <a s=37>sat_addclause</a> <a href="#L524">s</a> [2 * <a href="#L524">v</a> + 1] <a href="#L523">fth</a>; 6,[]
+    | _ -&gt; 0,[];;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* A standard form of a term under alpha-conversion, so that terms differing *)</c>
+<c>(* only in the names of bound variables can be looked up as the same thing:  *)</c>
+<c>(* each bound variable is renamed according to the number of binders around  *)</c>
+<c>(* it, passing over any name that a free variable of the term has (with the  *)</c>
+<c>(* same type), so that none is captured.                                     *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=68>sat_alpha</d> =
+  <k>let</k> <k>rec</k> has_abs tm =
+    <k>match</k> <a href="#L557">tm</a> <k>with</k>
+      Abs(_,_) -&gt; <k>true</k>
+    | Comb(f,x) -&gt; <a href="#L557">has_abs</a> <a href="#L560">f</a> || <a href="#L557">has_abs</a> <a href="#L560">x</a>
+    | _ -&gt; <k>false</k> <k>in</k>
+  <k>let</k> <k>rec</k> canon fvs n env tm =
+    <k>match</k> <a href="#L562">tm</a> <k>with</k>
+      Var(_,_) -&gt; (<k>try</k> <a s=66>assoc</a> <a href="#L562">tm</a> <a href="#L562">env</a> <k>with</k> Failure _ -&gt; <a href="#L562">tm</a>)
+    | Comb(f,x) -&gt; <a s=69>mk_comb</a>(<a href="#L562">canon</a> <a href="#L562">fvs</a> <a href="#L562">n</a> <a href="#L562">env</a> <a href="#L565">f</a>,<a href="#L562">canon</a> <a href="#L562">fvs</a> <a href="#L562">n</a> <a href="#L562">env</a> <a href="#L565">x</a>)
+    | Abs(v,b) -&gt;
+        <k>let</k> v' = <a s=70>mk_var</a>(<g>"%"</g> ^ string_of_int <a href="#L562">n</a>,<a s=71>type_of</a> <a href="#L566">v</a>) <k>in</k>
+        <k>if</k> <a s=40>mem</a> <a href="#L567">v'</a> <a href="#L562">fvs</a> <k>then</k> <a href="#L562">canon</a> <a href="#L562">fvs</a> (<a href="#L562">n</a> + 1) <a href="#L562">env</a> <a href="#L562">tm</a>
+        <k>else</k> <a s=72>mk_abs</a>(<a href="#L567">v'</a>,<a href="#L562">canon</a> <a href="#L562">fvs</a> (<a href="#L562">n</a> + 1) ((<a href="#L566">v</a>,<a href="#L567">v'</a>)::<a href="#L562">env</a>) <a href="#L566">b</a>)
+    | _ -&gt; <a href="#L562">tm</a> <k>in</k>
+  <k>fun</k> tm -&gt; <k>if</k> <a href="#L557">has_abs</a> <a href="#L571">tm</a> <k>then</k> <a href="#L562">canon</a> (<a s=73>frees</a> <a href="#L571">tm</a>) 0 [] <a href="#L571">tm</a> <k>else</k> <a href="#L571">tm</a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* The rule. The truth values T and F are first simplified away, together    *)</c>
+<c>(* with double negations. (This is also needed for the theorems of clauses   *)</c>
+<c>(* to be put together correctly: a formula `p &lt;=&gt; F` would be confused with  *)</c>
+<c>(* the hypothesis saying that the literal `p` is false.) Bound variables are *)</c>
+<c>(* given standard names, so that atoms differing only in those are the same  *)</c>
+<c>(* atom. Then the negation of the formula is asserted, as one clause for     *)</c>
+<c>(* each of its conjuncts, and the refutation found gives the formula itself. *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=74>SAT_TRUTH_CLAUSES</d> = <m c=0>TAUT</m>
+ <t>`((p &lt;=&gt; <a s=4>F</a>) &lt;=&gt; <a s=14>~</a>p) <a s=22>/\</a> ((<a s=4>F</a> &lt;=&gt; p) &lt;=&gt; <a s=14>~</a>p) <a s=22>/\</a>
+  ((p &lt;=&gt; <a s=21>T</a>) &lt;=&gt; p) <a s=22>/\</a> ((<a s=21>T</a> &lt;=&gt; p) &lt;=&gt; p) <a s=22>/\</a>
+  (<a s=21>T</a> <a s=22>/\</a> p &lt;=&gt; p) <a s=22>/\</a> (p <a s=22>/\</a> <a s=21>T</a> &lt;=&gt; p) <a s=22>/\</a>
+  (<a s=4>F</a> <a s=22>/\</a> p &lt;=&gt; <a s=4>F</a>) <a s=22>/\</a> (p <a s=22>/\</a> <a s=4>F</a> &lt;=&gt; <a s=4>F</a>) <a s=22>/\</a>
+  (<a s=21>T</a> <a s=20>\/</a> p &lt;=&gt; <a s=21>T</a>) <a s=22>/\</a> (p <a s=20>\/</a> <a s=21>T</a> &lt;=&gt; <a s=21>T</a>) <a s=22>/\</a>
+  (<a s=4>F</a> <a s=20>\/</a> p &lt;=&gt; p) <a s=22>/\</a> (p <a s=20>\/</a> <a s=4>F</a> &lt;=&gt; p) <a s=22>/\</a>
+  (<a s=21>T</a> <a s=8>==&gt;</a> p &lt;=&gt; p) <a s=22>/\</a> (p <a s=8>==&gt;</a> <a s=21>T</a> &lt;=&gt; <a s=21>T</a>) <a s=22>/\</a>
+  (<a s=4>F</a> <a s=8>==&gt;</a> p &lt;=&gt; <a s=21>T</a>) <a s=22>/\</a> (p <a s=8>==&gt;</a> <a s=4>F</a> &lt;=&gt; <a s=14>~</a>p) <a s=22>/\</a>
+  (<a s=14>~</a><a s=21>T</a> &lt;=&gt; <a s=4>F</a>) <a s=22>/\</a> (<a s=14>~</a><a s=4>F</a> &lt;=&gt; <a s=21>T</a>) <a s=22>/\</a> (<a s=14>~</a> <a s=14>~</a>p &lt;=&gt; p)`</t>;;
+
+<k>let</k> <d s=75>SAT_RULE</d> =
+  <k>let</k> t = <t>`<a s=21>T</a>`</t> <k>and</k> f = <t>`<a s=4>F</a>`</t>
+  <k>and</k> conv =
+    <a s=76>GEN_REWRITE_CONV</a> <a s=77>TOP_DEPTH_CONV</a> [<a s=74>SAT_TRUTH_CLAUSES</a>; <a s=78>COND_CLAUSES</a>] <k>in</k>
+  <k>let</k> prove tm =
+    <k>let</k> s = <a s=30>sat_create</a>() <k>and</k> vars = Hashtbl.create 1000 <k>in</k>
+    <k>let</k> <k>rec</k> lit tm =
+      <k>match</k> <a href="#L600">tm</a> <k>with</k>
+        Comb(Const(<g>"~"</g>,_),t) -&gt; <a href="#L600">lit</a> <a href="#L602">t</a> <k>lxor</k> 1
+      | _ -&gt; <k>try</k> 2 * Hashtbl.find <a href="#L599">vars</a> <a href="#L600">tm</a> <k>with</k> Not_found -&gt;
+             <k>let</k> v = <a s=31>sat_newvar</a> <a href="#L599">s</a> <a href="#L600">tm</a> <k>in</k>
+             Hashtbl.add <a href="#L599">vars</a> <a href="#L600">tm</a> <a href="#L604">v</a>;
+             ignore(<a s=65>sat_define</a> <a href="#L599">s</a> <a href="#L600">lit</a> <a href="#L604">v</a> <a href="#L600">tm</a>);
+             2 * <a href="#L604">v</a> <k>in</k>
+    List.iter (<k>fun</k> th -&gt;
+      <k>let</k> c = <a s=28>concl</a> <a href="#L608">th</a> <k>in</k>
+      <a s=37>sat_addclause</a> <a href="#L599">s</a> (<k>if</k> <a href="#L609">c</a> = <a href="#L595">f</a> <k>then</k> [] <k>else</k> <a s=48>map</a> <a href="#L600">lit</a> (<a s=17>sat_disjuncts</a> <a href="#L609">c</a>))
+       (Sat_thm(<k>lazy</k>(<k>if</k> <a href="#L609">c</a> = <a href="#L595">f</a> <k>then</k> <a href="#L608">th</a> <k>else</k> <a s=9>EQ_MP</a> (<a s=19>SAT_FALSIFY</a> <a href="#L609">c</a>) <a href="#L608">th</a>))))
+     (<a s=27>SAT_CONJUNCTS</a>(<a s=25>ASSUME</a>(<a s=18>mk_neg</a> <a href="#L598">tm</a>)));
+    <k>let</k> k = <k>try</k> <a s=53>sat_solve</a> <a href="#L599">s</a> (<k>fun</k> () -&gt; <k>false</k>)
+            <k>with</k> Failure msg -&gt;
+              failwith(<k>if</k> <a href="#L614">msg</a> = <g>"satisfiable"</g> <k>then</k> <g>"SAT_RULE: not a tautology"</g>
+                       <k>else</k> <g>"SAT_RULE: "</g> ^ <a href="#L614">msg</a>) <k>in</k>
+    <a s=79>CCONTR</a> <a href="#L598">tm</a> (<a s=54>sat_prove</a> <a href="#L599">s</a> <a href="#L613">k</a>) <k>in</k>
+  <k>fun</k> tm -&gt;
+    <k>let</k> eth = <a href="#L596">conv</a> <a href="#L618">tm</a> <k>in</k>
+    <k>let</k> tm' = <a s=58>rand</a>(<a s=28>concl</a> <a href="#L619">eth</a>) <k>in</k>
+    <a s=9>EQ_MP</a> (<a s=80>SYM</a> <a href="#L619">eth</a>) (<k>if</k> <a href="#L620">tm'</a> = <a href="#L595">t</a> <k>then</k> <a s=55>TRUTH</a> <k>else</k> <a href="#L598">prove</a> (<a s=68>sat_alpha</a> <a href="#L620">tm'</a>));;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Tactics: for a goal that is a tautology in itself, or given the           *)</c>
+<c>(* assumptions.                                                              *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> (<d s=81>SAT_TAC</d>:tactic) = <k>fun</k> (asl,w) -&gt; <a s=82>ACCEPT_TAC</a> (<a s=75>SAT_RULE</a> <a href="#L628">w</a>) (<a href="#L628">asl</a>,<a href="#L628">w</a>);;
+
+<k>let</k> (<d s=83>ASM_SAT_TAC</d>:tactic) = <a s=84>REPEAT</a>(<a s=85>POP_ASSUM</a> <a s=86>MP_TAC</a>) <a s=87>THEN</a> <a s=81>SAT_TAC</a>;;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"hol_loader.ml.html"],[107,""],[72,"fusion.ml.html"],[60,"bool.ml.html"],[66,"class.ml.html"],[70,"equal.ml.html"],[88,"lib.ml.html"],[58,"basics.ml.html"],[109,"simp.ml.html"],[112,"tactics.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,30,0],[1,41,1],[2,114,75],[3,426,73],[3,196,22],[4,171,19],[4,371,52],[3,159,69],[2,545,58],[2,551,59],[2,563,61],[3,49,2],[1,54,2],[3,429,74],[3,67,4],[2,490,51],[1,75,3],[3,431,56],[1,89,4],[3,373,72],[3,77,67],[3,98,68],[2,501,54],[5,57,5],[2,541,57],[3,85,8],[1,114,5],[2,492,52],[1,184,6],[1,189,7],[1,198,8],[1,220,9],[1,232,10],[6,118,23],[1,238,11],[1,247,12],[1,265,13],[6,367,64],[6,205,36],[6,274,48],[6,345,62],[1,285,14],[1,320,15],[1,341,16],[6,123,24],[6,70,16],[6,215,38],[6,48,12],[6,210,37],[6,38,10],[1,395,17],[6,253,45],[1,415,18],[1,455,19],[3,79,6],[1,495,20],[7,342,51],[2,410,41],[3,200,23],[6,16,1],[3,161,18],[6,28,7],[2,282,29],[7,106,12],[1,520,21],[6,298,56],[6,312,58],[1,556,22],[2,269,27],[2,257,24],[2,234,19],[2,264,26],[2,295,32],[1,583,23],[1,594,24],[8,621,39],[5,217,34],[4,319,42],[4,201,24],[5,66,7],[1,628,25],[9,337,45],[1,630,26],[9,183,16],[9,259,34],[9,446,58],[9,134,8]];window.HOLDOC_SETS=[[6,7]];</script>
+<script src="../static/app.js"></script>
+</body>
+</html>

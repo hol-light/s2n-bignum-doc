@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>common/relational2.ml — s2n-bignum</title>
+<link rel="stylesheet" href="../../static/style.css">
+</head>
+<body data-root="../..">
+<header>
+<a class="home" href="../../index.html">s2n-bignum</a>
+<span class="path">common/relational2.ml</span> <a class="upstream" href="https://github.com/awslabs/s2n-bignum/blob/662afc22c16f59e8c75d58b126958dc07be496a3/common/relational2.ml#L1">source</a>
+<input id="search" type="search" placeholder="Search names…" autocomplete="off">
+<div id="results"></div>
+</header>
+<div class="layout">
+<nav class="side">
+<details open><summary>Defined here (29)</summary><ul class="outline"><li class="k-definition"><a href="#L22" title="ensures2">ensures2</a></li>
+<li class="k-constant"><a href="#L23" title="ensures2">ensures2</a></li>
+<li class="k-value"><a href="#L52" title="EVENTUALLY_PROD_OF_STEPS_BAD">EVENTUALLY_PROD_OF_STEPS_BAD</a></li>
+<li class="k-value"><a href="#L128" title="EVENTUALLY_NESTED_DOES_NOT_COMMUTE">EVENTUALLY_NESTED_DOES_NOT_COMMUTE</a></li>
+<li class="k-value"><a href="#L190" title="EVENTUALLY_NESTED_DOES_NOT_COMPOSE">EVENTUALLY_NESTED_DOES_NOT_COMPOSE</a></li>
+<li class="k-theorem"><a href="#L249" title="EVENTUALLY_N_SWAP">EVENTUALLY_N_SWAP</a></li>
+<li class="k-theorem"><a href="#L256" title="EVENTUALLY_N_NESTED_COMPOSE">EVENTUALLY_N_NESTED_COMPOSE</a></li>
+<li class="k-theorem"><a href="#L305" title="NESTED_EVENTUALLY_N_IS_PROD_OF_STEPS">NESTED_EVENTUALLY_N_IS_PROD_OF_STEPS</a></li>
+<li class="k-theorem"><a href="#L329" title="ENSURES2_ENSURES_N">ENSURES2_ENSURES_N</a></li>
+<li class="k-theorem"><a href="#L349" title="COMBINE_ENSURES_N_ENSURES2">COMBINE_ENSURES_N_ENSURES2</a></li>
+<li class="k-theorem"><a href="#L358" title="ENSURES2_SYM">ENSURES2_SYM</a></li>
+<li class="k-theorem"><a href="#L375" title="ENSURES_N_ENSURES2_CONJ">ENSURES_N_ENSURES2_CONJ</a></li>
+<li class="k-theorem"><a href="#L393" title="ENSURES2_TRANS">ENSURES2_TRANS</a></li>
+<li class="k-theorem"><a href="#L417" title="ENSURES2_FRAME_SUBSUMED">ENSURES2_FRAME_SUBSUMED</a></li>
+<li class="k-theorem"><a href="#L423" title="ENSURES2_WEAKEN">ENSURES2_WEAKEN</a></li>
+<li class="k-theorem"><a href="#L446" title="ENSURES2_WEAKEN2">ENSURES2_WEAKEN2</a></li>
+<li class="k-theorem"><a href="#L476" title="ENSURES2_TRANS_GEN">ENSURES2_TRANS_GEN</a></li>
+<li class="k-theorem"><a href="#L495" title="ENSURES2_CONJ">ENSURES2_CONJ</a></li>
+<li class="k-theorem"><a href="#L506" title="ENSURES2_CONJ_FRAME">ENSURES2_CONJ_FRAME</a></li>
+<li class="k-theorem"><a href="#L515" title="ENSURES2_CONJ2">ENSURES2_CONJ2</a></li>
+<li class="k-theorem"><a href="#L565" title="ENSURES2_TRIVIAL">ENSURES2_TRIVIAL</a></li>
+<li class="k-value"><a href="#L604" title="ENSURES2_WHILE_PAUP_TAC">ENSURES2_WHILE_PAUP_TAC</a></li>
+<li class="k-value"><a href="#L796" title="ENSURES2_INIT_TAC">ENSURES2_INIT_TAC</a></li>
+<li class="k-value"><a href="#L808" title="APPLY_IF">APPLY_IF</a></li>
+<li class="k-value"><a href="#L817" title="MONOTONE_MAYCHANGE_CONJ_TAC">MONOTONE_MAYCHANGE_CONJ_TAC</a></li>
+<li class="k-theorem"><a href="#L840" title="ENSURES2_MAYCHANGE_PRESERVED_LEFT">ENSURES2_MAYCHANGE_PRESERVED_LEFT</a></li>
+<li class="k-theorem"><a href="#L880" title="ENSURES2_MAYCHANGE_EXISTING_PRESERVED_LEFT">ENSURES2_MAYCHANGE_EXISTING_PRESERVED_LEFT</a></li>
+<li class="k-theorem"><a href="#L899" title="ENSURES2_MAYCHANGE_PRESERVED_RIGHT">ENSURES2_MAYCHANGE_PRESERVED_RIGHT</a></li>
+<li class="k-theorem"><a href="#L939" title="ENSURES2_MAYCHANGE_EXISTING_PRESERVED_RIGHT">ENSURES2_MAYCHANGE_EXISTING_PRESERVED_RIGHT</a></li></ul></details>
+<details open><summary>Loads (1)</summary><ul><li><a href="relational_n.ml.html">common/relational_n.ml</a></li></ul></details>
+<details><summary>Loaded by (1)</summary><ul><li><a href="equiv.ml.html">common/equiv.ml</a></li></ul></details>
+</nav>
+<main><div class="code"><pre class="gutter" data-lines="956"></pre><pre class="src"><c>(*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+ *)</c>
+
+<c>(* ========================================================================= *)</c>
+<c>(*         Relational Hoare Logic for proving program relation.              *)</c>
+<c>(* ========================================================================= *)</c>
+
+<c>(**** Proofs in this file can be easily converted to the e-g form.
+      Please use this directive in REPL:
+  unset_then_multiple_subgoals;;
+ ****)</c>
+
+<a s=0>needs</a> <a href="relational_n.ml.html"><g>"common/relational_n.ml"</g></a>;;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* A relational hoare triple 'ensures2'. It is defined using 'eventually_n'. *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* Define relational hoare triples using eventually_n. *)</c>
+<k>let</k> <d s=1>ensures2</d> = <m c=0>new_definition</m>
+  <t>`<d s=4>ensures2</d> (step:S-&gt;S-&gt;<a s=5>bool</a>) (precond:S#S-&gt;<a s=5>bool</a>) (postcond:S#S-&gt;<a s=5>bool</a>) (frame:S#S-&gt;S#S-&gt;<a s=5>bool</a>)
+            (step_calc1:S-&gt;<a s=6>num</a>) (step_calc2:S-&gt;<a s=6>num</a>) &lt;=&gt;
+  <a s=7>!</a>(<v>s1_init</v>:S) (<v>s2_init</v>:S). precond (<v>s1_init</v>,<v>s2_init</v>)
+      <a s=8>==&gt;</a> <a s=9>eventually_n</a> step (step_calc1 <v>s1_init</v>)
+            (\<v>s1'</v>. <a s=9>eventually_n</a> step (step_calc2 <v>s2_init</v>)
+                (\<v>s2'</v>. postcond (<v>s1'</v>,<v>s2'</v>) <a s=10>/\</a> frame (<v>s1_init</v>,<v>s2_init</v>) (<v>s1'</v>,<v>s2'</v>)) <v>s2_init</v>) <v>s1_init</v>`</t>;;
+
+
+<c>(******************************************************************************
+  We will describe why this definition was chosen by explaining problems of
+  its alternative definitions.
+  First, a natural definition of 'ensures' using a product of steps like below
+  is problematic:
+
+    'eventually
+      (\(s1,s2) (s1',s2'). (step s1 s1' /\ s2 = s2') \/ (step s2 s2' /\ s1 = s1')
+      P (sinit1,sinit2)'
+
+  Let's assume that the post-condition P must hold at (s1,s2) = (0,1).
+  Beginning from (0,0), if 'eventually' takes a step at s1 first:
+    (0,0) -&gt; (1,0)
+  It cannot eventually reach at (0,1) because fst of (1,0) is already 1.
+  EVENTUALLY_PROD_OF_STEPS_BAD proves that with this definition we
+  cannot reach to a state (s1,s2) = (0,1) even if we increment step by step
+    from (s1,s2) = (0,0)!
+  Note that bounding the number of steps that 'eventually' can take cannot be
+  a solution, because for this example 2 steps is enough to make it false.
+ *****************************************************************************)</c>
+
+<k>let</k> <d s=11>EVENTUALLY_PROD_OF_STEPS_BAD</d> =
+  <k>let</k> lemma = <a s=12>prove</a>(
+  <t>`<a s=7>!</a><v>s</v>. (0 <m c=1>&lt;</m> <a s=16>FST</a> <v>s</v> <a s=10>/\</a> <a s=17>SND</a> <v>s</v> = 0) <a s=8>==&gt;</a>
+    <a s=18>~</a><a s=19>eventually</a>
+      (\(<v>s</v>:<a s=6>num</a>#<a s=6>num</a>) (s':<a s=6>num</a>#<a s=6>num</a>).
+        (1 <m c=2>+</m> <a s=16>FST</a> <v>s</v> = <a s=16>FST</a> s' <a s=10>/\</a> <a s=17>SND</a> <v>s</v> = <a s=17>SND</a> s') <a s=22>\/</a> (1 <m c=2>+</m> <a s=17>SND</a> <v>s</v> = <a s=17>SND</a> s' <a s=10>/\</a> <a s=16>FST</a> <v>s</v> = <a s=16>FST</a> s'))
+      (\(<v>s</v>:<a s=6>num</a>#<a s=6>num</a>). <a s=16>FST</a> <v>s</v> = 0 <a s=10>/\</a> <a s=17>SND</a> <v>s</v> = 1)
+      <v>s</v>`</t>,
+  <a s=23>ONCE_REWRITE_TAC</a>[<m c=3>TAUT</m><t>`(P<a s=8>==&gt;</a>(<a s=18>~</a>Q)) &lt;=&gt; (Q<a s=8>==&gt;</a>(<a s=18>~</a>P))`</t>] <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=28>eventually_INDUCT</a> <a s=26>THEN</a>
+  <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+    <a s=31>BETA_TAC</a> <a s=26>THEN</a> <a s=32>ARITH_TAC</a>;
+
+    <a s=23>ONCE_REWRITE_TAC</a>[<m c=3>TAUT</m><t>`(P<a s=8>==&gt;</a>(<a s=18>~</a>Q)) &lt;=&gt; (Q<a s=8>==&gt;</a>(<a s=18>~</a>P))`</t>] <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<m c=3>TAUT</m><t>`<a s=18>~</a>(P<a s=10>/\</a>Q)&lt;=&gt;((<a s=18>~</a>P)<a s=22>\/</a>(<a s=18>~</a>Q))`</t>] <a s=26>THEN</a>
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=36>DISJ2_TAC</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=37>NOT_FORALL_THM</a>;<a s=38>NOT_IMP</a>;<m c=3>TAUT</m><t>`<a s=18>~</a>((<a s=18>~</a>P)<a s=22>\/</a>(<a s=18>~</a>Q))&lt;=&gt;(P<a s=10>/\</a>Q)`</t>] <a s=26>THEN</a>
+    <a s=39>EXISTS_TAC</a> <t>`(1<m c=2>+</m><a s=16>FST</a> (s:<a s=6>num</a>#<a s=6>num</a>),<a s=17>SND</a> s)`</t> <a s=26>THEN</a>
+    <a s=40>ASM_SIMP_TAC</a>[] <a s=26>THEN</a> <a s=32>ARITH_TAC</a>
+  ]) <k>in</k>
+  <a s=12>prove</a>(<t>`<a s=18>~</a><a s=19>eventually</a>
+      (\(s:<a s=6>num</a>#<a s=6>num</a>) (s':<a s=6>num</a>#<a s=6>num</a>).
+        (1 <m c=2>+</m> <a s=16>FST</a> s = <a s=16>FST</a> s' <a s=10>/\</a> <a s=17>SND</a> s = <a s=17>SND</a> s') <a s=22>\/</a> (1 <m c=2>+</m> <a s=17>SND</a> s = <a s=17>SND</a> s' <a s=10>/\</a> <a s=16>FST</a> s = <a s=16>FST</a> s'))
+      (\(s:<a s=6>num</a>#<a s=6>num</a>). <a s=16>FST</a> s = 0 <a s=10>/\</a> <a s=17>SND</a> s = 1)
+      (0,0)`</t>,
+    <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=42>FST</a>;<a s=43>SND</a>;<m c=3>TAUT</m><t>`<a s=18>~</a>(P<a s=22>\/</a>Q)&lt;=&gt;((<a s=18>~</a>P)<a s=10>/\</a>(<a s=18>~</a>Q))`</t>;<a s=44>ARITH_RULE</a><t>`<a s=18>~</a>(0=1)`</t>;
+      <m c=3>TAUT</m> <t>`<a s=18>~</a>(P<a s=10>/\</a>Q)&lt;=&gt;((<a s=18>~</a>P)<a s=22>\/</a>(<a s=18>~</a>Q))`</t>] <a s=26>THEN</a>
+    <a s=36>DISJ2_TAC</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=45>GSYM</a> <a s=46>EXISTS_NOT_THM</a>; <a s=38>NOT_IMP</a>] <a s=26>THEN</a>
+    <a s=39>EXISTS_TAC</a> <t>`(1,0)`</t> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=42>FST</a>;<a s=43>SND</a>;<a s=44>ARITH_RULE</a><t>`1<m c=2>+</m>0=1`</t>] <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a href="#L53">lemma</a> <a s=26>THEN</a> <a s=47>SIMP_TAC</a>[] <a s=26>THEN</a> <a s=32>ARITH_TAC</a>);;
+
+<c>(******************************************************************************
+  Another candidate for ensures2 is defining it as a nested eventually:
+      '!s1 s2. pre(s1,s2) ==&gt;
+        eventually (\s1'. eventually (\s2'. post(s1',s2')) s2) s1'
+
+  However, this definition is also problematic because it cannot prove two
+  natural properties of relational Hoare logic.
+
+  1. It is not commutative (EVENTUALLY_NESTED_DOES_NOT_COMMUTE).
+    Two 'eventually's cannot be swapped, meaning that we cannot prove this
+  natural property:
+        {  \s s'. pre s s'   }            {  \s s'. pre s' s   }
+            prog1   prog2         &lt;=/=&gt;        prog2   prog1
+        {  \s s'. post s s'  }            {  \s s'. post s' s  }
+
+  This can be deduced from this fact:
+      eventually step (\s'. eventually (\s''. P s' s'') sb) sa
+      != eventually step (\s''. eventually (\s'. P s' s'') sa) sb --- (1)
+
+  Let's assume that
+  - sa is nondeterministically stepped to sa1 or sa2
+  - sb is stepped to sb'
+  - P s s' := (s = sa1 /\ s' = sb') \/ (s = sa2 /\ s' = sb)
+  The LHS of the inequality (1) is true because
+    (A) if s' is sa1, `eventually (\s''. P sa1 s'') sb` is true at s'' = sb'
+    (B) if s' is sa2, `eventually (\s''. P sa2 s'') sb` is true at s'' = sb
+  However, the RHS of (1) is false because
+    (A) If s'' is sb, `eventually (\s'. P s' sb) sa` is false when sa -&gt; sa1
+    (B) If s'' is sb', `eventually (\s'. P s' sb') sa` is false when sa -&gt; sa2
+
+  2. It is not compositional (EVENTUALLY_NESTED_DOES_NOT_COMPOSE).
+    We cannot prove this:
+        { \s s'. P s s' }     { \s s'. Q s s' }        { \s s'. P s' s  }
+             c1    c2     /\     c1'    c2'      =/=&gt;    c1;c1'   c2;c2'
+        { \s s'. Q s s' }     { \s s'. R s s' }        { \s s'. R s' s  }
+
+  To prove this, we can use
+  - step is defined as the one of commutativity case above
+  - P s s' := s = sa /\ s' = sb
+  - Q s s' := (s = sa1 \/ s = sa2) /\ s' = sb
+  - R s s' := (s = sa1 /\ s' = sb) \/ (s = sa2 /\ s' = sb')
+******************************************************************************)</c>
+<k>let</k> <d s=48>EVENTUALLY_NESTED_DOES_NOT_COMMUTE</d> =
+  <k>let</k> EVENTUALLY_STOP_TAC = <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a s=31>BETA_TAC</a> <a s=26>THEN</a> <a s=49>DISJ1_TAC</a> <k>in</k>
+  <k>let</k> EVENTUALLY_NEXT_TAC = <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a s=31>BETA_TAC</a> <a s=26>THEN</a> <a s=36>DISJ2_TAC</a> <k>in</k>
+  <a s=12>prove</a>(
+    <t>`<a s=7>!</a>(<v>sa</v>:S) (<v>sb</v>:S) (<v>sa1</v>:S) (<v>sa2</v>:S) (<v>sb'</v>:S).
+        <a s=18>~</a>(<v>sa</v> = <v>sb</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa</v> = <v>sa1</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa</v> = <v>sa2</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sb</v> = <v>sb'</v>) <a s=10>/\</a>
+        <a s=18>~</a>(<v>sa1</v> = <v>sa2</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa1</v> = <v>sb</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa2</v> = <v>sb</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sb'</v> = <v>sa</v>)
+      <a s=8>==&gt;</a> <a s=50>?</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) (<v>P</v>:S-&gt;S-&gt;<a s=5>bool</a>).
+        <a s=19>eventually</a> <v>step</v> (\<v>s'</v>. <a s=19>eventually</a> <v>step</v> (\<v>s''</v>. <v>P</v> <v>s'</v> <v>s''</v>) <v>sb</v>) <v>sa</v> <a s=10>/\</a>
+        <a s=18>~</a> <a s=19>eventually</a> <v>step</v> (\<v>s''</v>. <a s=19>eventually</a> <v>step</v> (\<v>s'</v>. <v>P</v> <v>s'</v> <v>s''</v>) <v>sa</v>) <v>sb</v>`</t>,
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <c>(* give step *)</c>
+  <a s=39>EXISTS_TAC</a> <t>`\(<v>s</v>:S) (<v>s'</v>:S).
+      (<v>s</v> = sa <a s=10>/\</a> (<v>s'</v> = sa1 <a s=22>\/</a> <v>s'</v> = sa2)) <a s=22>\/</a>
+      (<v>s</v> = sb <a s=10>/\</a> <v>s'</v> = sb')`</t> <a s=26>THEN</a>
+  <c>(* give P *)</c>
+  <a s=39>EXISTS_TAC</a> <t>`\(<v>s</v>:S) (<v>s'</v>:S). (<v>s</v> = sa2 <a s=10>/\</a> <v>s'</v> = sb) <a s=22>\/</a> (<v>s</v> = sa1 <a s=10>/\</a> <v>s'</v> = sb')`</t> <a s=26>THEN</a>
+  <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+    <c>(* sa -&gt; sa1|sa2 *)</c>
+    <a href="#L130">EVENTUALLY_NEXT_TAC</a> <a s=26>THEN</a>
+    <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [<a s=52>METIS_TAC</a>[]; <a s=53>ALL_TAC</a>] <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=30>THENL</a> [
+      <c>(* sa -&gt; sa1 *)</c>
+      <a s=55>SUBST_ALL_TAC</a> (<a s=56>ASSUME</a> <t>`s':S=sa1`</t>) <a s=26>THEN</a> <a href="#L129">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a>
+      <c>(* sb -&gt; sb' *)</c>
+      <a href="#L130">EVENTUALLY_NEXT_TAC</a> <a s=26>THEN</a> <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [<a s=52>METIS_TAC</a>[]; <a s=53>ALL_TAC</a>] <a s=26>THEN</a>
+      <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+      <a href="#L129">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a> <a s=52>METIS_TAC</a>[];
+
+      <c>(* sa -&gt; sa2 *)</c>
+      <a s=55>SUBST_ALL_TAC</a> (<a s=56>ASSUME</a> <t>`s':S=sa2`</t>) <a s=26>THEN</a> <a href="#L129">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a>
+      <a href="#L129">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a> <a s=52>METIS_TAC</a>[];
+    ];
+
+    <c>(* Now prove the ~eventually ... part. *)</c>
+    <c>(* sb -&gt; sb' or stop at sb *)</c>
+    <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a s=31>BETA_TAC</a> <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=35>STRIP_TAC</a> <a s=30>THENL</a> [
+      <c>(* stopped at sb. *)</c>
+      <a s=57>RULE_ASSUM_TAC</a> (<a s=58>ONCE_REWRITE_RULE</a>[<a s=41>eventually_CASES</a>]) <a s=26>THEN</a>
+      <a s=59>FIRST_X_ASSUM</a> <a s=60>MP_TAC</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+      <a s=33>REWRITE_TAC</a>[<m c=3>TAUT</m> <t>`(<a s=18>~</a>(P<a s=10>/\</a>Q)) &lt;=&gt; (<a s=18>~</a>P <a s=22>\/</a> <a s=18>~</a>Q)`</t>] <a s=26>THEN</a> <a s=36>DISJ2_TAC</a> <a s=26>THEN</a>
+      <a s=33>REWRITE_TAC</a>[<a s=37>NOT_FORALL_THM</a>;<a s=38>NOT_IMP</a>] <a s=26>THEN</a>
+      <a s=39>EXISTS_TAC</a> <t>`sa1:S`</t> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a>
+      <c>(* sa1 doesn't work *)</c>
+      <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[];
+
+      <c>(* sb -&gt; sb' *)</c>
+      <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=61>SPEC</a> <t>`s':S`</t> <a href="#L178">th</a>)) <a s=26>THEN</a>
+      <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a>
+      <a s=54>ASM_REWRITE_TAC</a>[<m c=3>TAUT</m> <t>`(<a s=18>~</a>(P <a s=22>\/</a> Q)) &lt;=&gt; (<a s=18>~</a>P <a s=10>/\</a> <a s=18>~</a>Q)`</t>] <a s=26>THEN</a>
+      <c>(* ~eventually (\s. s = sa1) sa *)</c>
+      <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a>
+      <a s=54>ASM_REWRITE_TAC</a>[<m c=3>TAUT</m> <t>`(<a s=18>~</a>(P<a s=10>/\</a>Q)) &lt;=&gt; (<a s=18>~</a>P <a s=22>\/</a> <a s=18>~</a>Q)`</t>] <a s=26>THEN</a>
+      <a s=36>DISJ2_TAC</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=37>NOT_FORALL_THM</a>;<a s=38>NOT_IMP</a>] <a s=26>THEN</a>
+      <a s=39>EXISTS_TAC</a> <t>`sa2:S`</t> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>]
+      <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[]
+    ]
+  ]);;
+
+<k>let</k> <d s=62>EVENTUALLY_NESTED_DOES_NOT_COMPOSE</d> =
+  <k>let</k> EVENTUALLY_STOP_TAC = <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a s=31>BETA_TAC</a> <a s=26>THEN</a> <a s=49>DISJ1_TAC</a> <k>in</k>
+  <k>let</k> EVENTUALLY_NEXT_TAC = <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a s=31>BETA_TAC</a> <a s=26>THEN</a> <a s=36>DISJ2_TAC</a> <k>in</k>
+  <k>let</k> ASM_SIMPLIFY_ALL_TAC = <a s=54>ASM_REWRITE_TAC</a>[
+    <m c=3>TAUT</m><t>`<a s=18>~</a>(P<a s=22>\/</a>Q)&lt;=&gt;((<a s=18>~</a>P)<a s=10>/\</a>(<a s=18>~</a>Q))`</t>;<m c=3>TAUT</m><t>`<a s=18>~</a>(P<a s=10>/\</a>Q)&lt;=&gt;((<a s=18>~</a>P)<a s=22>\/</a>(<a s=18>~</a>Q))`</t>;<a s=38>NOT_IMP</a>;<a s=37>NOT_FORALL_THM</a>] <k>in</k>
+  <a s=12>prove</a>(
+    <t>`<a s=7>!</a>(<v>sa</v>:S) (<v>sb</v>:S) (<v>sa1</v>:S) (<v>sa2</v>:S) (<v>sb'</v>:S).
+        <a s=18>~</a>(<v>sa</v> = <v>sb</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa</v> = <v>sa1</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa</v> = <v>sa2</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sb</v> = <v>sb'</v>) <a s=10>/\</a>
+        <a s=18>~</a>(<v>sa1</v> = <v>sa2</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa1</v> = <v>sb</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sa2</v> = <v>sb</v>) <a s=10>/\</a> <a s=18>~</a>(<v>sb'</v> = <v>sa</v>)
+      <a s=8>==&gt;</a> <a s=50>?</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) (<v>P</v>:S-&gt;S-&gt;<a s=5>bool</a>) (<v>Q</v>:S-&gt;S-&gt;<a s=5>bool</a>) (<v>R</v>:S-&gt;S-&gt;<a s=5>bool</a>) .
+        <a s=18>~</a>((<a s=7>!</a><v>sa0</v> <v>sb0</v>. <v>P</v> <v>sa0</v> <v>sb0</v> <a s=8>==&gt;</a> <a s=19>eventually</a> <v>step</v> (\<v>s''</v>. <a s=19>eventually</a> <v>step</v> (\<v>s'</v>. <v>Q</v> <v>s'</v> <v>s''</v>) <v>sa0</v>) <v>sb0</v>) <a s=10>/\</a>
+          (<a s=7>!</a><v>sa1</v> <v>sb1</v>. <v>Q</v> <v>sa1</v> <v>sb1</v> <a s=8>==&gt;</a> <a s=19>eventually</a> <v>step</v> (\<v>s''</v>. <a s=19>eventually</a> <v>step</v> (\<v>s'</v>. <v>R</v> <v>s'</v> <v>s''</v>) <v>sa1</v>) <v>sb1</v>)
+          <a s=8>==&gt;</a> (<a s=7>!</a><v>sa0</v> <v>sb0</v>. <v>P</v> <v>sa0</v> <v>sb0</v> <a s=8>==&gt;</a> <a s=19>eventually</a> <v>step</v> (\<v>s''</v>. <a s=19>eventually</a> <v>step</v> (\<v>s'</v>. <v>R</v> <v>s'</v> <v>s''</v>) <v>sa0</v>) <v>sb0</v>))`</t>,
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <c>(* give step *)</c>
+  <a s=39>EXISTS_TAC</a> <t>`\(<v>s</v>:S) (<v>s'</v>:S).
+      (<v>s</v> = sa <a s=10>/\</a> (<v>s'</v> = sa1 <a s=22>\/</a> <v>s'</v> = sa2)) <a s=22>\/</a>
+      (<v>s</v> = sb <a s=10>/\</a> <v>s'</v> = sb')`</t> <a s=26>THEN</a>
+  <c>(* give P, Q and R *)</c>
+  <a s=39>EXISTS_TAC</a> <t>`\(<v>s</v>:S) (<v>s'</v>:S). <v>s</v> = sa <a s=10>/\</a> <v>s'</v> = sb`</t> <a s=26>THEN</a>
+  <a s=39>EXISTS_TAC</a> <t>`\(<v>s</v>:S) (<v>s'</v>:S). (<v>s</v> = sa1 <a s=22>\/</a> <v>s</v> = sa2) <a s=10>/\</a> <v>s'</v> = sb`</t> <a s=26>THEN</a>
+  <a s=39>EXISTS_TAC</a> <t>`\(<v>s</v>:S) (<v>s'</v>:S). (<v>s</v> = sa1 <a s=10>/\</a> <v>s'</v> = sb) <a s=22>\/</a> (<v>s</v> = sa2 <a s=10>/\</a> <v>s'</v> = sb')`</t> <a s=26>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=38>NOT_IMP</a>;<a s=37>NOT_FORALL_THM</a>] <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <c>(* sb *)</c> <a href="#L191">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a>
+    <c>(* sa-&gt;sa1|sa2 *)</c> <a href="#L192">EVENTUALLY_NEXT_TAC</a> <a s=26>THEN</a>
+    <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [<a s=63>MESON_TAC</a>[]; <a s=53>ALL_TAC</a>] <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=30>THENL</a> (<a s=64>replicate</a> (<a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a> <a href="#L191">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[]) 2);
+
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=30>THENL</a> [
+      <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a> <a href="#L191">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a> <a href="#L191">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[];
+
+      <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a> <a href="#L192">EVENTUALLY_NEXT_TAC</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+      <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [<a s=63>MESON_TAC</a>[]; <a s=53>ALL_TAC</a>] <a s=26>THEN</a> <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+      <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a> <a href="#L191">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a> <a href="#L191">EVENTUALLY_STOP_TAC</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[]
+    ];
+
+    <a s=65>MAP_EVERY</a> <a s=39>EXISTS_TAC</a> [<t>`sa:S`</t>;<t>`sb:S`</t>] <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a href="#L193">ASM_SIMPLIFY_ALL_TAC</a> <a s=26>THEN</a> <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+      <c>(* sb stop *)</c>
+      <c>(* sa next *)</c>
+      <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a href="#L193">ASM_SIMPLIFY_ALL_TAC</a> <a s=26>THEN</a>
+      <a s=36>DISJ2_TAC</a> <a s=26>THEN</a> <a s=39>EXISTS_TAC</a> <t>`sa2:S`</t> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+      <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a href="#L193">ASM_SIMPLIFY_ALL_TAC</a>;
+
+      <c>(* sb -&gt; sb' *)</c>
+      <a s=36>DISJ2_TAC</a> <a s=26>THEN</a> <a s=39>EXISTS_TAC</a> <t>`sb':S`</t> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+      <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a href="#L193">ASM_SIMPLIFY_ALL_TAC</a> <a s=26>THEN</a>
+      <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a> <a href="#L193">ASM_SIMPLIFY_ALL_TAC</a> <a s=26>THEN</a>
+      <a s=36>DISJ2_TAC</a> <a s=26>THEN</a> <a s=39>EXISTS_TAC</a> <t>`sa1:S`</t> <a s=26>THEN</a> <a s=23>ONCE_REWRITE_TAC</a>[<a s=41>eventually_CASES</a>] <a s=26>THEN</a>
+      <a href="#L193">ASM_SIMPLIFY_ALL_TAC</a>
+    ]
+  ]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Properties of two eventually_ns.                                          *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=66>EVENTUALLY_N_SWAP</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>s1</v> <v>s2</v> <v>n</v> <v>m</v> (<v>P</v>:S-&gt;S-&gt;<a s=5>bool</a>).
+   <a s=9>eventually_n</a> <v>step</v> <v>n</v> (\<v>s1'</v>. <a s=9>eventually_n</a> <v>step</v> <v>m</v> (\<v>s2'</v>. <v>P</v> <v>s1'</v> <v>s2'</v>) <v>s2</v>) <v>s1</v> <a s=8>==&gt;</a>
+   <a s=9>eventually_n</a> <v>step</v> <v>m</v> (\<v>s2'</v>. <a s=9>eventually_n</a> <v>step</v> <v>n</v> (\<v>s1'</v>. <v>P</v> <v>s1'</v> <v>s2'</v>) <v>s1</v>) <v>s2</v>`</t>,
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=67>eventually_n</a>] <a s=26>THEN</a> <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=30>THENL</a>
+  <a s=64>replicate</a> (<a s=68>ASM_MESON_TAC</a>[<a s=69>STEPS_NOSTUCK</a>]) 3);;
+
+<k>let</k> <d s=70>EVENTUALLY_N_NESTED_COMPOSE</d> =
+  <a s=12>prove</a>(
+    <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) (<v>P</v>:S-&gt;S-&gt;<a s=5>bool</a>) (<v>Q</v>:S-&gt;S-&gt;<a s=5>bool</a>) (<v>R</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>n1</v> <v>m1</v> <v>n2</v> <v>m2</v> <v>sa0</v> <v>sb0</v>.
+        <a s=9>eventually_n</a> <v>step</v> <v>n1</v> (\<v>s''</v>. <a s=9>eventually_n</a> <v>step</v> <v>m1</v> (\<v>s'</v>. <v>Q</v> <v>s'</v> <v>s''</v>) <v>sa0</v>) <v>sb0</v> <a s=10>/\</a>
+        (<a s=7>!</a><v>sa1</v> <v>sb1</v>. <v>Q</v>  <v>sa1</v> <v>sb1</v> <a s=8>==&gt;</a>
+                   <a s=9>eventually_n</a> <v>step</v> <v>n2</v> (\<v>s''</v>. <a s=9>eventually_n</a> <v>step</v> <v>m2</v> (\<v>s'</v>. <v>R</v> <v>s'</v> <v>s''</v>) <v>sa1</v>) <v>sb1</v>)
+          <a s=8>==&gt;</a> <a s=9>eventually_n</a> <v>step</v> (<v>n1</v><m c=2>+</m><v>n2</v>) (\<v>s''</v>. <a s=9>eventually_n</a> <v>step</v> (<v>m1</v><m c=2>+</m><v>m2</v>) (\<v>s'</v>. <v>R</v> <v>s'</v> <v>s''</v>) <v>sa0</v>) <v>sb0</v>`</t>,
+  <a s=33>REWRITE_TAC</a>[<a s=67>eventually_n</a>;<a s=71>STEPS_ADD</a>] <a s=26>THEN</a> <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=30>THENL</a> [
+    <a s=68>ASM_MESON_TAC</a>[];
+
+    <a s=72>ASM_CASES_TAC</a> <t>`n' <m c=1>&lt;</m> m1`</t> <a s=30>THENL</a> [
+      <a s=68>ASM_MESON_TAC</a>[];
+
+      <a s=73>SUBGOAL_THEN</a> <t>`n' = m1 <m c=2>+</m> (n' <m c=4>-</m> m1)`</t> <a s=55>SUBST_ALL_TAC</a> <a s=30>THENL</a> [
+        <a s=77>ASM_ARITH_TAC</a>; <a s=53>ALL_TAC</a>
+      ] <a s=26>THEN</a>
+      <a s=78>UNDISCH_TAC</a> <t>`<a s=79>steps</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) (m1 <m c=2>+</m> n' <m c=4>-</m> m1) sa0 s'''`</t> <a s=26>THEN</a>
+      <a s=80>GEN_REWRITE_TAC</a> <a s=81>LAND_CONV</a> [<a s=71>STEPS_ADD</a>] <a s=26>THEN</a>
+      <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+      <a s=73>SUBGOAL_THEN</a> <t>`n' <m c=4>-</m> m1 <m c=1>&lt;</m> m2`</t> <a s=82>ASSUME_TAC</a> <a s=30>THENL</a> [<a s=77>ASM_ARITH_TAC</a>; <a s=53>ALL_TAC</a>] <a s=26>THEN</a>
+      <a s=68>ASM_MESON_TAC</a>[]
+    ];
+
+    <a s=72>ASM_CASES_TAC</a> <t>`n' <m c=1>&lt;</m> n1`</t> <a s=30>THENL</a> [
+      <a s=68>ASM_MESON_TAC</a>[];
+
+      <a s=73>SUBGOAL_THEN</a> <t>`n' = n1 <m c=2>+</m> (n' <m c=4>-</m> n1)`</t> <a s=55>SUBST_ALL_TAC</a> <a s=30>THENL</a> [
+        <a s=77>ASM_ARITH_TAC</a>; <a s=53>ALL_TAC</a>
+      ] <a s=26>THEN</a>
+      <a s=73>SUBGOAL_THEN</a> <t>`n' <m c=4>-</m> n1 <m c=1>&lt;</m> n2`</t> <a s=82>ASSUME_TAC</a> <a s=30>THENL</a> [<a s=77>ASM_ARITH_TAC</a>; <a s=53>ALL_TAC</a>] <a s=26>THEN</a>
+      <a s=78>UNDISCH_TAC</a> <t>`<a s=79>steps</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) (n1 <m c=2>+</m> n' <m c=4>-</m> n1) sb0 s'`</t> <a s=26>THEN</a>
+      <a s=80>GEN_REWRITE_TAC</a> <a s=81>LAND_CONV</a> [<a s=71>STEPS_ADD</a>] <a s=26>THEN</a>
+      <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+      <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th1 -&gt;
+        <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L289">th1</a> (<a s=56>ASSUME</a> <t>`<a s=79>steps</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) n1 sb0 s''`</t>))) <a s=26>THEN</a>
+      <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+      <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a s=69>STEPS_NOSTUCK</a> <a href="#L292">th</a>)) <a s=26>THEN</a>
+      <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+      <a s=68>ASM_MESON_TAC</a>[]
+    ]
+  ]);;
+
+
+<c>(******************************************************************************
+  This shows that using nested eventually_n is equivalent to defining a
+  product of steps and using with explicitly giving the number of steps to
+  take on each program.
+******************************************************************************)</c>
+
+<k>let</k> <d s=84>NESTED_EVENTUALLY_N_IS_PROD_OF_STEPS</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a><v>n1</v> <v>n2</v> (<v>s1</v>:S) (<v>s2</v>:S) (<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v>.
+    <a s=9>eventually_n</a> <v>step</v> <v>n1</v> (\<v>s1'</v>. <a s=9>eventually_n</a> <v>step</v> <v>n2</v> (\<v>s2'</v>. <v>P</v> <v>s1'</v> <v>s2'</v>) <v>s2</v>) <v>s1</v>
+    &lt;=&gt;
+    ((<a s=7>!</a><v>s1'</v> <v>s2'</v>. <a s=79>steps</a> <v>step</v> <v>n1</v> <v>s1</v> <v>s1'</v> <a s=10>/\</a> <a s=79>steps</a> <v>step</v> <v>n2</v> <v>s2</v> <v>s2'</v> <a s=8>==&gt;</a> <v>P</v> <v>s1'</v> <v>s2'</v>) <a s=10>/\</a>
+    // There isn't a 'stuck' state at the end of a trace shorter than n
+    (<a s=7>!</a><v>s1'</v> <v>n1'</v>. (<v>n1'</v> <m c=1>&lt;</m> <v>n1</v> <a s=10>/\</a> <a s=79>steps</a> <v>step</v> <v>n1'</v> <v>s1</v> <v>s1'</v>) <a s=8>==&gt;</a> <a s=50>?</a><v>s1''</v>. <v>step</v> <v>s1'</v> <v>s1''</v>) <a s=10>/\</a>
+    (<a s=7>!</a><v>s2'</v> <v>n2'</v>. (<v>n2'</v> <m c=1>&lt;</m> <v>n2</v> <a s=10>/\</a> <a s=79>steps</a> <v>step</v> <v>n2'</v> <v>s2</v> <v>s2'</v>) <a s=8>==&gt;</a> <a s=50>?</a><v>s2''</v>. <v>step</v> <v>s2'</v> <v>s2''</v>))`</t>,
+
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=85>EQ_TAC</a> <a s=30>THENL</a> [
+    <a s=86>DISCH_THEN</a> (<k>fun</k> th -&gt;
+      <a s=60>MP_TAC</a> (<a s=87>CONJ</a> <a href="#L316">th</a> (<a s=83>MATCH_MP</a> <a s=66>EVENTUALLY_N_SWAP</a> <a href="#L316">th</a>))) <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a> [<a s=67>eventually_n</a>] <a s=26>THEN</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+    <a s=68>ASM_MESON_TAC</a>[];
+
+    <a s=33>REWRITE_TAC</a>[<a s=67>eventually_n</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[]
+  ]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Properties of ensures2.                                                   *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<c>(* From ensures2 and proper implications one can prove some ensures. *)</c>
+<k>let</k> <d s=88>ENSURES2_ENSURES_N</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>C</v> <v>P2</v> <v>Q2</v> <v>C2</v> <v>f_n1</v> <v>f_n2</v>.
+      <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>f_n1</v> <v>f_n2</v> <a s=10>/\</a>
+      (<a s=7>!</a><v>s2</v>. <v>P2</v> <v>s2</v> <a s=8>==&gt;</a> <a s=50>?</a><v>s1</v>. <v>P</v> (<v>s1</v>,<v>s2</v>)) <a s=10>/\</a>
+      (<a s=7>!</a><v>s1</v> <v>s2</v>. <v>Q</v> (<v>s1</v>,<v>s2</v>) <a s=8>==&gt;</a> <v>Q2</v> <v>s2</v>) <a s=10>/\</a>
+      (<a s=50>?</a><v>C1</v>. <a s=7>!</a><v>s1</v> <v>s2</v> <v>s1'</v> <v>s2'</v>. <v>C</v> (<v>s1</v>,<v>s1'</v>) (<v>s2</v>,<v>s2'</v>) &lt;=&gt; <v>C1</v> <v>s1</v> <v>s2</v> <a s=10>/\</a> <v>C2</v> <v>s1'</v> <v>s2'</v>)
+        <a s=8>==&gt;</a> <a s=89>ensures_n</a> <v>step</v> <v>P2</v> <v>Q2</v> <v>C2</v> <v>f_n2</v>`</t>,
+  <a s=33>REWRITE_TAC</a> [<a s=90>ensures_n</a>;<a s=1>ensures2</a>] <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L338">th</a> (<a s=56>ASSUME</a> <t>`(P2:S-&gt;<a s=5>bool</a>) s`</t>)) <a s=26>THEN</a> <a s=35>STRIP_TAC</a>) <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L339">th</a> (<a s=56>ASSUME</a> <t>`(P:(S#S-&gt;<a s=5>bool</a>)) (s1,s)`</t>)) <a s=26>THEN</a> <a s=35>STRIP_TAC</a>) <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> <a s=60>MP_TAC</a> <a s=26>THEN</a>
+  <a s=80>GEN_REWRITE_TAC</a> <a s=81>LAND_CONV</a> [<a s=67>eventually_n</a>] <a s=26>THEN</a>
+  <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a s=69>STEPS_NOSTUCK</a> <a href="#L343">th</a>) <a s=26>THEN</a> <a s=35>STRIP_TAC</a>) <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L344">th</a> (<a s=56>ASSUME</a> <t>`<a s=79>steps</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) (f_n1 s1) s1 s'`</t>))) <a s=26>THEN</a>
+  <a s=31>BETA_TAC</a> <a s=26>THEN</a>
+  <a s=68>ASM_MESON_TAC</a>[<a s=91>EVENTUALLY_N_MONO</a>]);;
+
+<c>(* We can combine two independent ensures_n to build ensures2. *)</c>
+<k>let</k> <d s=92>COMBINE_ENSURES_N_ENSURES2</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>C</v> <v>P2</v> <v>Q2</v> <v>C2</v> <v>fn_1</v> <v>fn_2</v>.
+      <a s=89>ensures_n</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn_1</v> <a s=10>/\</a> <a s=89>ensures_n</a> <v>step</v> <v>P2</v> <v>Q2</v> <v>C2</v> <v>fn_2</v>
+      <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> (\(<v>s</v>,<v>s2</v>). <v>P</v> <v>s</v> <a s=10>/\</a> <v>P2</v> <v>s2</v>)
+                        (\(<v>s'</v>,<v>s2'</v>). <v>Q</v> <v>s'</v> <a s=10>/\</a> <v>Q2</v> <v>s2'</v>)
+                        (\(<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>). <v>C</v> <v>s</v> <v>s'</v> <a s=10>/\</a> <v>C2</v> <v>s2</v> <v>s2'</v>) <v>fn_1</v> <v>fn_2</v>`</t>,
+  <a s=33>REWRITE_TAC</a> [<a s=90>ensures_n</a>;<a s=1>ensures2</a>;<a s=67>eventually_n</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[]);;
+
+<c>(* Symmetricity for ensures2 *)</c>
+<k>let</k> <d s=93>ENSURES2_SYM</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>C</v> <v>fn_1</v> <v>fn_2</v>.
+      <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn_1</v> <v>fn_2</v>
+      &lt;=&gt; <a s=4>ensures2</a> <v>step</v> (\(<v>s</v>,<v>s2</v>). <v>P</v> (<v>s2</v>,<v>s</v>))
+                        (\(<v>s'</v>,<v>s2'</v>). <v>Q</v> (<v>s2'</v>,<v>s'</v>))
+                        (\(<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>). <v>C</v> (<v>s2</v>,<v>s</v>) (<v>s2'</v>,<v>s'</v>)) <v>fn_2</v> <v>fn_1</v>`</t>,
+  <a s=33>REWRITE_TAC</a> [<a s=1>ensures2</a>] <a s=26>THEN</a> <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=85>EQ_TAC</a> <a s=30>THENL</a> [
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L366">th</a> (<a s=56>ASSUME</a> <t>`(P:S#S-&gt;<a s=5>bool</a>) (s2_init,s1_init)`</t>))) <a s=26>THEN</a>
+    <a s=94>DISCH_TAC</a> <a s=26>THEN</a> <a s=27>MATCH_MP_TAC</a> <a s=66>EVENTUALLY_N_SWAP</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[];
+
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L370">th</a> (<a s=56>ASSUME</a> <t>`(P:S#S-&gt;<a s=5>bool</a>) (s1_init,s2_init)`</t>))) <a s=26>THEN</a>
+    <a s=94>DISCH_TAC</a> <a s=26>THEN</a> <a s=27>MATCH_MP_TAC</a> <a s=66>EVENTUALLY_N_SWAP</a> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[]
+  ]);;
+
+<c>(* Combine ensures_n and ensures2 *)</c>
+<k>let</k> <d s=95>ENSURES_N_ENSURES2_CONJ</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P1</v> <v>Q1</v> <v>C1</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn_1</v> <v>fn_2</v>.
+      <a s=89>ensures_n</a> <v>step</v> <v>P1</v> <v>Q1</v> <v>C1</v> <v>fn_1</v> <a s=10>/\</a>
+      <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn_1</v> <v>fn_2</v>
+      <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> (\(<v>s</v>,<v>s2</v>). <v>P</v> (<v>s</v>,<v>s2</v>) <a s=10>/\</a> <v>P1</v> <v>s</v>)
+                        (\(<v>s'</v>,<v>s2'</v>). <v>Q</v> (<v>s'</v>,<v>s2'</v>) <a s=10>/\</a> <v>Q1</v> <v>s'</v>)
+                        (\(<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>). <v>C</v> (<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>) <a s=10>/\</a> <v>C1</v> <v>s</v> <v>s'</v>)
+                        <v>fn_1</v> <v>fn_2</v>`</t>,
+  <a s=33>REWRITE_TAC</a> [<a s=90>ensures_n</a>;<a s=1>ensures2</a>;<a s=67>eventually_n</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[]);;
+
+<c>(*  A transitivity rule for ENSURES2.
+    Note that the num step functions of ensures2 must be constant functions
+    in this lemma.
+    In order to use this lemma, you will need to convert, e.g.,
+      `ensures2 step (\s. ...) (..) (..) (\s. read X0 s)`
+    into:
+      `ensures2 step (\s. read X0 s = n /\ ...) (..) (..) (\s. n)`.
+*)</c>
+<k>let</k> <d s=96>ENSURES2_TRANS</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>R</v> <v>C</v> <v>C'</v> <v>n1</v> <v>n1'</v> <v>n2</v> <v>n2'</v>.
+      <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> (\<v>s</v>. <v>n1</v>) (\<v>s</v>. <v>n1'</v>) <a s=10>/\</a>
+      <a s=4>ensures2</a> <v>step</v> <v>Q</v> <v>R</v> <v>C'</v> (\<v>s</v>. <v>n2</v>) (\<v>s</v>. <v>n2'</v>)
+      <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>R</v> (<v>C</v> ,, <v>C'</v>) (\<v>s</v>. <v>n1</v> <m c=2>+</m> <v>n2</v>) (\<v>s</v>. <v>n1'</v> <m c=2>+</m> <v>n2'</v>)`</t>,
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>] <a s=26>THEN</a> <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=82>ASSUME_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L399">th</a> (<a s=56>ASSUME</a> <t>`(P:S#S-&gt;<a s=5>bool</a>) (s1_init,s2_init)`</t>))) <a s=26>THEN</a>
+  <a s=73>SUBGOAL_THEN</a> <t>`<a s=7>!</a><v>s1''</v> <v>s2''</v>.
+    (Q:S#S-&gt;<a s=5>bool</a>) (<v>s1''</v>,<v>s2''</v>) <a s=10>/\</a> (C:S#S-&gt;S#S-&gt;<a s=5>bool</a>) (s1_init,s2_init) (<v>s1''</v>,<v>s2''</v>)
+    <a s=8>==&gt;</a> <a s=9>eventually_n</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) n2
+        (\<v>s1'</v>. <a s=9>eventually_n</a> step n2'
+                (\<v>s2'</v>. R (<v>s1'</v>,<v>s2'</v>) <a s=10>/\</a> (C ,, C') (s1_init,s2_init) (<v>s1'</v>,<v>s2'</v>)) <v>s2''</v>)
+        <v>s1''</v>`</t> <a s=82>ASSUME_TAC</a> <a s=30>THENL</a> [
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> <a href="#L407">th</a> (<a s=56>ASSUME</a> <t>`(Q:S#S-&gt;<a s=5>bool</a>) (s1'',s2'')`</t>))) <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=31>BETA_TAC</a> <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=31>BETA_TAC</a> <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=97>seq</a>] <a s=26>THEN</a> <a s=68>ASM_MESON_TAC</a>[];
+    <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=70>EVENTUALLY_N_NESTED_COMPOSE</a> <a s=26>THEN</a>
+  <a s=39>EXISTS_TAC</a> <t>`\<v>s2'</v> <v>s1'</v>. (Q:S#S-&gt;<a s=5>bool</a>) (<v>s1'</v>,<v>s2'</v>) <a s=10>/\</a> (C:S#S-&gt;S#S-&gt;<a s=5>bool</a>) (s1_init,s2_init) (<v>s1'</v>,<v>s2'</v>)`</t> <a s=26>THEN</a>
+  <a s=54>ASM_REWRITE_TAC</a>[]);;
+
+<k>let</k> <d s=98>ENSURES2_FRAME_SUBSUMED</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>C</v> <v>C'</v> <v>fn1</v> <v>fn2</v>.
+    <v>C</v> <a s=99>subsumed</a> <v>C'</v> <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn1</v> <v>fn2</v> <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C'</v> <v>fn1</v> <v>fn2</v>`</t>,
+  <a s=33>REWRITE_TAC</a>[<a s=100>subsumed</a>;<a s=1>ensures2</a>;<a s=67>eventually_n</a>] <a s=26>THEN</a>
+  <a s=63>MESON_TAC</a>[]);;
+
+<k>let</k> <d s=101>ENSURES2_WEAKEN</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>P'</v> <v>Q'</v> <v>C</v> <v>C'</v> <v>fn1</v> <v>fn2</v>.
+    (<a s=7>!</a><v>s</v> <v>s'</v>. <v>P'</v>(<v>s</v>,<v>s'</v>) <a s=8>==&gt;</a> <v>P</v>(<v>s</v>,<v>s'</v>)) <a s=10>/\</a>
+    (<a s=7>!</a><v>s</v> <v>s'</v>. <v>Q</v>(<v>s</v>,<v>s'</v>) <a s=8>==&gt;</a> <v>Q'</v>(<v>s</v>,<v>s'</v>)) <a s=10>/\</a>
+    <v>C</v> <a s=99>subsumed</a> <v>C'</v>
+    <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn1</v> <v>fn2</v>
+    <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P'</v> <v>Q'</v> <v>C'</v> <v>fn1</v> <v>fn2</v>`</t>,
+  <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th1 -&gt; <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th2 -&gt;
+    <a s=60>MP_TAC</a> (<a s=83>MATCH_MP</a> (<a s=83>MATCH_MP</a> <a s=98>ENSURES2_FRAME_SUBSUMED</a> <a href="#L431">th1</a>) <a href="#L431">th2</a>))) <a s=26>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>] <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=73>SUBGOAL_THEN</a> <t>`<a s=9>eventually_n</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) (fn1 s1_init)
+              (\<v>s1'</v>. <a s=9>eventually_n</a> step (fn2 s2_init)
+                     (\<v>s2'</v>. Q (<v>s1'</v>,<v>s2'</v>) <a s=10>/\</a> C' (s1_init,s2_init) (<v>s1'</v>,<v>s2'</v>))
+                     s2_init)
+              s1_init`</t> <a s=60>MP_TAC</a> <a s=30>THENL</a> [
+    <a s=68>ASM_MESON_TAC</a>[]; <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=68>ASM_MESON_TAC</a>[]);;
+
+<k>let</k> <d s=102>ENSURES2_WEAKEN2</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>P'</v> <v>Q'</v> <v>C</v> <v>C'</v> <v>fn1</v> <v>fn2</v>.
+    (<a s=7>!</a><v>s</v> <v>s'</v>. <v>P'</v>(<v>s</v>,<v>s'</v>) <a s=8>==&gt;</a> <v>P</v>(<v>s</v>,<v>s'</v>)) <a s=10>/\</a>
+    (<a s=7>!</a><v>s</v> <v>s'</v> <v>s_init</v> <v>s_init'</v>. <v>P</v> (<v>s_init</v>,<v>s_init'</v>) <a s=10>/\</a> <v>Q</v>(<v>s</v>,<v>s'</v>) <a s=10>/\</a>
+           <v>C</v> (<v>s_init</v>,<v>s_init'</v>) (<v>s</v>,<v>s'</v>)
+      <a s=8>==&gt;</a> <v>Q'</v>(<v>s</v>,<v>s'</v>)) <a s=10>/\</a>
+    <v>C</v> <a s=99>subsumed</a> <v>C'</v>
+    <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn1</v> <v>fn2</v>
+    <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P'</v> <v>Q'</v> <v>C'</v> <v>fn1</v> <v>fn2</v>`</t>,
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+
+  <a s=60>MP_TAC</a> (<a s=56>ASSUME</a> <t>`(C:(S#S-&gt;S#S-&gt;<a s=5>bool</a>)) <a s=99>subsumed</a> C'`</t>) <a s=26>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=100>subsumed</a>] <a s=26>THEN</a> <a s=94>DISCH_TAC</a> <a s=26>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>] <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=73>SUBGOAL_THEN</a> <t>`<a s=9>eventually_n</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) (fn1 s1_init)
+              (\<v>s1'</v>. <a s=9>eventually_n</a> step (fn2 s2_init)
+                     (\<v>s2'</v>. Q (<v>s1'</v>,<v>s2'</v>) <a s=10>/\</a> C (s1_init,s2_init) (<v>s1'</v>,<v>s2'</v>))
+                     s2_init)
+              s1_init`</t> <a s=60>MP_TAC</a> <a s=30>THENL</a> [
+    <a s=68>ASM_MESON_TAC</a>[]; <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=68>ASM_MESON_TAC</a>[]);;
+
+
+<c>(*  ENSURES2_TRANS but slightly relaxes constraints on the intermediate
+    assertion Q and the final frame C ,, C'.
+*)</c>
+<k>let</k> <d s=103>ENSURES2_TRANS_GEN</d> = <a s=12>prove</a>(
+  <t>`forall (<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>Q'</v> <v>R</v> <v>C</v> <v>C'</v> <v>C''</v> <v>n1</v> <v>n1'</v> <v>n2</v> <v>n2'</v>.
+      <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> (\<v>s</v>. <v>n1</v>) (\<v>s</v>. <v>n1'</v>) <a s=10>/\</a>
+      <a s=4>ensures2</a> <v>step</v> <v>Q'</v> <v>R</v> <v>C'</v> (\<v>s</v>. <v>n2</v>) (\<v>s</v>. <v>n2'</v>) <a s=10>/\</a>
+      (forall <v>s</v> <v>s'</v>. <v>Q</v>(<v>s</v>,<v>s'</v>) <a s=8>==&gt;</a> <v>Q'</v>(<v>s</v>,<v>s'</v>)) <a s=10>/\</a>
+      (<v>C</v> ,, <v>C'</v>) <a s=99>subsumed</a> <v>C''</v>
+      <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>R</v> <v>C''</v> (\<v>s</v>. <v>n1</v> <m c=2>+</m> <v>n2</v>) (\<v>s</v>. <v>n1'</v> <m c=2>+</m> <v>n2'</v>)`</t>,
+  <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> (<a s=104>REWRITE_RULE</a> [<a s=45>GSYM</a> <a s=105>IMP_CONJ</a>] <a s=101>ENSURES2_WEAKEN</a>) <a s=26>THEN</a>
+  <a s=65>MAP_EVERY</a> <a s=39>EXISTS_TAC</a> [<t>`P:S#S-&gt;<a s=5>bool</a>`</t>;<t>`R:S#S-&gt;<a s=5>bool</a>`</t>;<t>`(C:S#S-&gt;S#S-&gt;<a s=5>bool</a>) ,, (C':S#S-&gt;S#S-&gt;<a s=5>bool</a>)`</t>] <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+    <a s=63>MESON_TAC</a>[]; <a s=63>MESON_TAC</a>[]; <a s=54>ASM_REWRITE_TAC</a>[]; <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=96>ENSURES2_TRANS</a> <a s=26>THEN</a>
+  <a s=39>EXISTS_TAC</a> <t>`Q:S#S-&gt;<a s=5>bool</a>`</t> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> (<a s=104>REWRITE_RULE</a> [<a s=45>GSYM</a> <a s=105>IMP_CONJ</a>] <a s=101>ENSURES2_WEAKEN</a>) <a s=26>THEN</a>
+  <a s=65>MAP_EVERY</a> <a s=39>EXISTS_TAC</a> [<t>`Q':S#S-&gt;<a s=5>bool</a>`</t>;<t>`R:S#S-&gt;<a s=5>bool</a>`</t>;<t>`C':S#S-&gt;S#S-&gt;<a s=5>bool</a>`</t>] <a s=26>THEN</a>
+  <a s=54>ASM_REWRITE_TAC</a>[<a s=106>SUBSUMED_REFL</a>]);;
+
+<k>let</k> <d s=107>ENSURES2_CONJ</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>P'</v> <v>Q'</v> <v>C</v> <v>fn1</v> <v>fn2</v>.
+      <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> <v>fn1</v> <v>fn2</v> <a s=10>/\</a>
+      <a s=4>ensures2</a> <v>step</v> <v>P'</v> <v>Q'</v> <v>C</v> <v>fn1</v> <v>fn2</v>
+      <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v>
+        (\(<v>s</v>,<v>s'</v>). <v>P</v> (<v>s</v>,<v>s'</v>) <a s=10>/\</a> <v>P'</v> (<v>s</v>,<v>s'</v>))
+        (\(<v>s</v>,<v>s'</v>). <v>Q</v> (<v>s</v>,<v>s'</v>) <a s=10>/\</a> <v>Q'</v> (<v>s</v>,<v>s'</v>))
+        <v>C</v> <v>fn1</v> <v>fn2</v>`</t>,
+
+  <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>;<a s=67>eventually_n</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[]);;
+
+<k>let</k> <d s=108>ENSURES2_CONJ_FRAME</d> = <a s=12>prove</a>
+ (<t>`forall (<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>R</v> <v>nstep1</v> <v>nstep2</v> <v>f</v>.
+        (<a s=7>!</a><v>s</v> <v>s2</v> <v>s_final</v> <v>s_final2</v>. <v>R</v> (<v>s</v>,<v>s2</v>) (<v>s_final</v>,<v>s_final2</v>)
+           <a s=8>==&gt;</a> (<v>f</v> <v>s</v> <v>s2</v> &lt;=&gt; <v>f</v> <v>s_final</v> <v>s_final2</v>)) <a s=10>/\</a>
+        <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>R</v> <v>nstep1</v> <v>nstep2</v>
+        <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v> (\(<v>s</v>,<v>s'</v>). <v>P</v> (<v>s</v>,<v>s'</v>) <a s=10>/\</a> <v>f</v> <v>s</v> <v>s'</v>) (\(<v>s</v>,<v>s'</v>). <v>Q</v> (<v>s</v>,<v>s'</v>) <a s=10>/\</a> <v>f</v> <v>s</v> <v>s'</v>)
+            <v>R</v> <v>nstep1</v> <v>nstep2</v>`</t>,
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>;<a s=67>eventually_n</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[]);;
+
+<k>let</k> <d s=109>ENSURES2_CONJ2</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:S-&gt;S-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>P'</v> <v>Q'</v> <v>C1</v> <v>C2</v> <v>C3</v> <v>fn1</v> <v>fn2</v> <v>fn3</v>.
+      <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v>
+        (\(<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>). <v>C1</v> <v>s</v> <v>s'</v> <a s=10>/\</a> <v>C2</v> <v>s2</v> <v>s2'</v>)
+        <v>fn1</v> <v>fn2</v> <a s=10>/\</a>
+      <a s=4>ensures2</a> <v>step</v> <v>P'</v> <v>Q'</v>
+        (\(<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>). <v>C2</v> <v>s</v> <v>s'</v> <a s=10>/\</a> <v>C3</v> <v>s2</v> <v>s2'</v>)
+        <v>fn2</v> <v>fn3</v>
+      <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>step</v>
+        (\(<v>s</v>,<v>s'</v>). <a s=50>?</a><v>s''</v>. <v>P</v> (<v>s</v>,<v>s''</v>) <a s=10>/\</a> <v>P'</v> (<v>s''</v>,<v>s'</v>))
+        (\(<v>s</v>,<v>s'</v>). <a s=50>?</a><v>s'''</v>. <v>Q</v> (<v>s</v>,<v>s'''</v>) <a s=10>/\</a> <v>Q'</v> (<v>s'''</v>,<v>s'</v>))
+        (\(<v>s</v>,<v>s2</v>) (<v>s'</v>,<v>s2'</v>). <v>C1</v> <v>s</v> <v>s'</v> <a s=10>/\</a> <v>C3</v> <v>s2</v> <v>s2'</v>)
+        <v>fn1</v> <v>fn3</v>`</t>,
+
+  <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>] <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=86>DISCH_THEN</a> (<k>fun</k> th -&gt; <k>let</k> a,b = <a s=110>CONJ_PAIR</a> <a href="#L531">th</a> <k>in</k>
+    <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+    <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=111>LABEL_TAC</a> <g>"H1"</g> (<a s=83>MATCH_MP</a> <a href="#L531">a</a> <a href="#L534">th</a>)) <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=111>LABEL_TAC</a> <g>"H2"</g> (<a s=83>MATCH_MP</a> <a s=112>b</a> <a href="#L535">th</a>))) <a s=26>THEN</a>
+  <a s=113>REMOVE_THEN</a> <g>"H1"</g> (<k>fun</k> th -&gt; <a s=113>REMOVE_THEN</a> <g>"H2"</g> (<k>fun</k> th2 -&gt;
+    <a s=82>ASSUME_TAC</a> (<a s=104>REWRITE_RULE</a> [<a s=114>EVENTUALLY_N_P_INOUT</a>] (<a s=87>CONJ</a> <a href="#L536">th2</a> <a href="#L536">th</a>)))) <a s=26>THEN</a>
+  <a s=59>FIRST_X_ASSUM</a> <a s=60>MP_TAC</a> <a s=26>THEN</a> <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a>
+  <a s=31>BETA_TAC</a> <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a>
+  <a s=73>SUBGOAL_THEN</a> <t>`<a s=9>eventually_n</a> (step:S-&gt;S-&gt;<a s=5>bool</a>) (fn2 s'')
+      (\<v>s2'</v>. <a s=9>eventually_n</a> step (fn2 s'')
+             (\<v>s1''</v>. <a s=9>eventually_n</a> step (fn3 s2_init)
+                    (\<v>s2''</v>. Q' (<v>s1''</v>,<v>s2''</v>) <a s=10>/\</a> C2 s'' <v>s1''</v> <a s=10>/\</a> C3 s2_init <v>s2''</v> <a s=10>/\</a>
+                            Q (s':S,<v>s2'</v>) <a s=10>/\</a>
+                            (C1:S-&gt;S-&gt;<a s=5>bool</a>) s1_init s' <a s=10>/\</a>
+                            C2 s'' <v>s2'</v>)
+                    s2_init)
+             s'')
+      s''`</t> <a s=60>MP_TAC</a> <a s=30>THENL</a> [
+    <a s=59>FIRST_X_ASSUM</a> <a s=60>MP_TAC</a> <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=58>ONCE_REWRITE_RULE</a>[<a s=115>CONJ_SYM</a>] <a s=114>EVENTUALLY_N_P_INOUT</a>] <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=63>MESON_TAC</a>[];
+    <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <a s=86>DISCH_THEN</a> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a>
+    (<a s=83>MATCH_MP</a> <a s=66>EVENTUALLY_N_SWAP</a> (<a s=83>MATCH_MP</a> <a s=116>EVENTUALLY_N_NESTED</a> <a href="#L558">th</a>))) <a s=26>THEN</a>
+  <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=86>DISCH_THEN</a> (<k>fun</k> th -&gt; <a s=65>MAP_EVERY</a> <a s=60>MP_TAC</a> [<a href="#L561">th</a>;<a s=83>MATCH_MP</a> <a s=117>EVENTUALLY_N_STEPS</a> <a href="#L561">th</a>]) <a s=26>THEN</a>
+  <a s=63>MESON_TAC</a>[<a s=67>eventually_n</a>]);;
+
+
+<k>let</k> <d s=118>ENSURES2_TRIVIAL</d> = <a s=12>prove</a>(
+  <t>`<a s=7>!</a>(<v>step</v>:A-&gt;A-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>C</v>.
+    (<a s=7>!</a><v>s</v>. <v>P</v> <v>s</v> <a s=8>==&gt;</a> <v>Q</v> <v>s</v>) <a s=10>/\</a> (<a s=7>!</a><v>s</v>. <v>C</v> <v>s</v> <v>s</v>) <a s=8>==&gt;</a>
+    <a s=4>ensures2</a> <v>step</v> <v>P</v> <v>Q</v> <v>C</v> (\<v>s</v>. 0) (\<v>s</v>. 0)`</t>,
+
+  <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>;<a s=119>EVENTUALLY_N_TRIVIAL</a>] <a s=26>THEN</a>
+  <a s=33>REWRITE_TAC</a>[<a s=120>FORALL_PAIR_THM</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[]);;
+
+
+<c>(* ENSURES2_WHILE_PAUP_TAC verifies a relational hoare triple of two WHILE loops,
+   whose induction variable increases from a to b.
+   The loops should terminate at their backedges when the induction variables
+   eventually become b.
+   ENSURES_WHILE_PAUP_TAC takes the following arguments, all of which are HOL
+   Light terms:
+  - a: counter begin, has `:num` type
+  - b: counter end (not inclusive), has `:num` type
+  - pc1_head, pc1_backedge: program counter pointing to the beginning/end of
+                            the loop of the first program, has `:num` type
+  - pc2_head, pc2_backedge: program counter pointing to the beginning/end of
+                            the loop of the second program, has `:num` type
+  - loopinv: relational loop invariant, has `:num-&gt;S#S-&gt;bool` type where S is
+             the type of a program state
+  - flagcond1, flagcond2: `:num-&gt;S-&gt;bool` typed terms describing when loops
+                          terminate. Typically involves a flag; e.g.,
+                          `\(i:num) s. read ZF s &lt;=&gt; (word i:int64) = word n`
+  - f_nsteps1, f_nsteps2: `:num-&gt;num`, the number of small steps taken inside
+                          the loop bodies
+  - nsteps_pre1, nsteps_pre2: `:num`, the number of small steps taken to reach
+                              from precondition to the loop header
+  - nsteps_post1, nsteps_post2: `:num`, the number of small steps taken to reach
+                                from pc1_backedge,pc2_backedge to
+                                postcondition
+  - nsteps_backedge1, nsteps_backedge2:
+      `:num`, the number of small steps that must be taken to 'take' backedges.
+      These are typically 1, but you can do some clever tricks such as giving
+      relation between rotated loops.
+*)</c>
+
+<k>let</k> <d s=121>ENSURES2_WHILE_PAUP_TAC</d> =
+  <k>let</k> pth = <a s=12>prove</a>(
+    <t>`<a s=7>!</a><v>a</v> <v>b</v> <v>pc1_pre</v> <v>pc1</v> <v>pc1'</v> <v>pc2_pre</v> <v>pc2</v> <v>pc2'</v>
+            (<v>loopinv</v>:<a s=6>num</a>-&gt;A-&gt;A-&gt;<a s=5>bool</a>)
+            (<v>flagpred1</v>:<a s=6>num</a>-&gt;A-&gt;<a s=5>bool</a>) (<v>flagpred2</v>:<a s=6>num</a>-&gt;A-&gt;<a s=5>bool</a>)
+            (<v>f_nsteps1</v>:<a s=6>num</a>-&gt;<a s=6>num</a>) (<v>f_nsteps2</v>:<a s=6>num</a>-&gt;<a s=6>num</a>)
+            (<v>nsteps_pre1</v>:<a s=6>num</a>) (<v>nsteps_pre2</v>:<a s=6>num</a>)
+            (<v>nsteps_post1</v>:<a s=6>num</a>) (<v>nsteps_post2</v>:<a s=6>num</a>)
+            (<v>nsteps_backedge1</v>:<a s=6>num</a>) (<v>nsteps_backedge2</v>:<a s=6>num</a>).
+        C ,, C = C <a s=10>/\</a>
+        <v>a</v> <m c=1>&lt;</m> <v>b</v> <a s=10>/\</a>
+        <a s=4>ensures2</a> step
+          (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = (<a s=123>word</a> <v>pc1_pre</v>:(N)<a s=124>word</a>) <a s=10>/\</a>
+                    program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = (<a s=123>word</a> <v>pc2_pre</v>:(N)<a s=124>word</a>) <a s=10>/\</a>
+                    precondition <v>s</v> <v>s2</v>)
+          (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = (<a s=123>word</a> <v>pc1</v>) <a s=10>/\</a>
+                    program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = (<a s=123>word</a> <v>pc2</v>) <a s=10>/\</a>
+                    <v>loopinv</v> <v>a</v> <v>s</v> <v>s2</v>)
+          C
+          (\<v>s</v>. <v>nsteps_pre1</v>) (\<v>s</v>. <v>nsteps_pre2</v>) <a s=10>/\</a>
+        // loop body
+        (<a s=7>!</a><v>i</v>. <v>a</v> <m c=5>&lt;=</m> <v>i</v> <a s=10>/\</a> <v>i</v> <m c=1>&lt;</m> <v>b</v>
+            <a s=8>==&gt;</a> <a s=4>ensures2</a> step
+                (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = <a s=123>word</a> <v>pc1</v> <a s=10>/\</a>
+                          program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = <a s=123>word</a> <v>pc2</v> <a s=10>/\</a>
+                          <v>loopinv</v> <v>i</v> <v>s</v> <v>s2</v>)
+                (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = <a s=123>word</a> <v>pc1'</v> <a s=10>/\</a>
+                          program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = <a s=123>word</a> <v>pc2'</v> <a s=10>/\</a>
+                          <v>loopinv</v> (<v>i</v><m c=2>+</m>1) <v>s</v> <v>s2</v> <a s=10>/\</a> <v>flagpred1</v> (<v>i</v><m c=2>+</m>1) <v>s</v> <a s=10>/\</a>
+                          <v>flagpred2</v> (<v>i</v><m c=2>+</m>1) <v>s2</v>)
+                C
+                (\<v>s</v>. <v>f_nsteps1</v> <v>i</v>) (\<v>s</v>. <v>f_nsteps2</v> <v>i</v>)) <a s=10>/\</a>
+        // backedge taken
+        (<a s=7>!</a><v>i</v>. <v>a</v> <m c=1>&lt;</m> <v>i</v> <a s=10>/\</a> <v>i</v> <m c=1>&lt;</m> <v>b</v>
+            <a s=8>==&gt;</a> <a s=4>ensures2</a> step
+                (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = <a s=123>word</a> <v>pc1'</v> <a s=10>/\</a>
+                          program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = <a s=123>word</a> <v>pc2'</v> <a s=10>/\</a>
+                          <v>loopinv</v> <v>i</v> <v>s</v> <v>s2</v> <a s=10>/\</a> <v>flagpred1</v> <v>i</v> <v>s</v> <a s=10>/\</a> <v>flagpred2</v> <v>i</v> <v>s2</v>)
+                (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = <a s=123>word</a> <v>pc1</v> <a s=10>/\</a>
+                          program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = <a s=123>word</a> <v>pc2</v> <a s=10>/\</a>
+                          <v>loopinv</v> <v>i</v> <v>s</v> <v>s2</v>)
+                C
+                (\<v>s</v>. <v>nsteps_backedge1</v>) (\<v>s</v>. <v>nsteps_backedge2</v>)) <a s=10>/\</a>
+        // backedge not taken
+        <a s=4>ensures2</a> step
+            (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = <a s=123>word</a> <v>pc1'</v> <a s=10>/\</a>
+                      program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = <a s=123>word</a> <v>pc2'</v> <a s=10>/\</a>
+                      <v>loopinv</v> <v>b</v> <v>s</v> <v>s2</v> <a s=10>/\</a> <v>flagpred1</v> <v>b</v> <v>s</v> <a s=10>/\</a> <v>flagpred2</v> <v>b</v> <v>s2</v>)
+            postcondition
+            C
+            (\<v>s</v>. <v>nsteps_post1</v>) (\<v>s</v>. <v>nsteps_post2</v>) <a s=10>/\</a>
+        nsteps1 = <v>nsteps_pre1</v> <m c=2>+</m> (<a s=127>nsum</a>(<v>a</v><a s=128>..</a>(<v>b</v><m c=4>-</m>1)) (\<v>i</v>. <v>f_nsteps1</v> <v>i</v>) <m c=2>+</m> (<v>b</v><m c=4>-</m>1<m c=4>-</m><v>a</v>) <m c=6>*</m> <v>nsteps_backedge1</v>) <m c=2>+</m>
+                  <v>nsteps_post1</v> <a s=10>/\</a>
+        nsteps2 = <v>nsteps_pre2</v> <m c=2>+</m> (<a s=127>nsum</a>(<v>a</v><a s=128>..</a>(<v>b</v><m c=4>-</m>1)) (\<v>i</v>. <v>f_nsteps2</v> <v>i</v>) <m c=2>+</m> (<v>b</v><m c=4>-</m>1<m c=4>-</m><v>a</v>) <m c=6>*</m> <v>nsteps_backedge2</v>) <m c=2>+</m>
+                  <v>nsteps_post2</v>
+        <a s=8>==&gt;</a> <a s=4>ensures2</a> step
+            (\(<v>s</v>,<v>s2</v>). program_decodes1 <v>s</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s</v> = <a s=123>word</a> <v>pc1_pre</v> <a s=10>/\</a>
+                      program_decodes2 <v>s2</v> <a s=10>/\</a> <a s=122>read</a> pcounter <v>s2</v> = <a s=123>word</a> <v>pc2_pre</v> <a s=10>/\</a>
+                      precondition <v>s</v> <v>s2</v>)
+            postcondition
+            C
+            (\<v>s</v>. nsteps1) (\<v>s</v>. nsteps2)`</t>,
+
+  <k>let</k> APPLY_ENSURES2_TRANS_TAC:tactic =
+    <a s=131>USE_THEN</a> <g>"HCC"</g> (<k>fun</k> th -&gt; <a s=23>ONCE_REWRITE_TAC</a>[<a s=45>GSYM</a> <a href="#L668">th</a>]) <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=96>ENSURES2_TRANS</a> <a s=26>THEN</a> <a s=132>META_EXISTS_TAC</a> <a s=26>THEN</a> <a s=29>CONJ_TAC</a> <k>in</k>
+  <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a>
+  <a s=133>INTRO_TAC</a> <g>"HCC HBOUND HPRE HLOOP HBACKEDGE HPOST HNSTEPS1 HNSTEPS2"</g> <a s=26>THEN</a>
+  <a s=113>REMOVE_THEN</a> <g>"HNSTEPS1"</g> (<k>fun</k> th -&gt; <a s=55>SUBST_ALL_TAC</a> <a href="#L672">th</a>) <a s=26>THEN</a>
+  <a s=113>REMOVE_THEN</a> <g>"HNSTEPS2"</g> (<k>fun</k> th -&gt; <a s=55>SUBST_ALL_TAC</a> <a href="#L673">th</a>) <a s=26>THEN</a>
+  <c>(* precondition *)</c>
+  <a href="#L667">APPLY_ENSURES2_TRANS_TAC</a> <a s=30>THENL</a> [
+    <a s=131>USE_THEN</a> <g>"HPRE"</g> (<k>fun</k> th -&gt; <a s=134>UNIFY_ACCEPT_TAC</a> [<t>`Q:(A#A)-&gt;<a s=5>bool</a>`</t>] <a href="#L676">th</a>);
+    <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <c>(* postcondition *)</c>
+  <a href="#L667">APPLY_ENSURES2_TRANS_TAC</a> <a s=30>THENL</a> [
+    <a s=53>ALL_TAC</a>;
+    <a s=131>USE_THEN</a> <g>"HPOST"</g> (<k>fun</k> th -&gt; <a s=134>UNIFY_ACCEPT_TAC</a> [<t>`Q:(A#A)-&gt;<a s=5>bool</a>`</t>] <a href="#L682">th</a>)
+  ] <a s=26>THEN</a>
+  <c>(* the loop *)</c>
+  <a s=113>REMOVE_THEN</a> <g>"HPRE"</g> (<a s=135>K</a> <a s=53>ALL_TAC</a>) <a s=26>THEN</a>
+  <a s=113>REMOVE_THEN</a> <g>"HPOST"</g> (<a s=135>K</a> <a s=53>ALL_TAC</a>) <a s=26>THEN</a>
+  <a s=65>MAP_EVERY</a> (<k>fun</k> s -&gt; <a s=113>REMOVE_THEN</a> <a href="#L687">s</a> <a s=60>MP_TAC</a>) [<g>"HBOUND"</g>;<g>"HLOOP"</g>;<g>"HBACKEDGE"</g>] <a s=26>THEN</a>
+  <a s=136>SPEC_TAC</a> (<t>`b:<a s=6>num</a>`</t>,<t>`b:<a s=6>num</a>`</t>) <a s=26>THEN</a>
+  <a s=137>INDUCT_TAC</a> <a s=30>THENL</a> [
+    <a s=32>ARITH_TAC</a>;
+    <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <a s=65>MAP_EVERY</a> <a s=133>INTRO_TAC</a> [<g>"HBACKEDGE"</g>;<g>"HLOOP"</g>;<g>"HBOUND"</g>] <a s=26>THEN</a>
+  <a s=72>ASM_CASES_TAC</a> <t>`a <m c=1>&lt;</m> b`</t> <a s=30>THENL</a> [
+    <a s=53>ALL_TAC</a>;
+    <c>(* a = b *)</c>
+    <a s=73>SUBGOAL_THEN</a> <t>`a:<a s=6>num</a> = b`</t> <a s=55>SUBST_ALL_TAC</a> <a s=30>THENL</a> [
+      <a s=77>ASM_ARITH_TAC</a>; <a s=53>ALL_TAC</a>
+    ] <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=138>SUC_SUB1</a>;<a s=139>NSUM_SING_NUMSEG</a>;<a s=140>SUB_REFL</a>;<a s=141>ADD1</a>] <a s=26>THEN</a>
+    <a s=80>GEN_REWRITE_TAC</a> (<a s=142>RATOR_CONV</a> <a s=143>o</a> <a s=142>RATOR_CONV</a> <a s=143>o</a> <a s=144>RAND_CONV</a>)
+      [(<a s=45>GSYM</a> (snd (<a s=110>CONJ_PAIR</a> <a s=145>SEQ_ID</a>)))] <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=96>ENSURES2_TRANS</a> <a s=26>THEN</a>
+    <a s=132>META_EXISTS_TAC</a> <a s=26>THEN</a>
+    <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+      <a s=131>USE_THEN</a> <g>"HLOOP"</g> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=61>SPEC</a> <t>`b:<a s=6>num</a>`</t> <a href="#L706">th</a>)) <a s=26>THEN</a>
+      <a s=146>ANTS_TAC</a> <a s=30>THENL</a> [
+        <a s=32>ARITH_TAC</a>;
+        <a s=86>DISCH_THEN</a> (<k>fun</k> th -&gt; <a s=134>UNIFY_ACCEPT_TAC</a>  [<t>`Q:(A#A)-&gt;<a s=5>bool</a>`</t>] <a href="#L709">th</a>)
+      ];
+
+      <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>;<a s=67>eventually_n</a>;<a s=147>STEPS_TRIVIAL</a>;<a s=44>ARITH_RULE</a><t>`<a s=18>~</a>(x<m c=1>&lt;</m>0)`</t>;<a s=148>MULT</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[]
+    ]
+  ] <a s=26>THEN</a>
+
+  <a s=73>SUBGOAL_THEN</a>
+    <t>`<a s=7>!</a><v>f</v> <v>x</v>. <a s=127>nsum</a> (a<a s=128>..</a><a s=149>SUC</a> b <m c=4>-</m> 1) (\<v>i</v>. <v>f</v> <v>i</v>) <m c=2>+</m> (<a s=149>SUC</a> b <m c=4>-</m> 1 <m c=4>-</m> a) <m c=6>*</m> <v>x</v> =
+           (<a s=127>nsum</a> (a<a s=128>..</a>b <m c=4>-</m> 1) (\<v>i</v>. <v>f</v> <v>i</v>) <m c=2>+</m> (b <m c=4>-</m> 1 <m c=4>-</m> a) <m c=6>*</m> <v>x</v>) <m c=2>+</m> <v>x</v> <m c=2>+</m> <v>f</v> b`</t>
+      (<k>fun</k> th -&gt; <a s=33>REWRITE_TAC</a>[<a href="#L719">th</a>]) <a s=30>THENL</a> [
+    <a s=33>REWRITE_TAC</a>[<a s=141>ADD1</a>;<a s=150>ADD_SUB</a>;<a s=151>ETA_AX</a>] <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=44>ARITH_RULE</a><t>`(x<m c=2>+</m>y)<m c=2>+</m>z<m c=2>+</m>w=(x<m c=2>+</m>w)<m c=2>+</m>y<m c=2>+</m>z`</t>] <a s=26>THEN</a>
+    <a s=152>IMP_REWRITE_TAC</a>[<a s=45>GSYM</a> <a s=153>NSUM_CLAUSES_RIGHT</a>] <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=44>ARITH_RULE</a><t>`p<m c=6>*</m>q<m c=2>+</m>q=(p<m c=2>+</m>1)<m c=6>*</m>q`</t>] <a s=26>THEN</a>
+    <a s=73>SUBGOAL_THEN</a> <t>`b <m c=4>-</m> 1 <m c=4>-</m> a <m c=2>+</m> 1=b<m c=4>-</m>a`</t> <a s=55>SUBST_ALL_TAC</a> <a s=30>THENL</a> [<a s=77>ASM_ARITH_TAC</a>;<a s=53>ALL_TAC</a>] <a s=26>THEN</a>
+    <a s=77>ASM_ARITH_TAC</a>;
+    <a s=53>ALL_TAC</a>
+  ] <a s=26>THEN</a>
+  <a href="#L667">APPLY_ENSURES2_TRANS_TAC</a> <a s=30>THENL</a> [
+    <a s=53>ALL_TAC</a>;
+
+    <a href="#L667">APPLY_ENSURES2_TRANS_TAC</a> <a s=30>THENL</a> [
+      <a s=113>REMOVE_THEN</a> <g>"HBACKEDGE"</g> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=61>SPEC</a> <t>`b:<a s=6>num</a>`</t> <a href="#L732">th</a>)) <a s=26>THEN</a>
+      <a s=146>ANTS_TAC</a> <a s=30>THENL</a> [<a s=77>ASM_ARITH_TAC</a>; <a s=53>ALL_TAC</a>] <a s=26>THEN</a>
+      <a s=86>DISCH_THEN</a> (<a s=134>UNIFY_ACCEPT_TAC</a> [<t>`Q:(A#A)-&gt;<a s=5>bool</a>`</t>;<t>`Q':(A#A)-&gt;<a s=5>bool</a>`</t>]);
+
+      <a s=33>REWRITE_TAC</a>[<a s=141>ADD1</a>] <a s=26>THEN</a>
+      <a s=113>REMOVE_THEN</a> <g>"HLOOP"</g> (<k>fun</k> th -&gt; <a s=60>MP_TAC</a> (<a s=61>SPEC</a> <t>`b:<a s=6>num</a>`</t> <a href="#L737">th</a>)) <a s=26>THEN</a>
+      <a s=146>ANTS_TAC</a> <a s=30>THENL</a> [<a s=77>ASM_ARITH_TAC</a>;<a s=53>ALL_TAC</a>] <a s=26>THEN</a>
+      <a s=86>DISCH_THEN</a> (<k>fun</k> th -&gt; <a s=33>REWRITE_TAC</a>[<a href="#L739">th</a>])
+    ]
+  ] <a s=26>THEN</a>
+
+  <a s=59>FIRST_X_ASSUM</a> (<k>fun</k> th -&gt; <a s=27>MATCH_MP_TAC</a>(<a s=104>REWRITE_RULE</a>[<a s=45>GSYM</a> <a s=105>IMP_CONJ</a>] <a href="#L743">th</a>)) <a s=26>THEN</a>
+  <a s=34>REPEAT</a> <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=59>FIRST_X_ASSUM</a> <a s=27>MATCH_MP_TAC</a> <a s=26>THEN</a> <a s=77>ASM_ARITH_TAC</a>;
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=59>FIRST_X_ASSUM</a> <a s=27>MATCH_MP_TAC</a> <a s=26>THEN</a> <a s=77>ASM_ARITH_TAC</a>;
+    <a s=54>ASM_REWRITE_TAC</a>[]
+  ]) <k>in</k>
+
+  <k>fun</k> a b pc1_head pc1_backedge pc2_head pc2_backedge
+      loopinv flagcond1 flagcond2 f_nsteps1 f_nsteps2
+      nsteps_pre1 nsteps_pre2
+      nsteps_post1 nsteps_post2
+      nsteps_backedge1 nsteps_backedge2 -&gt;
+    (<a s=27>MATCH_MP_TAC</a> <a href="#L605">pth</a> <a s=154>ORELSE</a>
+     (<k>fun</k> (asl,w) -&gt;
+      <k>let</k> t = snd (<a s=155>dest_imp</a> (snd (<a s=156>strip_forall</a> (<a s=157>concl</a> <a href="#L605">pth</a>)))) <k>in</k>
+      Printf.printf <g>"ENSURES2_WHILE_PAUP_TAC: the conclusion does not match\n"</g>;
+      <a s=158>print_qterm</a> <a href="#L757">t</a>;
+      <a s=159>FAIL_TAC</a> <g>"ENSURES2_WHILE_PAUP_TAC: input goal state ill-formed"</g> (<a href="#L756">asl</a>,<a href="#L756">w</a>)))
+    <a s=26>THEN</a>
+    <a s=65>MAP_EVERY</a> (<k>fun</k> t -&gt;
+        <a s=160>W</a> (<k>fun</k> (asl,w) -&gt;
+          <a s=39>EXISTS_TAC</a> <a href="#L762">t</a> <a s=154>ORELSE</a>
+          <k>let</k> v = fst (<a s=161>dest_exists</a> <a href="#L763">w</a>) <k>in</k>
+          <a s=159>FAIL_TAC</a> (<g>"ENSURES2_WHILE_PAUP_TAC: var `"</g> ^ (<a s=162>string_of_term</a> <a href="#L765">v</a>)
+              ^ <g>":"</g> ^ (<a s=163>string_of_type</a> (<a s=164>type_of</a> <a href="#L765">v</a>)) ^ <g>"` does not match "</g>
+              ^ <g>"expression `"</g> ^ (<a s=162>string_of_term</a> <a href="#L762">t</a>) ^ <g>":"</g>
+              ^ (<a s=163>string_of_type</a> (<a s=164>type_of</a> <a href="#L762">t</a>)) ^ <g>"`"</g>)))
+      [<a href="#L750">a</a>;<a href="#L750">b</a>;<a href="#L750">pc1_head</a>;<a href="#L750">pc1_backedge</a>;<a href="#L750">pc2_head</a>;<a href="#L750">pc2_backedge</a>;
+      <a href="#L751">loopinv</a>;<a href="#L751">flagcond1</a>;<a href="#L751">flagcond2</a>;
+      <a href="#L751">f_nsteps1</a>;<a href="#L751">f_nsteps2</a>;<a href="#L752">nsteps_pre1</a>;<a href="#L752">nsteps_pre2</a>;<a href="#L753">nsteps_post1</a>;<a href="#L753">nsteps_post2</a>;
+      <a href="#L754">nsteps_backedge1</a>;<a href="#L754">nsteps_backedge2</a>] <a s=26>THEN</a>
+    <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+      <c>(* MAYCHANGE. *)</c>
+      then_ <c>(* apply multiple subgoals *)</c>
+      (<a s=33>REWRITE_TAC</a>[<a s=165>FUN_EQ_THM</a>] <a s=26>THEN</a>
+       <a s=33>REWRITE_TAC</a>[<a s=120>FORALL_PAIR_THM</a>] <a s=26>THEN</a>
+       <a s=33>REWRITE_TAC</a>[<a s=166>SEQ_PAIR_SPLIT</a>] <a s=26>THEN</a>
+       <a s=33>REWRITE_TAC</a>[<a s=151>ETA_AX</a>] <a s=26>THEN</a>
+       <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a>)
+      ((<a s=27>MATCH_MP_TAC</a> (<a s=167>MESON</a>[] <t>`<a s=7>!</a>(<v>p</v>:A-&gt;A-&gt;<a s=5>bool</a>) (<v>q</v>:A-&gt;A-&gt;<a s=5>bool</a>) <v>r</v> <v>s</v>.
+        ((<v>p</v> = <v>r</v>) <a s=10>/\</a> (<v>q</v> = <v>s</v>)) <a s=8>==&gt;</a> (<v>p</v> x1 x2 <a s=10>/\</a> <v>q</v> y1 y2 &lt;=&gt; <v>r</v> x1 x2 <a s=10>/\</a> <v>s</v> y1 y2)`</t>) <a s=26>THEN</a>
+        <a s=33>REWRITE_TAC</a>[<a s=151>ETA_AX</a>] <a s=26>THEN</a>
+        <a s=34>REPEAT</a> (<a s=29>CONJ_TAC</a> <a s=30>THENL</a> [<a s=168>MAYCHANGE_IDEMPOT_TAC</a>; <a s=53>ALL_TAC</a>]) <a s=26>THEN</a>
+        <a s=168>MAYCHANGE_IDEMPOT_TAC</a>)
+        <a s=154>ORELSE</a>
+        <c>(* a simpler case *)</c>
+        (<a s=33>REWRITE_TAC</a>[<a s=97>seq</a>;<a s=169>EXISTS_PAIR_THM</a>] <a s=26>THEN</a> <a s=170>NO_TAC</a>));
+
+      <c>(* The remaining condition. *)</c>
+      <a s=53>ALL_TAC</a>
+    ];;
+
+<c>(* A relational hoare triple version of ENSURES_INIT_TAC. *)</c>
+<k>let</k> <d s=171>ENSURES2_INIT_TAC</d> sname sname2 =
+  <a s=80>GEN_REWRITE_TAC</a> <a s=172>I</a> [<a s=1>ensures2</a>] <a s=26>THEN</a>
+  <a s=33>REWRITE_TAC</a>[] <c>(* for general beta reduction *)</c> <a s=26>THEN</a>
+  <a s=160>W</a>(<k>fun</k> (asl,w) -&gt;
+        <k>let</k> ty = <a s=164>type_of</a>(fst(<a s=173>dest_forall</a> <a href="#L799">w</a>)) <k>in</k>
+        <k>let</k> svar = <a s=174>mk_var</a>(<a href="#L796">sname</a>,<a href="#L800">ty</a>) <k>in</k>
+        <k>let</k> svar2 = <a s=174>mk_var</a>(<a href="#L796">sname2</a>,<a href="#L800">ty</a>) <k>in</k>
+        <a s=65>MAP_EVERY</a> <a s=175>X_GEN_TAC</a> [<a href="#L801">svar</a>;<a href="#L802">svar2</a>] <a s=26>THEN</a>
+        <a s=86>DISCH_THEN</a>(<a s=176>REPEAT_TCL</a> <a s=177>CONJUNCTS_THEN</a> <a s=82>ASSUME_TAC</a>) <a s=26>THEN</a>
+        <a s=82>ASSUME_TAC</a>(<a s=178>ISPEC</a> <a href="#L801">svar</a> <a s=179>MAYCHANGE_STARTER</a>) <a s=26>THEN</a>
+        <a s=82>ASSUME_TAC</a>(<a s=178>ISPEC</a> <a href="#L802">svar2</a> <a s=179>MAYCHANGE_STARTER</a>));;
+
+<k>let</k> <d s=180>APPLY_IF</d> (checker:term-&gt;bool) (t:tactic) =
+  <a s=160>W</a> (<k>fun</k> (asl,g) -&gt;
+    <k>if</k> <a href="#L808">checker</a> <a href="#L809">g</a> <k>then</k> <a href="#L808">t</a> <k>else</k> <a s=53>ALL_TAC</a>);;
+
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* A useful tactic that proves a conjunction of MAYCHANGEs.                  *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=181>MONOTONE_MAYCHANGE_CONJ_TAC</d> =
+  <a s=160>W</a> (<k>fun</k> (asl,w) -&gt;
+    <k>let</k> maychange1,maychange2 = <a s=182>dest_conj</a> <a href="#L818">w</a> <k>in</k>
+    <k>let</k> _,s0 = <k>let</k> c,_ = <a s=183>dest_comb</a> <a href="#L819">maychange1</a> <k>in</k> <a s=183>dest_comb</a> <a href="#L820">c</a> <k>in</k>
+    <k>let</k> _,s0' = <k>let</k> c,_ = <a s=183>dest_comb</a> maychange2 <k>in</k> <a s=183>dest_comb</a> <a href="#L821">c</a> <k>in</k>
+    <a s=29>CONJ_TAC</a> <a s=30>THENL</a> [
+      <c>(* MAYCHANGE of the left program *)</c>
+      (<a s=184>DISCARD_ASSUMPTIONS_TAC</a> (<k>fun</k> th -&gt; <a s=185>free_in</a> s0' (<a s=157>concl</a> <a href="#L824">th</a>)) <a s=26>THEN</a>
+        <a s=186>MONOTONE_MAYCHANGE_TAC</a>) <a s=154>ORELSE</a>
+      <c>(* for MAYCHANGE s s' where s = s' *)</c>
+      (<a s=82>ASSUME_TAC</a> (<a s=187>ISPECL</a> [s0] <a s=179>MAYCHANGE_STARTER</a>) <a s=26>THEN</a> <a s=186>MONOTONE_MAYCHANGE_TAC</a>);
+
+      <c>(* MAYCHANGE of the right program *)</c>
+      (<a s=184>DISCARD_ASSUMPTIONS_TAC</a> (<k>fun</k> th -&gt; <a s=185>free_in</a> s0 (<a s=157>concl</a> <a href="#L830">th</a>)) <a s=26>THEN</a>
+        <a s=186>MONOTONE_MAYCHANGE_TAC</a>) <a s=154>ORELSE</a>
+      <c>(* for MAYCHANGE s s' where s = s' *)</c>
+      (<a s=82>ASSUME_TAC</a> (<a s=187>ISPECL</a> [s0'] <a s=179>MAYCHANGE_STARTER</a>) <a s=26>THEN</a> <a s=186>MONOTONE_MAYCHANGE_TAC</a>)
+    ]);;
+
+<c>(* ------------------------------------------------------------------------- *)</c>
+<c>(* Scrub a "preserved" component from the MAYCHANGE list.                    *)</c>
+<c>(* ------------------------------------------------------------------------- *)</c>
+
+<k>let</k> <d s=188>ENSURES2_MAYCHANGE_PRESERVED_LEFT</d> = <a s=12>prove</a>
+  (<t>`<a s=7>!</a>(<v>c</v>:(A,B)<a s=189>component</a>) (<v>t</v>:A-&gt;A-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>.
+          <a s=190>extensionally_valid_component</a> <v>c</v> <a s=10>/\</a>
+          (<a s=7>!</a><v>s</v> <v>s'</v>. <v>R</v> <v>s</v> <v>s'</v> <a s=8>==&gt;</a> <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s'</v>) = <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s</v>)) <a s=10>/\</a>
+          (<a s=7>!</a><v>d</v>. <a s=4>ensures2</a> <v>t</v>
+              (\<v>s</v>. <v>P</v> <v>s</v> <a s=10>/\</a> <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s</v>) = <v>d</v>)
+              (\<v>s</v>. <v>Q</v> <v>s</v> <a s=10>/\</a> <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s</v>) = <v>d</v>)
+              (<v>R</v> ,, (\<v>s0</v> <v>s</v>. <a s=191>MAYCHANGE</a> [<v>c</v>] (<a s=16>FST</a> <v>s0</v>) (<a s=16>FST</a> <v>s</v>) <a s=10>/\</a> <a s=17>SND</a> <v>s0</v> = <a s=17>SND</a> <v>s</v>))
+              <v>fn1</v> <v>fn2</v>)
+          <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>t</v> <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>`</t>,
+    <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>; <a s=192>EXTENSIONALLY_VALID_COMPONENT</a>] <a s=26>THEN</a>
+    <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=65>MAP_EVERY</a> <a s=175>X_GEN_TAC</a> [<t>`s0:A`</t>;<t>`s0':A`</t>] <a s=26>THEN</a> <a s=94>DISCH_TAC</a> <a s=26>THEN</a>
+    <a s=57>RULE_ASSUM_TAC</a> (<a s=104>REWRITE_RULE</a>[<a s=42>FST</a>]) <a s=26>THEN</a>
+    <a s=193>ABBREV_TAC</a> <t>`d = <a s=122>read</a> (c:(A,B)<a s=189>component</a>) s0`</t> <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a>(<a s=60>MP_TAC</a> <a s=143>o</a> <a s=194>SPECL</a> [<t>`d:B`</t>; <t>`s0:A`</t>; <t>`s0':A`</t>]) <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[<a s=195>MAYCHANGE</a>; <a s=145>SEQ_ID</a>] <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=196>ASSIGNS_THM</a>; <a s=97>seq</a>] <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a>(<a s=60>MP_TAC</a> <a s=143>o</a> <a s=61>SPEC</a> <t>`(s0,s0'):A#A`</t>) <a s=26>THEN</a>
+    <a s=193>ABBREV_TAC</a> <t>`fr = (R:A#A-&gt;A#A-&gt;<a s=5>bool</a>) (s0,s0')`</t> <a s=26>THEN</a> <a s=94>DISCH_TAC</a> <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=175>X_GEN_TAC</a> <t>`sfinal:A`</t> <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=175>X_GEN_TAC</a> <t>`sfinal':A`</t> <a s=26>THEN</a>
+
+    <a s=86>DISCH_THEN</a>(<a s=197>CONJUNCTS_THEN2</a> <a s=198>STRIP_ASSUME_TAC</a> <a s=60>MP_TAC</a>) <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[<a s=199>LEFT_IMP_EXISTS_THM</a>] <a s=26>THEN</a>
+    <a s=175>X_GEN_TAC</a> <t>`s1:A#A`</t> <a s=26>THEN</a> <a s=86>DISCH_THEN</a>(<a s=197>CONJUNCTS_THEN2</a> <a s=82>ASSUME_TAC</a> <a s=60>MP_TAC</a>) <a s=26>THEN</a>
+    <a s=86>DISCH_THEN</a>(<a s=197>CONJUNCTS_THEN2</a> (<a s=200>X_CHOOSE_TAC</a> <t>`y:B`</t>) <a s=82>ASSUME_TAC</a>) <a s=26>THEN</a>
+    <a s=73>SUBGOAL_THEN</a> <t>`<a s=122>read</a> (c:(A,B)<a s=189>component</a>) (<a s=16>FST</a> (s1:A#A)) = d`</t> <a s=82>ASSUME_TAC</a> <a s=30>THENL</a> [
+      <a s=68>ASM_MESON_TAC</a>[<a s=42>FST</a>];
+      <a s=53>ALL_TAC</a>
+    ] <a s=26>THEN</a>
+    <a s=73>SUBGOAL_THEN</a> <t>`<a s=16>FST</a> (s1:A#A) = sfinal <a s=10>/\</a> <a s=17>SND</a> s1 = sfinal'`</t> <a s=82>ASSUME_TAC</a> <a s=30>THENL</a> [
+      <a s=68>ASM_MESON_TAC</a>[];
+      <a s=53>ALL_TAC</a>
+    ] <a s=26>THEN</a>
+    <a s=68>ASM_MESON_TAC</a>[<a s=201>PAIR</a>]);;
+
+<k>let</k> <d s=202>ENSURES2_MAYCHANGE_EXISTING_PRESERVED_LEFT</d> = <a s=12>prove</a>
+  (<t>`<a s=7>!</a>(<v>c</v>:(A,B)<a s=189>component</a>) (<v>t</v>:A-&gt;A-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>.
+          <a s=190>extensionally_valid_component</a> <v>c</v> <a s=10>/\</a>
+          (<a s=7>!</a><v>s</v> <v>s'</v>. <v>R</v> <v>s</v> <v>s'</v> <a s=8>==&gt;</a> <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s'</v>) = <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s</v>)) <a s=10>/\</a>
+          (<a s=7>!</a><v>s</v>. <v>P</v> <v>s</v> <a s=8>==&gt;</a> <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s</v>) = d) <a s=10>/\</a>
+          (<a s=7>!</a><v>d</v>. <a s=4>ensures2</a> <v>t</v>
+              <v>P</v>
+              (\<v>s</v>. <v>Q</v> <v>s</v> <a s=10>/\</a> <a s=122>read</a> <v>c</v> (<a s=16>FST</a> <v>s</v>) = <v>d</v>)
+              (<v>R</v> ,, (\<v>s0</v> <v>s</v>. <a s=191>MAYCHANGE</a> [<v>c</v>] (<a s=16>FST</a> <v>s0</v>) (<a s=16>FST</a> <v>s</v>) <a s=10>/\</a> <a s=17>SND</a> <v>s0</v> = <a s=17>SND</a> <v>s</v>))
+              <v>fn1</v> <v>fn2</v>)
+          <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>t</v> <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>`</t>,
+
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=27>MATCH_MP_TAC</a> <a s=188>ENSURES2_MAYCHANGE_PRESERVED_LEFT</a> <a s=26>THEN</a>
+    <a s=39>EXISTS_TAC</a> <t>`c:(A,B)<a s=189>component</a>`</t> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=23>ONCE_REWRITE_TAC</a>[<m c=3>TAUT</m> <t>`p <a s=10>/\</a> q &lt;=&gt; <a s=18>~</a>(p <a s=8>==&gt;</a> <a s=18>~</a>q)`</t>] <a s=26>THEN</a>
+    <a s=40>ASM_SIMP_TAC</a>[] <a s=26>THEN</a> <a s=175>X_GEN_TAC</a> <t>`e:B`</t> <a s=26>THEN</a>
+    <a s=72>ASM_CASES_TAC</a> <t>`e:B = d`</t> <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[<a s=38>NOT_IMP</a>; <a s=151>ETA_AX</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[<a s=1>ensures2</a>]);;
+
+<k>let</k> <d s=203>ENSURES2_MAYCHANGE_PRESERVED_RIGHT</d> = <a s=12>prove</a>
+  (<t>`<a s=7>!</a>(<v>c</v>:(A,B)<a s=189>component</a>) (<v>t</v>:A-&gt;A-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>.
+          <a s=190>extensionally_valid_component</a> <v>c</v> <a s=10>/\</a>
+          (<a s=7>!</a><v>s</v> <v>s'</v>. <v>R</v> <v>s</v> <v>s'</v> <a s=8>==&gt;</a> <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s'</v>) = <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s</v>)) <a s=10>/\</a>
+          (<a s=7>!</a><v>d</v>. <a s=4>ensures2</a> <v>t</v>
+              (\<v>s</v>. <v>P</v> <v>s</v> <a s=10>/\</a> <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s</v>) = <v>d</v>)
+              (\<v>s</v>. <v>Q</v> <v>s</v> <a s=10>/\</a> <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s</v>) = <v>d</v>)
+              (<v>R</v> ,, (\<v>s0</v> <v>s</v>. <a s=191>MAYCHANGE</a> [<v>c</v>] (<a s=17>SND</a> <v>s0</v>) (<a s=17>SND</a> <v>s</v>) <a s=10>/\</a> <a s=16>FST</a> <v>s0</v> = <a s=16>FST</a> <v>s</v>))
+              <v>fn1</v> <v>fn2</v>)
+          <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>t</v> <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>`</t>,
+    <a s=34>REPEAT</a> <a s=51>GEN_TAC</a> <a s=26>THEN</a> <a s=33>REWRITE_TAC</a>[<a s=1>ensures2</a>; <a s=192>EXTENSIONALLY_VALID_COMPONENT</a>] <a s=26>THEN</a>
+    <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=65>MAP_EVERY</a> <a s=175>X_GEN_TAC</a> [<t>`s0:A`</t>;<t>`s0':A`</t>] <a s=26>THEN</a> <a s=94>DISCH_TAC</a> <a s=26>THEN</a>
+    <a s=57>RULE_ASSUM_TAC</a> (<a s=104>REWRITE_RULE</a>[<a s=43>SND</a>]) <a s=26>THEN</a>
+    <a s=193>ABBREV_TAC</a> <t>`d = <a s=122>read</a> (c:(A,B)<a s=189>component</a>) s0'`</t> <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a>(<a s=60>MP_TAC</a> <a s=143>o</a> <a s=194>SPECL</a> [<t>`d:B`</t>; <t>`s0:A`</t>; <t>`s0':A`</t>]) <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[<a s=195>MAYCHANGE</a>; <a s=145>SEQ_ID</a>] <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[<a s=196>ASSIGNS_THM</a>; <a s=97>seq</a>] <a s=26>THEN</a>
+    <a s=59>FIRST_X_ASSUM</a>(<a s=60>MP_TAC</a> <a s=143>o</a> <a s=61>SPEC</a> <t>`(s0,s0'):A#A`</t>) <a s=26>THEN</a>
+    <a s=193>ABBREV_TAC</a> <t>`fr = (R:A#A-&gt;A#A-&gt;<a s=5>bool</a>) (s0,s0')`</t> <a s=26>THEN</a> <a s=94>DISCH_TAC</a> <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=175>X_GEN_TAC</a> <t>`sfinal:A`</t> <a s=26>THEN</a>
+    <a s=27>MATCH_MP_TAC</a> <a s=91>EVENTUALLY_N_MONO</a> <a s=26>THEN</a>
+    <a s=33>REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=175>X_GEN_TAC</a> <t>`sfinal':A`</t> <a s=26>THEN</a>
+
+    <a s=86>DISCH_THEN</a>(<a s=197>CONJUNCTS_THEN2</a> <a s=198>STRIP_ASSUME_TAC</a> <a s=60>MP_TAC</a>) <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[<a s=199>LEFT_IMP_EXISTS_THM</a>] <a s=26>THEN</a>
+    <a s=175>X_GEN_TAC</a> <t>`s1:A#A`</t> <a s=26>THEN</a> <a s=86>DISCH_THEN</a>(<a s=197>CONJUNCTS_THEN2</a> <a s=82>ASSUME_TAC</a> <a s=60>MP_TAC</a>) <a s=26>THEN</a>
+    <a s=86>DISCH_THEN</a>(<a s=197>CONJUNCTS_THEN2</a> (<a s=200>X_CHOOSE_TAC</a> <t>`y:B`</t>) <a s=82>ASSUME_TAC</a>) <a s=26>THEN</a>
+    <a s=73>SUBGOAL_THEN</a> <t>`<a s=122>read</a> (c:(A,B)<a s=189>component</a>) (<a s=17>SND</a> (s1:A#A)) = d`</t> <a s=82>ASSUME_TAC</a> <a s=30>THENL</a> [
+      <a s=68>ASM_MESON_TAC</a>[<a s=43>SND</a>];
+      <a s=53>ALL_TAC</a>
+    ] <a s=26>THEN</a>
+    <a s=73>SUBGOAL_THEN</a> <t>`<a s=16>FST</a> (s1:A#A) = sfinal <a s=10>/\</a> <a s=17>SND</a> s1 = sfinal'`</t> <a s=82>ASSUME_TAC</a> <a s=30>THENL</a> [
+      <a s=68>ASM_MESON_TAC</a>[];
+      <a s=53>ALL_TAC</a>
+    ] <a s=26>THEN</a>
+    <a s=68>ASM_MESON_TAC</a>[<a s=201>PAIR</a>]);;
+
+<k>let</k> <d s=204>ENSURES2_MAYCHANGE_EXISTING_PRESERVED_RIGHT</d> = <a s=12>prove</a>
+  (<t>`<a s=7>!</a>(<v>c</v>:(A,B)<a s=189>component</a>) (<v>t</v>:A-&gt;A-&gt;<a s=5>bool</a>) <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>.
+        <a s=190>extensionally_valid_component</a> <v>c</v> <a s=10>/\</a>
+        (<a s=7>!</a><v>s</v> <v>s'</v>. <v>R</v> <v>s</v> <v>s'</v> <a s=8>==&gt;</a> <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s'</v>) = <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s</v>)) <a s=10>/\</a>
+        (<a s=7>!</a><v>s</v>. <v>P</v> <v>s</v> <a s=8>==&gt;</a> <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s</v>) = d) <a s=10>/\</a>
+        (<a s=7>!</a><v>d</v>. <a s=4>ensures2</a> <v>t</v>
+            <v>P</v>
+            (\<v>s</v>. <v>Q</v> <v>s</v> <a s=10>/\</a> <a s=122>read</a> <v>c</v> (<a s=17>SND</a> <v>s</v>) = <v>d</v>)
+            (<v>R</v> ,, (\<v>s0</v> <v>s</v>. <a s=191>MAYCHANGE</a> [<v>c</v>] (<a s=17>SND</a> <v>s0</v>) (<a s=17>SND</a> <v>s</v>) <a s=10>/\</a> <a s=16>FST</a> <v>s0</v> = <a s=16>FST</a> <v>s</v>))
+            <v>fn1</v> <v>fn2</v>)
+        <a s=8>==&gt;</a> <a s=4>ensures2</a> <v>t</v> <v>P</v> <v>Q</v> <v>R</v> <v>fn1</v> <v>fn2</v>`</t>,
+
+    <a s=34>REPEAT</a> <a s=35>STRIP_TAC</a> <a s=26>THEN</a> <a s=27>MATCH_MP_TAC</a> <a s=203>ENSURES2_MAYCHANGE_PRESERVED_RIGHT</a> <a s=26>THEN</a>
+    <a s=39>EXISTS_TAC</a> <t>`c:(A,B)<a s=189>component</a>`</t> <a s=26>THEN</a> <a s=54>ASM_REWRITE_TAC</a>[] <a s=26>THEN</a>
+    <a s=23>ONCE_REWRITE_TAC</a>[<m c=3>TAUT</m> <t>`p <a s=10>/\</a> q &lt;=&gt; <a s=18>~</a>(p <a s=8>==&gt;</a> <a s=18>~</a>q)`</t>] <a s=26>THEN</a>
+    <a s=40>ASM_SIMP_TAC</a>[] <a s=26>THEN</a> <a s=175>X_GEN_TAC</a> <t>`e:B`</t> <a s=26>THEN</a>
+    <a s=72>ASM_CASES_TAC</a> <t>`e:B = d`</t> <a s=26>THEN</a>
+    <a s=54>ASM_REWRITE_TAC</a>[<a s=38>NOT_IMP</a>; <a s=151>ETA_AX</a>] <a s=26>THEN</a> <a s=63>MESON_TAC</a>[<a s=1>ensures2</a>]);;
+</pre></div></main>
+</div>
+<div id="tip" hidden></div>
+<script>window.HOLDOC_FILES=[[80,"../../hol-light/hol_loader.ml.html"],[565,""],[69,"../../hol-light/drule.ml.html"],[98,"../../hol-light/pair.ml.html"],[72,"../../hol-light/fusion.ml.html"],[97,"../../hol-light/nums.ml.html"],[60,"../../hol-light/bool.ml.html"],[566,"relational_n.ml.html"],[112,"../../hol-light/tactics.ml.html"],[85,"../../hol-light/int.ml.html"],[105,"../../hol-light/realax.ml.html"],[57,"../../hol-light/arith.ml.html"],[564,"relational.ml.html"],[109,"../../hol-light/simp.ml.html"],[66,"../../hol-light/class.ml.html"],[70,"../../hol-light/equal.ml.html"],[94,"../../hol-light/metis.ml.html"],[93,"../../hol-light/meson.ml.html"],[88,"../../hol-light/lib.ml.html"],[114,"../../hol-light/theorems.ml.html"],[31,"../../hol-light/Library/components.ml.html"],[56,"../../hol-light/Library/words.ml.html"],[87,"../../hol-light/iterate.ml.html"],[86,"../../hol-light/itab.ml.html"],[81,"../../hol-light/impconv.ml.html"],[58,"../../hol-light/basics.ml.html"],[101,"../../hol-light/printer.ml.html"],[557,"misc.ml.html"],[536,"components.ml.html"]];window.HOLDOC_SYMBOLS=[[0,115,12],[1,22,0],[2,575,19],[3,150,27],[1,23,28],[4,114,75],[5,62,38],[6,244,70],[6,159,69],[7,154,44],[6,98,68],[1,52,1],[8,907,115],[9,78,565],[10,1767,256],[11,278,274],[3,68,70],[3,71,71],[6,429,74],[12,1073,207],[9,105,570],[11,49,270],[6,373,72],[13,670,57],[14,171,19],[14,371,52],[8,134,8],[8,582,73],[12,1070,110],[8,538,67],[8,134,9],[8,410,55],[9,2190,493],[13,666,55],[8,183,16],[8,688,89],[8,550,69],[14,245,29],[14,191,22],[8,474,64],[13,738,76],[12,1070,111],[3,87,18],[3,91,19],[9,2159,492],[15,373,43],[14,240,28],[13,732,73],[1,128,2],[8,544,68],[6,326,71],[8,518,65],[16,10092,1284],[8,177,14],[13,675,59],[8,407,54],[4,541,57],[8,276,39],[13,648,48],[8,698,91],[8,446,58],[6,249,31],[1,190,3],[17,981,71],[18,184,32],[8,192,19],[1,249,4],[7,153,10],[17,979,70],[7,118,9],[1,256,5],[7,63,6],[14,165,18],[8,705,92],[9,122,571],[10,1764,255],[11,842,281],[9,2192,494],[8,458,60],[7,20,43],[13,662,53],[15,145,23],[8,249,32],[2,501,17],[1,305,6],[8,451,59],[8,639,79],[6,103,12],[1,329,7],[7,349,45],[7,348,23],[7,245,17],[1,349,8],[1,358,9],[8,432,57],[1,375,10],[1,393,11],[12,26,0],[1,417,12],[12,58,199],[12,57,5],[1,423,13],[1,446,14],[1,476,15],[13,644,46],[19,91,14],[12,79,9],[1,495,16],[1,506,17],[1,515,18],[6,148,15],[8,244,31],[8,982,124],[8,291,41],[7,289,20],[19,63,9],[7,175,13],[7,240,16],[1,565,19],[7,164,11],[3,350,33],[1,604,20],[20,76,51],[21,535,956],[21,397,1034],[9,75,564],[11,274,273],[22,1322,350],[22,19,341],[9,130,572],[11,146,271],[8,285,40],[8,733,96],[19,418,69],[23,16,0],[18,22,4],[8,466,61],[5,165,21],[11,908,145],[22,1835,185],[11,857,134],[11,137,19],[15,133,21],[18,28,7],[15,139,22],[12,34,2],[8,762,100],[7,23,3],[11,145,20],[5,69,36],[11,861,135],[14,16,0],[24,18,5],[22,1884,194],[8,167,11],[25,328,41],[25,332,44],[4,492,52],[26,727,67],[8,171,12],[18,26,6],[25,335,46],[26,749,71],[26,748,70],[4,234,19],[14,35,3],[7,353,24],[17,987,72],[12,944,105],[3,354,34],[8,174,13],[1,796,21],[18,20,3],[25,331,43],[4,257,24],[8,472,62],[8,218,25],[8,629,76],[6,286,35],[12,638,87],[1,808,22],[1,817,23],[25,324,38],[4,285,30],[27,1337,120],[25,246,26],[12,2315,164],[6,294,36],[1,840,24],[20,61,64],[20,243,62],[12,631,204],[28,161,17],[13,748,79],[6,263,32],[12,630,85],[12,143,22],[8,620,75],[8,671,85],[19,333,54],[8,473,63],[3,95,20],[1,880,25],[1,899,26],[1,939,27]];window.HOLDOC_SETS=[[2,3],[13,14,15],[20,21],[24,25],[74,75,76],[125,126],[129,130]];</script>
+<script src="../../static/app.js"></script>
+</body>
+</html>
