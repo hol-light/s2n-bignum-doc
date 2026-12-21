@@ -27,7 +27,6 @@
     delete waiting[key];
   }
   window.HOLDOC = {
-    keys: function () {},
     shard: function (key, rows) { arrived("s:" + key, rows); },
     defs: function (file, rows) { arrived("d:" + file, rows); }
   };
@@ -171,7 +170,6 @@
     if (!m || !src) return;
     var band = document.createElement("div");
     band.className = "hl-band";
-    band.style.cssText = "position:absolute;left:0;right:0;pointer-events:none;background:var(--hl);opacity:.6;z-index:-1";
     // From the line height: the line numbers are text, not one box per line.
     var code = src.parentNode;
     code.style.position = "relative";

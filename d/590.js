@@ -1,1 +1,1 @@
-HOLDOC.defs(590,[["value","scalar_forms","","tools/sail/backend/x86.ml:29"],["value","scalar_name","","tools/sail/backend/x86.ml:36"],["value","scalar_parameters","","tools/sail/backend/x86.ml:40"],["value","bank_geometry","","tools/sail/backend/x86.ml:107"],["value","cuts","","tools/sail/backend/x86.ml:144"]]);
+HOLDOC.defs(590,[["module","Sail_hl_memory_model","","tools/sail/proofs/arm-memory-structure2.ml:3"],["value","SAIL_HL_ARM_MEMORY_STRUCTURE2_FORMS","","tools/sail/proofs/arm-memory-structure2.ml:9"]]);
