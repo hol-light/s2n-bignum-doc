@@ -8,18 +8,14 @@ Served at <https://hol-light.github.io/benchmark-docs/s2n-bignum/> (see
 [benchmark-docs](https://github.com/hol-light/benchmark-docs)) and at
 <https://hol-light.github.io/s2n-bignum-doc/>.
 
-Generated from s2n-bignum commit [`662afc22c16f`](https://github.com/awslabs/s2n-bignum/tree/662afc22c16f59e8c75d58b126958dc07be496a3) and HOL Light commit
-[`18bf208633d2`](https://github.com/jrh13/hol-light/tree/18bf208633d206f69a63d7691630ed5ade0626fb).
-
 ## Rebuilding
 
-```
-hol-doc --config s2n_bignum.toml --workspace /path/to/s2n-bignum \
-        --hol-path /path/to/hol-light -o .
+From hol-doc:
+
+```sh
+uv run hol-doc --config <s2n-bignum-doc dir>/s2n_bignum.toml \
+    --workspace <s2n-bignum dir> --hol-path /path/to/hol-light -o <s2n-bignum-doc dir>
 ```
 
-`s2n_bignum.toml` is the configuration; `s2n_bignum-dependencies.json` lists the
-files that the Sail proofs (`tools/sail/`) rely on without loading them, made by
-`sail_dependencies.py`. A rebuild replaces `src/`, `hol-light/`, `search/`,
-`static/` and `d/`, and rewrites `index.html` and `report.json` (coverage of the
-name resolution).
+`s2n_bignum-dependencies.json` lists the files that the Sail proofs
+(`tools/sail/`) rely on without loading them, made by `sail_dependencies.py`.
